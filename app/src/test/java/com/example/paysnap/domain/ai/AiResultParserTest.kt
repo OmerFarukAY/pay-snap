@@ -1,0 +1,217 @@
+package com.example.paysnap.domain.ai
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class AiResultParserTest {
+
+    @Test
+    fun parse_validStandardJson_success() {
+        val json = """
+            {
+                "merchantName": "Kardeşler Kebap",
+                "detectedTotalText": "450,00 ₺",
+                "items": [
+                    { "name": "Adana Kebap", "quantity": 2, "priceText": "300,00" },
+                    { "name": "Kola", "quantity": 3, "priceText": "150,00" }
+                ]
+            }
+        """.trimIndent()
+
+        val result = AiResultParser.parse(json)
+        assertTrue(result.isSuccess)
+
+        val data = result.getOrThrow()
+        assertEquals("Kardeşler Kebap", data.merchantName)
+        assertEquals(45000L, data.aiDetectedTotalKurus)
+        assertEquals(2, data.items.size)
+
+        val item1 = data.items[0]
+        assertEquals("Adana Kebap", item1.name)
+        assertEquals(2, item1.quantity)
+        assertEquals(30000L, item1.totalPriceKurus)
+        assertEquals(15000L, item1.unitPriceKurus)
+        assertTrue(item1.confidenceWarning)
+
+        assertEquals(45000L, data.calculatedTotalKurus)
+        assertTrue(data.isAiTotalMatched)
+    }
+
+    @Test
+    fun parse_markdownFencedJson_strippedAndParsed() {
+        val json = """
+            ```json
+            {
+                "merchantName": "Cafe Nero",
+                "detectedTotalText": "120",
+                "items": [
+                    { "name": "Filtre Kahve", "quantity": 1, "priceText": "120" }
+                ]
+            }
+            ```
+        """.trimIndent()
+
+        val result = AiResultParser.parse(json)
+        assertTrue(result.isSuccess)
+
+        val data = result.getOrThrow()
+        assertEquals("Cafe Nero", data.merchantName)
+        assertEquals(12000L, data.aiDetectedTotalKurus)
+        assertEquals(1, data.items.size)
+        assertEquals(12000L, data.items[0].totalPriceKurus)
+        assertTrue(data.isAiTotalMatched)
+    }
+
+    @Test
+    fun parse_extraUnexpectedFields_ignoredSafely() {
+        val json = """
+            {
+                "merchantName": "BIM Market",
+                "unexpectedField": 12345,
+                "notes": "some notes",
+                "items": [
+                    { "name": "Süt", "quantity": 1, "priceText": "35,50", "extra": true }
+                ]
+            }
+        """.trimIndent()
+
+        val result = AiResultParser.parse(json)
+        assertTrue(result.isSuccess)
+        val data = result.getOrThrow()
+        assertEquals("BIM Market", data.merchantName)
+        assertEquals(1, data.items.size)
+        assertEquals(3550L, data.items[0].totalPriceKurus)
+    }
+
+    @Test
+    fun parse_stringLengthOver100_truncatedTo100() {
+        val longName = "A".repeat(150)
+        val longMerchant = "B".repeat(120)
+        val json = """
+            {
+                "merchantName": "$longMerchant",
+                "items": [
+                    { "name": "$longName", "quantity": 1, "priceText": "50,00" }
+                ]
+            }
+        """.trimIndent()
+
+        val result = AiResultParser.parse(json)
+        assertTrue(result.isSuccess)
+        val data = result.getOrThrow()
+        assertEquals(100, data.merchantName?.length)
+        assertEquals(100, data.items[0].name.length)
+    }
+
+    @Test
+    fun parse_invalidQuantities_rejectedRatherThanClamped() {
+        val json = """
+            {
+                "items": [
+                    { "name": "Geçersiz Adet 0", "quantity": 0, "priceText": "50,00" },
+                    { "name": "Geçersiz Adet Eksi", "quantity": -2, "priceText": "50,00" },
+                    { "name": "Geçersiz Adet Aşırı", "quantity": 150, "priceText": "50,00" },
+                    { "name": "Geçerli Kalem", "quantity": 3, "priceText": "60,00" }
+                ]
+            }
+        """.trimIndent()
+
+        val result = AiResultParser.parse(json)
+        assertTrue(result.isSuccess)
+        val data = result.getOrThrow()
+        assertEquals(1, data.items.size)
+        assertEquals("Geçerli Kalem", data.items[0].name)
+        assertEquals(3, data.items[0].quantity)
+    }
+
+    @Test
+    fun parse_zeroAndHugePrices_rejected() {
+        val json = """
+            {
+                "items": [
+                    { "name": "Sıfır Fiyat 1", "quantity": 1, "priceText": "0" },
+                    { "name": "Sıfır Fiyat 2", "quantity": 1, "priceText": "0,00" },
+                    { "name": "Aşırı Büyük Fiyat", "quantity": 1, "priceText": "2.000.000,00" },
+                    { "name": "Geçerli Fiyat", "quantity": 1, "priceText": "100,00" }
+                ]
+            }
+        """.trimIndent()
+
+        val result = AiResultParser.parse(json)
+        assertTrue(result.isSuccess)
+        val data = result.getOrThrow()
+        assertEquals(1, data.items.size)
+        assertEquals("Geçerli Fiyat", data.items[0].name)
+        assertEquals(10000L, data.items[0].totalPriceKurus)
+    }
+
+    @Test
+    fun parse_negativePrice_allowedOnlyForDiscounts() {
+        val json = """
+            {
+                "items": [
+                    { "name": "Rastgele Ürün", "quantity": 1, "priceText": "-20,00" },
+                    { "name": "KAMPANYA İNDİRİMİ", "quantity": 1, "priceText": "-15,00" },
+                    { "name": "Normal Lahmacun", "quantity": 1, "priceText": "100,00" }
+                ]
+            }
+        """.trimIndent()
+
+        val result = AiResultParser.parse(json)
+        assertTrue(result.isSuccess)
+        val data = result.getOrThrow()
+        // Rastgele Ürün negatif olduğu için ve indirim adı taşımadığı için elenir
+        // KAMPANYA İNDİRİMİ ve Normal Lahmacun kabul edilir
+        assertEquals(2, data.items.size)
+        assertEquals("KAMPANYA İNDİRİMİ", data.items[0].name)
+        assertEquals(-1500L, data.items[0].totalPriceKurus)
+        assertEquals("Normal Lahmacun", data.items[1].name)
+        assertEquals(10000L, data.items[1].totalPriceKurus)
+    }
+
+    @Test
+    fun parse_emptyItems_returnsFailure() {
+        val json1 = """{ "items": [] }"""
+        val json2 = """{ "merchantName": "Yalnızca Mekan" }"""
+
+        assertTrue(AiResultParser.parse(json1).isFailure)
+        assertTrue(AiResultParser.parse(json2).isFailure)
+    }
+
+    @Test
+    fun parse_totalMismatch_parsedSuccessfullyWithMismatchFlag() {
+        val json = """
+            {
+                "detectedTotalText": "500,00",
+                "items": [
+                    { "name": "Pizza", "quantity": 1, "priceText": "350,00" }
+                ]
+            }
+        """.trimIndent()
+
+        val result = AiResultParser.parse(json)
+        assertTrue(result.isSuccess)
+        val data = result.getOrThrow()
+        assertEquals(50000L, data.aiDetectedTotalKurus)
+        assertEquals(35000L, data.calculatedTotalKurus)
+        assertFalse(data.isAiTotalMatched)
+    }
+
+    @Test
+    fun parse_malformedAndGarbageJson_neverThrows_returnsFailure() {
+        val result1 = AiResultParser.parse("Bu bir JSON değil")
+        val result2 = AiResultParser.parse("{ bozuk json: }")
+        val result3 = AiResultParser.parse(null)
+        val result4 = AiResultParser.parse("")
+
+        assertTrue(result1.isFailure)
+        assertTrue(result2.isFailure)
+        assertTrue(result3.isFailure)
+        assertTrue(result4.isFailure)
+    }
+}
+

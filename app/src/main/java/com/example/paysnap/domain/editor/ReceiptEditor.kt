@@ -1,5 +1,6 @@
 package com.example.paysnap.domain.editor
 
+import com.example.paysnap.domain.ai.model.AiCorrectionResult
 import com.example.paysnap.domain.model.ConfirmedReceipt
 import com.example.paysnap.domain.model.ParsedReceipt
 import com.example.paysnap.domain.model.ReceiptItem
@@ -14,7 +15,10 @@ data class ReceiptEditorState(
     val items: List<ReceiptItem> = emptyList(),
     val merchantName: String? = null,
     val detectedTotalKurus: Long? = null,
-    val lastDeletedItem: DeletedItemRecord? = null
+    val lastDeletedItem: DeletedItemRecord? = null,
+    val aiInsightNote: String? = null,
+    val canUndoAi: Boolean = false,
+    val isPreAiStateDirty: Boolean = false
 ) {
     val calculatedTotalKurus: Long
         get() = items.sumOf { it.totalPriceKurus }
@@ -39,11 +43,12 @@ data class ReceiptEditorState(
 }
 
 /**
- * Fiş üzerinde ekleme, silme, düzenleme ve geri alma (undo) işlemlerini yöneten
- * saf Kotlin durum motoru. Android framework bağımlılığı içermez.
+ * Fiş üzerinde ekleme, silme, düzenleme, geri alma (undo) ve yapay zeka entegrasyonunu
+ * yöneten saf Kotlin durum motoru. Android framework bağımlılığı içermez.
  */
 class ReceiptEditor(
     val state: ReceiptEditorState,
+    private val preAiState: ReceiptEditorState? = null,
     private val idProvider: () -> String = { UUID.randomUUID().toString() }
 ) {
 
@@ -64,7 +69,11 @@ class ReceiptEditor(
         }
 
         return ReceiptEditor(
-            state = state.copy(items = newItems),
+            state = state.copy(
+                items = newItems,
+                isPreAiStateDirty = preAiState != null
+            ),
+            preAiState = preAiState,
             idProvider = idProvider
         )
     }
@@ -82,14 +91,17 @@ class ReceiptEditor(
         return ReceiptEditor(
             state = state.copy(
                 items = newItems,
-                lastDeletedItem = DeletedItemRecord(removedItem, index)
+                lastDeletedItem = DeletedItemRecord(removedItem, index),
+                isPreAiStateDirty = preAiState != null
             ),
+            preAiState = preAiState,
             idProvider = idProvider
         )
     }
 
     /**
      * Son silinen kalemi orijinal indeksi ve ID'si ile listeye geri yükler.
+     * AI geri alma durumunu etkilemez.
      */
     fun undoDelete(): ReceiptEditor {
         val record = state.lastDeletedItem ?: return this
@@ -101,8 +113,10 @@ class ReceiptEditor(
         return ReceiptEditor(
             state = state.copy(
                 items = newItems,
-                lastDeletedItem = null
+                lastDeletedItem = null,
+                isPreAiStateDirty = preAiState != null
             ),
+            preAiState = preAiState,
             idProvider = idProvider
         )
     }
@@ -122,14 +136,22 @@ class ReceiptEditor(
         )
 
         return ReceiptEditor(
-            state = state.copy(items = state.items + newItem),
+            state = state.copy(
+                items = state.items + newItem,
+                isPreAiStateDirty = preAiState != null
+            ),
+            preAiState = preAiState,
             idProvider = idProvider
         )
     }
 
     fun setDetectedTotal(kurus: Long?): ReceiptEditor {
         return ReceiptEditor(
-            state = state.copy(detectedTotalKurus = kurus),
+            state = state.copy(
+                detectedTotalKurus = kurus,
+                isPreAiStateDirty = preAiState != null
+            ),
+            preAiState = preAiState,
             idProvider = idProvider
         )
     }
@@ -137,7 +159,65 @@ class ReceiptEditor(
     fun setMerchantName(name: String?): ReceiptEditor {
         val cleanName = name?.trim()?.ifBlank { null }
         return ReceiptEditor(
-            state = state.copy(merchantName = cleanName),
+            state = state.copy(
+                merchantName = cleanName,
+                isPreAiStateDirty = preAiState != null
+            ),
+            preAiState = preAiState,
+            idProvider = idProvider
+        )
+    }
+
+    fun setAiInsightNote(note: String?): ReceiptEditor {
+        return ReceiptEditor(
+            state = state.copy(aiInsightNote = note?.trim()?.ifBlank { null }),
+            preAiState = preAiState,
+            idProvider = idProvider
+        )
+    }
+
+    /**
+     * Gemini onarım sonucunu uygular.
+     * Kural: detectedTotalKurus asla sessizce ezilmez, korunur!
+     * Kural: İlk AI uygulamasında preAiState snapshot'ı alınır.
+     */
+    fun applyAiCorrection(aiResult: AiCorrectionResult): ReceiptEditor {
+        // Tekrarlanan AI uygulamalarında ilk orijinal durumu koru
+        val originalSnapshot = preAiState ?: this.state
+        val newMerchant = aiResult.merchantName ?: state.merchantName
+
+        val newState = state.copy(
+            items = aiResult.items,
+            merchantName = newMerchant,
+            // detectedTotalKurus asla sessizce ezilmez
+            detectedTotalKurus = state.detectedTotalKurus,
+            canUndoAi = true,
+            isPreAiStateDirty = false
+        )
+
+        return ReceiptEditor(
+            state = newState,
+            preAiState = originalSnapshot,
+            idProvider = idProvider
+        )
+    }
+
+    /**
+     * AI tarafından uygulanan düzeltmeleri geri alır ve pre-AI durumuna döner.
+     * Ürün silme geri alma kaydını (lastDeletedItem) korur.
+     */
+    fun undoAiCorrection(): ReceiptEditor {
+        val snapshot = preAiState ?: return this
+
+        val restoredState = snapshot.copy(
+            lastDeletedItem = state.lastDeletedItem,
+            canUndoAi = false,
+            isPreAiStateDirty = false
+        )
+
+        return ReceiptEditor(
+            state = restoredState,
+            preAiState = null,
             idProvider = idProvider
         )
     }
@@ -152,7 +232,7 @@ class ReceiptEditor(
             calculatedTotalKurus = state.calculatedTotalKurus,
             detectedTotalKurus = state.detectedTotalKurus,
             isTotalMatched = state.isTotalMatched,
-            aiInsightNote = null
+            aiInsightNote = state.aiInsightNote
         )
     }
 
@@ -166,11 +246,11 @@ class ReceiptEditor(
                     items = parsed.items,
                     merchantName = parsed.merchantName,
                     detectedTotalKurus = parsed.detectedTotalKurus,
-                    lastDeletedItem = null
+                    lastDeletedItem = null,
+                    aiInsightNote = parsed.aiInsightNote
                 ),
                 idProvider = idProvider
             )
         }
     }
 }
-

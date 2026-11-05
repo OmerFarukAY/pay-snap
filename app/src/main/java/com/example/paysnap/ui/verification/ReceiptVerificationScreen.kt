@@ -22,16 +22,21 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.HelpOutline
+import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Store
 import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
@@ -67,6 +72,9 @@ import coil.compose.AsyncImage
 import com.example.paysnap.domain.model.ConfirmedReceipt
 import com.example.paysnap.domain.model.ParsedReceipt
 import com.example.paysnap.domain.model.ReceiptItem
+import com.example.paysnap.ui.verification.components.AiConsentDialog
+import com.example.paysnap.ui.verification.components.AiInsightCard
+import com.example.paysnap.ui.verification.components.AiRepairPreviewSheet
 import com.example.paysnap.ui.verification.components.EditReceiptItemDialog
 import com.example.paysnap.ui.verification.components.SetDetectedTotalDialog
 import kotlinx.coroutines.launch
@@ -88,8 +96,33 @@ fun ReceiptVerificationScreen(
     val editorState by viewModel.editorState.collectAsStateWithLifecycle()
     val currentImageUri by viewModel.imageUriString.collectAsStateWithLifecycle()
 
+    val isAiLoading by viewModel.isAiLoading.collectAsStateWithLifecycle()
+    val aiPreviewResult by viewModel.aiPreviewResult.collectAsStateWithLifecycle()
+    val isConsentGranted by viewModel.isConsentGranted.collectAsStateWithLifecycle()
+    val showConsentDialog by viewModel.showConsentDialog.collectAsStateWithLifecycle()
+    val showAiUndoConfirmation by viewModel.showAiUndoConfirmation.collectAsStateWithLifecycle()
+
     val snackbarHostState = remember { SnackbarHostState() }
     val coroutineScope = rememberCoroutineScope()
+
+    // One-shot AI hata mesajlarını Snackbar ile göster
+    LaunchedEffect(Unit) {
+        viewModel.aiErrorEvent.collect { errorMsg ->
+            snackbarHostState.showSnackbar(message = errorMsg)
+        }
+    }
+
+    val rawOcrText = remember(initialReceipt) {
+        buildString {
+            appendLine("Mekan: ${initialReceipt.merchantName ?: "Bilinmiyor"}")
+            initialReceipt.items.forEach { item ->
+                appendLine("${item.quantity}x ${item.name} ${item.formattedTotalPrice}")
+            }
+            if (initialReceipt.detectedTotalKurus != null) {
+                appendLine("Toplam: ${initialReceipt.formattedDetectedTotal}")
+            }
+        }
+    }
 
     var editingItem by remember { mutableStateOf<ReceiptItem?>(null) }
     var isAddingNewItem by remember { mutableStateOf(false) }
@@ -121,6 +154,24 @@ fun ReceiptVerificationScreen(
                             imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                             contentDescription = "Geri Dön"
                         )
+                    }
+                },
+                actions = {
+                    if (isConsentGranted) {
+                        IconButton(
+                            onClick = {
+                                viewModel.revokeConsent()
+                                coroutineScope.launch {
+                                    snackbarHostState.showSnackbar("Bulut AI izni geri alındı.")
+                                }
+                            }
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.CloudOff,
+                                contentDescription = "Bulut İznini Geri Al",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
@@ -184,9 +235,110 @@ fun ReceiptVerificationScreen(
                 onEditTotalClick = { isEditingTotal = true }
             )
 
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(8.dp))
 
-            // 2. Fiş Küçük Önizleme Kartı (Tıklanınca büyütür)
+            // 2. Yapay Zeka Onarım ve Durum Alanı (Gemini Fallback)
+            if (isAiLoading) {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f))
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(20.dp),
+                                strokeWidth = 2.dp,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            Spacer(modifier = Modifier.width(10.dp))
+                            Text(
+                                text = "Gemini fişi onarıyor...",
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.Medium
+                            )
+                        }
+
+                        OutlinedButton(
+                            onClick = { viewModel.cancelAiRepair() },
+                            shape = RoundedCornerShape(8.dp)
+                        ) {
+                            Text("İptal Et")
+                        }
+                    }
+                }
+            } else {
+                val shouldHighlightAi = !editorState.isTotalMatched ||
+                        editorState.detectedTotalKurus == null ||
+                        editorState.items.isEmpty() ||
+                        editorState.items.any { it.confidenceWarning }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Button(
+                        onClick = { viewModel.requestAiRepair(currentImageUri, rawOcrText) },
+                        enabled = viewModel.isApiKeyAvailable,
+                        modifier = Modifier.weight(1f),
+                        colors = if (shouldHighlightAi && viewModel.isApiKeyAvailable) {
+                            ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.tertiary)
+                        } else {
+                            ButtonDefaults.buttonColors()
+                        },
+                        shape = RoundedCornerShape(10.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.AutoAwesome,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = if (viewModel.isApiKeyAvailable) "✨ Gemini ile Onar" else "AI için API anahtarı yok",
+                            style = MaterialTheme.typography.labelLarge
+                        )
+                    }
+
+                    if (editorState.canUndoAi) {
+                        OutlinedButton(
+                            onClick = { viewModel.onUndoAiRequested() },
+                            shape = RoundedCornerShape(10.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.Undo,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("AI Geri Al")
+                        }
+                    }
+                }
+            }
+
+            // 3. Deterministik / AI Harcama İçgörü Kartı
+            if (editorState.aiInsightNote != null) {
+                Spacer(modifier = Modifier.height(8.dp))
+                AiInsightCard(
+                    insightNote = editorState.aiInsightNote!!,
+                    onClear = { viewModel.clearInsightNote() }
+                )
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            // 4. Fiş Küçük Önizleme Kartı (Tıklanınca büyütür)
             if (currentImageUri != null) {
                 Card(
                     modifier = Modifier
@@ -224,10 +376,10 @@ fun ReceiptVerificationScreen(
                         }
                     }
                 }
-                Spacer(modifier = Modifier.height(12.dp))
+                Spacer(modifier = Modifier.height(10.dp))
             }
 
-            // 3. Kalem Listesi Başlığı ve "+ Yeni Kalem Ekle" butonu
+            // 5. Kalem Listesi Başlığı ve "+ Yeni Kalem Ekle" butonu
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -252,22 +404,26 @@ fun ReceiptVerificationScreen(
 
             Spacer(modifier = Modifier.height(6.dp))
 
-            // 4. Kalemler Listesi (LazyColumn, key = id)
+            // 6. Kalemler Listesi (LazyColumn, key = id)
             LazyColumn(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                items(editorState.items, key = { it.id }) { item ->
+                items(
+                    items = editorState.items,
+                    key = { it.id }
+                ) { item ->
                     VerificationItemCard(
                         item = item,
                         onClick = { editingItem = item },
                         onDelete = {
+                            val deletedItemName = item.name
                             viewModel.deleteItem(item.id)
                             coroutineScope.launch {
                                 val result = snackbarHostState.showSnackbar(
-                                    message = "${item.name} silindi",
+                                    message = "\"$deletedItemName\" silindi",
                                     actionLabel = "Geri Al",
                                     duration = SnackbarDuration.Short
                                 )
@@ -278,123 +434,172 @@ fun ReceiptVerificationScreen(
                         }
                     )
                 }
-
-                item {
-                    Spacer(modifier = Modifier.height(16.dp))
-                }
             }
         }
-    }
 
-    // Kalem Düzenleme Dialog'u
-    if (editingItem != null) {
-        EditReceiptItemDialog(
-            initialItem = editingItem,
-            onDismissRequest = { editingItem = null },
-            onSave = { name, quantity, priceKurus ->
-                editingItem?.let { current ->
+        // --- İLETİŞİM KUTULARI VE MODAL SAYFALAR ---
+
+        // 1. Bulut Açık Rıza Penceresi
+        if (showConsentDialog) {
+            AiConsentDialog(
+                onConfirm = { viewModel.grantConsentAndStartRepair(currentImageUri, rawOcrText) },
+                onDismiss = { viewModel.declineConsent() }
+            )
+        }
+
+        // 2. Yapay Zeka Onarım Önizlemesi (BottomSheet)
+        if (aiPreviewResult != null) {
+            AiRepairPreviewSheet(
+                currentState = editorState,
+                previewResult = aiPreviewResult!!,
+                onAccept = { viewModel.acceptAiPreview() },
+                onReject = { viewModel.rejectAiPreview() }
+            )
+        }
+
+        // 3. AI Geri Alma Onay Penceresi (El ile düzenleme yapıldıysa)
+        if (showAiUndoConfirmation) {
+            AlertDialog(
+                onDismissRequest = { viewModel.dismissUndoAiConfirmation() },
+                icon = {
+                    Icon(
+                        imageVector = Icons.Default.WarningAmber,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.error
+                    )
+                },
+                title = {
+                    Text("Düzenlemeler Geri Alınsın mı?", fontWeight = FontWeight.Bold)
+                },
+                text = {
+                    Text("Yapay zeka uygulandıktan sonra yaptığınız el ile düzenlemeler de sıfırlanıp AI öncesi orijinal duruma dönülecektir. Devam etmek istiyor musunuz?")
+                },
+                confirmButton = {
+                    Button(
+                        onClick = { viewModel.confirmUndoAi() },
+                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
+                    ) {
+                        Text("Evet, Geri Al")
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { viewModel.dismissUndoAiConfirmation() }) {
+                        Text("Vazgeç")
+                    }
+                }
+            )
+        }
+
+        // 4. Kalem Düzenleme İletişim Kutusu
+        if (editingItem != null) {
+            EditReceiptItemDialog(
+                initialItem = editingItem,
+                onDismissRequest = { editingItem = null },
+                onSave = { name, quantity, priceKurus ->
                     viewModel.updateItem(
-                        current.copy(
+                        editingItem!!.copy(
                             name = name,
                             quantity = quantity,
                             totalPriceKurus = priceKurus
                         )
                     )
+                    editingItem = null
                 }
-                editingItem = null
-            }
-        )
-    }
+            )
+        }
 
-    // Yeni Kalem Ekleme Dialog'u
-    if (isAddingNewItem) {
-        EditReceiptItemDialog(
-            initialItem = null,
-            onDismissRequest = { isAddingNewItem = false },
-            onSave = { name, quantity, priceKurus ->
-                viewModel.addItem(name, quantity, priceKurus)
-                isAddingNewItem = false
-            }
-        )
-    }
+        // 5. Yeni Kalem Ekleme İletişim Kutusu
+        if (isAddingNewItem) {
+            EditReceiptItemDialog(
+                initialItem = null,
+                onDismissRequest = { isAddingNewItem = false },
+                onSave = { name, quantity, priceKurus ->
+                    viewModel.addItem(name, quantity, priceKurus)
+                    isAddingNewItem = false
+                }
+            )
+        }
 
-    // Fiş Toplamı Düzenleme Dialog'u
-    if (isEditingTotal) {
-        SetDetectedTotalDialog(
-            initialTotalKurus = editorState.detectedTotalKurus,
-            onDismissRequest = { isEditingTotal = false },
-            onSave = { kurus ->
-                viewModel.setDetectedTotal(kurus)
-                isEditingTotal = false
-            }
-        )
-    }
+        // 6. Fiş Resmi Toplamı Düzenleme Kutusu
+        if (isEditingTotal) {
+            SetDetectedTotalDialog(
+                initialTotalKurus = editorState.detectedTotalKurus,
+                onDismissRequest = { isEditingTotal = false },
+                onSave = { newTotal ->
+                    viewModel.setDetectedTotal(newTotal)
+                    isEditingTotal = false
+                }
+            )
+        }
 
-    // Toplam Uyuşmazlık Onay Dialog'u (Engelleyici değil, onaylatıcı)
-    if (showMismatchWarningDialog) {
-        AlertDialog(
-            onDismissRequest = { showMismatchWarningDialog = false },
-            shape = RoundedCornerShape(18.dp),
-            title = {
-                Text(
-                    text = "Toplam Eşleşmiyor",
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold
-                )
-            },
-            text = {
-                Text(
-                    text = "Fişteki resmi toplam (${editorState.formattedDetectedTotal ?: "Okunamadı"}) ile kalemlerin toplamı (${editorState.formattedCalculatedTotal}) uyuşmuyor (${editorState.formattedDifference ?: ""}).\n\nYine de masaya bölüştürmek istiyor musunuz?",
-                    style = MaterialTheme.typography.bodyMedium
-                )
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        showMismatchWarningDialog = false
-                        onConfirmHandoff(viewModel.getConfirmedReceipt())
+        // 7. Toplam Uyuşmazlığı Uyarı Kutusu
+        if (showMismatchWarningDialog) {
+            AlertDialog(
+                onDismissRequest = { showMismatchWarningDialog = false },
+                icon = {
+                    Icon(
+                        imageVector = Icons.Default.WarningAmber,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.error
+                    )
+                },
+                title = {
+                    Text(text = "Toplam Tutmuyor!", fontWeight = FontWeight.Bold)
+                },
+                text = {
+                    Text(
+                        text = "Fişte yazan resmi toplam (${editorState.formattedDetectedTotal ?: "Belirtilmemiş"}) ile ayrıştırılan kalemlerin toplamı (${editorState.formattedCalculatedTotal}) eşleşmiyor.\n\nYine de devam edip hesabı bölüştürmek istiyor musunuz?",
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                },
+                confirmButton = {
+                    Button(
+                        onClick = {
+                            showMismatchWarningDialog = false
+                            onConfirmHandoff(viewModel.getConfirmedReceipt())
+                        }
+                    ) {
+                        Text("Yine de Devam Et")
                     }
-                ) {
-                    Text("Yine de Devam Et")
+                },
+                dismissButton = {
+                    TextButton(onClick = { showMismatchWarningDialog = false }) {
+                        Text("Düzenlemeye Dön")
+                    }
                 }
-            },
-            dismissButton = {
-                OutlinedButton(onClick = { showMismatchWarningDialog = false }) {
-                    Text("Düzenlemeye Dön")
-                }
-            }
-        )
-    }
+            )
+        }
 
-    // Tam Ekran Görsel Dialog'u
-    if (showFullScreenImageDialog && currentImageUri != null) {
-        AlertDialog(
-            onDismissRequest = { showFullScreenImageDialog = false },
-            confirmButton = {
-                TextButton(onClick = { showFullScreenImageDialog = false }) {
-                    Text("Kapat")
+        // 8. Tam Ekran Fiş Görseli İletişim Kutusu
+        if (showFullScreenImageDialog && currentImageUri != null) {
+            AlertDialog(
+                onDismissRequest = { showFullScreenImageDialog = false },
+                title = { Text("Orijinal Fiş") },
+                text = {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(420.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        AsyncImage(
+                            model = currentImageUri,
+                            contentDescription = "Orijinal Fiş Tam Ekran",
+                            modifier = Modifier.fillMaxSize(),
+                            contentScale = ContentScale.Fit
+                        )
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = { showFullScreenImageDialog = false }) {
+                        Text("Kapat")
+                    }
                 }
-            },
-            text = {
-                AsyncImage(
-                    model = currentImageUri,
-                    contentDescription = "Tam Boyutlu Fiş Görseli",
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp)),
-                    contentScale = ContentScale.Fit
-                )
-            }
-        )
+            )
+        }
     }
 }
 
-/**
- * 3 Durumlu Canlı Sağlama Banner'ı:
- * 1. Matched: Yeşil onay.
- * 2. Mismatched: Fark göstergeli uyarı.
- * 3. Null: Fiş toplamı okunamadı bildirimi.
- */
 @Composable
 private fun TotalValidationBanner(
     isMatched: Boolean,
@@ -403,87 +608,91 @@ private fun TotalValidationBanner(
     difference: String?,
     onEditTotalClick: () -> Unit
 ) {
-    if (isMatched) {
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(12.dp),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(14.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Icon(
-                    imageVector = Icons.Default.CheckCircle,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(28.dp)
+    if (detectedTotal != null) {
+        if (isMatched) {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(12.dp),
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.85f)
                 )
-                Spacer(modifier = Modifier.width(12.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "✅ Fiş %100 Doğrulandı",
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer
-                    )
-                    Text(
-                        text = "Toplam Tutar: $calculatedTotal",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer
-                    )
-                }
-                IconButton(onClick = onEditTotalClick) {
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(14.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
                     Icon(
-                        imageVector = Icons.Default.Edit,
-                        contentDescription = "Toplamı Düzenle",
-                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                        modifier = Modifier.size(18.dp)
+                        imageVector = Icons.Default.CheckCircle,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(28.dp)
                     )
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "✅ Fiş Toplamı Doğrulandı",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                        )
+                        Text(
+                            text = "Tüm kalemler fiş toplamıyla ($calculatedTotal) eksiksiz eşleşiyor.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                        )
+                    }
+                    IconButton(onClick = onEditTotalClick) {
+                        Icon(
+                            imageVector = Icons.Default.Edit,
+                            contentDescription = "Toplamı Düzenle",
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                    }
                 }
             }
-        }
-    } else if (detectedTotal != null) {
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(12.dp),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.85f))
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(14.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Icon(
-                    imageVector = Icons.Default.WarningAmber,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.error,
-                    modifier = Modifier.size(28.dp)
+        } else {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(12.dp),
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.9f)
                 )
-                Spacer(modifier = Modifier.width(12.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "⚠️ Toplam tutmuyor! (Fark: $difference)",
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onErrorContainer
-                    )
-                    Text(
-                        text = "Fiş: $detectedTotal | Kalemler: $calculatedTotal",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onErrorContainer
-                    )
-                }
-                IconButton(onClick = onEditTotalClick) {
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(14.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
                     Icon(
-                        imageVector = Icons.Default.Edit,
-                        contentDescription = "Toplamı Düzenle",
-                        tint = MaterialTheme.colorScheme.onErrorContainer,
-                        modifier = Modifier.size(18.dp)
+                        imageVector = Icons.Default.WarningAmber,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.size(28.dp)
                     )
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "⚠️ Toplam Tutmuyor ($difference)",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onErrorContainer
+                        )
+                        Text(
+                            text = "Fişteki: $detectedTotal | Kalemler: $calculatedTotal",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onErrorContainer
+                        )
+                    }
+                    IconButton(onClick = onEditTotalClick) {
+                        Icon(
+                            imageVector = Icons.Default.Edit,
+                            contentDescription = "Toplamı Düzenle",
+                            tint = MaterialTheme.colorScheme.error
+                        )
+                    }
                 }
             }
         }
