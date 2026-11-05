@@ -45,7 +45,7 @@ fun ReceiptSummarySheet(
     parsedReceipt: ParsedReceipt,
     onDismissRequest: () -> Unit,
     modifier: Modifier = Modifier,
-    sheetState: SheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false),
+    sheetState: SheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
     onProceedToSplit: (ParsedReceipt) -> Unit = {}
 ) {
     ModalBottomSheet(
@@ -189,7 +189,7 @@ fun ReceiptSummarySheet(
                     .height(52.dp),
                 shape = RoundedCornerShape(14.dp)
             ) {
-                Text("Kalemleri Doğrula ve Düzenle (4. Adım)", style = MaterialTheme.typography.titleMedium)
+                Text("Adisyonu Doğrula ve Masaya Böl", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                 Spacer(modifier = Modifier.width(8.dp))
                 Icon(imageVector = Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null)
             }

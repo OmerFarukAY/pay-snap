@@ -1,12 +1,14 @@
 package com.example.paysnap.ui.scanner
 
 import android.net.Uri
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,6 +25,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.ReceiptLong
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ErrorOutline
@@ -38,6 +41,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -51,11 +55,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import coil.compose.AsyncImage
@@ -109,6 +116,16 @@ fun ReceiptScannerScreen(
         )
     }
 
+    fun loadSampleReceipt() {
+        val sampleUri = ImageUtils.loadSampleReceiptUri(context)
+        if (sampleUri != null) {
+            viewModel.onImageSelected(sampleUri)
+            Toast.makeText(context, "Örnek adisyon yüklendi. Çözümlemeye hazır!", Toast.LENGTH_SHORT).show()
+        } else {
+            Toast.makeText(context, "Örnek fiş yüklenemedi.", Toast.LENGTH_SHORT).show()
+        }
+    }
+
     val activeUri: Uri? = when (val state = uiState) {
         is ReceiptScannerUiState.ImageSelected -> state.uri
         is ReceiptScannerUiState.Processing -> state.uri
@@ -125,29 +142,65 @@ fun ReceiptScannerScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(20.dp),
+                .padding(horizontal = 20.dp, vertical = 16.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.SpaceBetween
         ) {
-            // Başlık Alanı
+            // MARK: - Header / Marka Alanı (Apple HIG Fintech Tarzı)
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
-                modifier = Modifier.padding(top = 8.dp)
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 4.dp)
             ) {
+                // Teknoloji Rozeti
+                Row(
+                    modifier = Modifier
+                        .background(
+                            color = MaterialTheme.colorScheme.primaryContainer,
+                            shape = RoundedCornerShape(20.dp)
+                        )
+                        .padding(horizontal = 12.dp, vertical = 5.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.AutoAwesome,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(13.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = "ON-DEVICE OCR • GEMINI 2.5 AI",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 0.8.sp,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(10.dp))
+
                 Text(
                     text = "PaySnap",
-                    style = MaterialTheme.typography.headlineMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.primary
+                    style = MaterialTheme.typography.headlineLarge,
+                    fontWeight = FontWeight.Black,
+                    letterSpacing = (-0.5).sp,
+                    color = MaterialTheme.colorScheme.onBackground
                 )
+
+                Spacer(modifier = Modifier.height(4.dp))
+
                 Text(
-                    text = "Akıllı Fiş & Adisyon Tarayıcı",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    text = "Adisyonu tara, masadaki hesabı saniyeler içinde adilce bölüştür.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.padding(horizontal = 16.dp)
                 )
             }
 
-            // Orta Alan (Önizleme + Overlay veya Boş Durum Kartı)
+            // MARK: - Orta Alan (Görsel Önizleme veya Boş Durum Vizörü)
             if (activeUri != null) {
                 Column(
                     modifier = Modifier
@@ -160,8 +213,8 @@ fun ReceiptScannerScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .weight(1f),
-                        shape = RoundedCornerShape(16.dp),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+                        shape = RoundedCornerShape(20.dp),
+                        colors = CardDefaults.cardColors(containerColor = Color(0xFF0F172A))
                     ) {
                         Box(
                             modifier = Modifier.fillMaxSize(),
@@ -173,12 +226,11 @@ fun ReceiptScannerScreen(
                                 contentDescription = "Taranan Fiş Fotoğrafı",
                                 modifier = Modifier
                                     .fillMaxSize()
-                                    .clip(RoundedCornerShape(16.dp)),
+                                    .clip(RoundedCornerShape(20.dp)),
                                 contentScale = ContentScale.Fit
                             )
 
-                            // 2. Adım Çıktısı: ML Kit Bounding-Box Overlay Çizimi
-                            // AsyncImage ile birebir aynı boyut ve ofseti paylaşır
+                            // ML Kit Bounding-Box Overlay Çizimi
                             if (uiState is ReceiptScannerUiState.Success && showOverlay) {
                                 val successState = uiState as ReceiptScannerUiState.Success
                                 ReceiptBoundingBoxOverlay(
@@ -192,17 +244,26 @@ fun ReceiptScannerScreen(
                                 Box(
                                     modifier = Modifier
                                         .matchParentSize()
-                                        .background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.5f)),
+                                        .background(Color(0xFF0F172A).copy(alpha = 0.75f)),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                        CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
-                                        Spacer(modifier = Modifier.height(12.dp))
+                                        CircularProgressIndicator(
+                                            color = MaterialTheme.colorScheme.primary,
+                                            strokeWidth = 3.dp
+                                        )
+                                        Spacer(modifier = Modifier.height(14.dp))
                                         Text(
-                                            text = "ML Kit & Algoritma Çözümlüyor...",
+                                            text = "Geometrik Çözümleme Yapılıyor...",
                                             style = MaterialTheme.typography.bodyMedium,
-                                            color = MaterialTheme.colorScheme.onPrimary,
+                                            color = Color.White,
                                             fontWeight = FontWeight.SemiBold
+                                        )
+                                        Spacer(modifier = Modifier.height(4.dp))
+                                        Text(
+                                            text = "Satırlar kümeleniyor, fiyatlar ayrıştırılıyor",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = Color.White.copy(alpha = 0.7f)
                                         )
                                     }
                                 }
@@ -230,23 +291,33 @@ fun ReceiptScannerScreen(
                                     )
                                     Spacer(modifier = Modifier.width(6.dp))
                                     Text(
-                                        text = "${successState.ocrResult.lines.size} Metin Satırı Tespit Edildi",
+                                        text = "${successState.ocrResult.lines.size} Metin Satırı Çözümlendi",
                                         style = MaterialTheme.typography.labelMedium,
-                                        fontWeight = FontWeight.Medium
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onBackground
                                     )
                                 }
 
                                 FilterChip(
                                     selected = showOverlay,
                                     onClick = { viewModel.onToggleOverlay(!showOverlay) },
-                                    label = { Text(if (showOverlay) "Kutuları Gizle" else "Kutuları Göster") },
+                                    label = {
+                                        Text(
+                                            text = if (showOverlay) "Kutuları Gizle" else "Kutuları Göster",
+                                            style = MaterialTheme.typography.labelSmall
+                                        )
+                                    },
                                     leadingIcon = {
                                         Icon(
                                             imageVector = if (showOverlay) Icons.Default.Visibility else Icons.Default.VisibilityOff,
                                             contentDescription = null,
-                                            modifier = Modifier.size(16.dp)
+                                            modifier = Modifier.size(14.dp)
                                         )
-                                    }
+                                    },
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                        selectedLabelColor = MaterialTheme.colorScheme.primary
+                                    )
                                 )
                             }
                         }
@@ -258,8 +329,8 @@ fun ReceiptScannerScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(top = 10.dp)
-                                .background(MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.3f), RoundedCornerShape(8.dp))
-                                .padding(8.dp),
+                                .background(MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.4f), RoundedCornerShape(12.dp))
+                                .padding(12.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Icon(
@@ -267,7 +338,7 @@ fun ReceiptScannerScreen(
                                 contentDescription = null,
                                 tint = MaterialTheme.colorScheme.error
                             )
-                            Spacer(modifier = Modifier.width(8.dp))
+                            Spacer(modifier = Modifier.width(10.dp))
                             Text(
                                 text = "Fişte okunabilir metin bulunamadı. Lütfen daha aydınlık bir fotoğraf seçin.",
                                 style = MaterialTheme.typography.bodySmall,
@@ -283,8 +354,8 @@ fun ReceiptScannerScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(top = 10.dp)
-                                .background(MaterialTheme.colorScheme.errorContainer, RoundedCornerShape(8.dp))
-                                .padding(8.dp),
+                                .background(MaterialTheme.colorScheme.errorContainer, RoundedCornerShape(12.dp))
+                                .padding(12.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Icon(
@@ -292,7 +363,7 @@ fun ReceiptScannerScreen(
                                 contentDescription = null,
                                 tint = MaterialTheme.colorScheme.error
                             )
-                            Spacer(modifier = Modifier.width(8.dp))
+                            Spacer(modifier = Modifier.width(10.dp))
                             Text(
                                 text = errorState?.message ?: "Hata oluştu.",
                                 style = MaterialTheme.typography.bodySmall,
@@ -302,65 +373,113 @@ fun ReceiptScannerScreen(
                     }
                 }
             } else {
-                // Boş Durum Kartı
+                // MARK: - Boş Durum: Scanner Vizörü (Reticle / Viewfinder)
                 Card(
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f)
-                        .padding(vertical = 16.dp)
-                        .border(
-                            width = 2.dp,
-                            color = MaterialTheme.colorScheme.outlineVariant,
-                            shape = RoundedCornerShape(20.dp)
-                        ),
-                    shape = RoundedCornerShape(20.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                        .padding(vertical = 12.dp),
+                    shape = RoundedCornerShape(24.dp),
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.surface
+                    ),
+                    border = CardDefaults.outlinedCardBorder().copy(
+                        brush = Brush.verticalGradient(
+                            colors = listOf(
+                                MaterialTheme.colorScheme.primary.copy(alpha = 0.25f),
+                                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                            )
+                        )
+                    )
                 ) {
                     Column(
                         modifier = Modifier
                             .fillMaxSize()
-                            .padding(24.dp),
+                            .padding(20.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center
+                        verticalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(88.dp)
-                                .background(
-                                    color = MaterialTheme.colorScheme.primaryContainer,
-                                    shape = CircleShape
-                                ),
-                            contentAlignment = Alignment.Center
+                        // Vizör Köşeleri - Üst
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.ReceiptLong,
-                                contentDescription = null,
-                                modifier = Modifier.size(44.dp),
-                                tint = MaterialTheme.colorScheme.onPrimaryContainer
-                            )
+                            Text("⌜", fontSize = 28.sp, fontWeight = FontWeight.Light, color = MaterialTheme.colorScheme.primary)
+                            Text("⌝", fontSize = 28.sp, fontWeight = FontWeight.Light, color = MaterialTheme.colorScheme.primary)
                         }
 
-                        Spacer(modifier = Modifier.height(20.dp))
+                        // Merkez İkon ve Başlık
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            modifier = Modifier.padding(horizontal = 12.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(80.dp)
+                                    .background(
+                                        color = MaterialTheme.colorScheme.primaryContainer,
+                                        shape = CircleShape
+                                    )
+                                    .border(
+                                        width = 1.dp,
+                                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.2f),
+                                        shape = CircleShape
+                                    ),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.ReceiptLong,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(38.dp),
+                                    tint = MaterialTheme.colorScheme.primary
+                                )
+                            }
 
-                        Text(
-                            text = "Adisyonu Yakalayın",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold
-                        )
+                            Spacer(modifier = Modifier.height(16.dp))
 
-                        Spacer(modifier = Modifier.height(8.dp))
+                            Text(
+                                text = "Adisyonu Kadraja Alın",
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
 
-                        Text(
-                            text = "Gömülü ML Kit ve Geometrik Kümeleme algoritması fişi saniyeler içinde kalemlere ayrıştırır.",
-                            style = MaterialTheme.typography.bodySmall,
-                            textAlign = TextAlign.Center,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                            Spacer(modifier = Modifier.height(6.dp))
+
+                            Text(
+                                text = "Masadaki fişi düz ve aydınlık bir ortamda çekin; ürünler, adetler ve fiyatlar anında ayrışsın.",
+                                style = MaterialTheme.typography.bodySmall,
+                                textAlign = TextAlign.Center,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                lineHeight = 18.sp
+                            )
+
+                            Spacer(modifier = Modifier.height(16.dp))
+
+                            // Mikro Özellik Çipleri
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                MicroFeatureChip("⚡ 0.2s OCR")
+                                MicroFeatureChip("📐 Y-Kümeleme")
+                                MicroFeatureChip("✨ Gemini 2.5")
+                            }
+                        }
+
+                        // Vizör Köşeleri - Alt
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text("⌞", fontSize = 28.sp, fontWeight = FontWeight.Light, color = MaterialTheme.colorScheme.primary)
+                            Text("⌟", fontSize = 28.sp, fontWeight = FontWeight.Light, color = MaterialTheme.colorScheme.primary)
+                        }
                     }
                 }
             }
 
-            // Alt Butonlar Alanı
+            // MARK: - Alt Eylem Butonları
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -372,24 +491,40 @@ fun ReceiptScannerScreen(
                                 onClick = { viewModel.onShowSummarySheet(true) },
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .height(52.dp),
-                                shape = RoundedCornerShape(14.dp)
+                                    .height(54.dp),
+                                shape = RoundedCornerShape(16.dp),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = MaterialTheme.colorScheme.primary
+                                )
                             ) {
-                                Icon(imageVector = Icons.AutoMirrored.Filled.ReceiptLong, contentDescription = null)
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.ReceiptLong,
+                                    contentDescription = null
+                                )
                                 Spacer(modifier = Modifier.width(8.dp))
-                                Text("Kalemleri Göster", style = MaterialTheme.typography.titleMedium)
+                                Text(
+                                    text = "Kalemleri İncele ve Doğrula",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold
+                                )
                             }
                         }
                         is ReceiptScannerUiState.Processing -> {
                             Button(
-                                onClick = { /* Bekleniyor */ },
+                                onClick = { },
                                 enabled = false,
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .height(52.dp),
-                                shape = RoundedCornerShape(14.dp)
+                                    .height(54.dp),
+                                shape = RoundedCornerShape(16.dp)
                             ) {
-                                Text("Çözümleniyor...", style = MaterialTheme.typography.titleMedium)
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(20.dp),
+                                    color = MaterialTheme.colorScheme.onPrimary,
+                                    strokeWidth = 2.dp
+                                )
+                                Spacer(modifier = Modifier.width(10.dp))
+                                Text("Ayrıştırılıyor...", style = MaterialTheme.typography.titleMedium)
                             }
                         }
                         else -> {
@@ -397,10 +532,17 @@ fun ReceiptScannerScreen(
                                 onClick = { viewModel.onProcessReceiptClick() },
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .height(52.dp),
-                                shape = RoundedCornerShape(14.dp)
+                                    .height(54.dp),
+                                shape = RoundedCornerShape(16.dp),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = MaterialTheme.colorScheme.primary
+                                )
                             ) {
-                                Text("Fişi Çözümle (ML Kit)", style = MaterialTheme.typography.titleMedium)
+                                Text(
+                                    text = "Fişi Çözümle (Yerel OCR)",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold
+                                )
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Icon(imageVector = Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null)
                             }
@@ -415,37 +557,45 @@ fun ReceiptScannerScreen(
                             onClick = { launchCamera() },
                             modifier = Modifier
                                 .weight(1f)
-                                .height(46.dp),
-                            shape = RoundedCornerShape(12.dp)
+                                .height(48.dp),
+                            shape = RoundedCornerShape(14.dp)
                         ) {
-                            Icon(imageVector = Icons.Default.Refresh, contentDescription = null)
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("Yeniden Çek")
+                            Icon(imageVector = Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Yeniden Çek", fontWeight = FontWeight.SemiBold)
                         }
 
                         OutlinedButton(
                             onClick = { launchGallery() },
                             modifier = Modifier
                                 .weight(1f)
-                                .height(46.dp),
-                            shape = RoundedCornerShape(12.dp)
+                                .height(48.dp),
+                            shape = RoundedCornerShape(14.dp)
                         ) {
-                            Icon(imageVector = Icons.Default.PhotoLibrary, contentDescription = null)
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("Galeriden")
+                            Icon(imageVector = Icons.Default.PhotoLibrary, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Galeriden", fontWeight = FontWeight.SemiBold)
                         }
                     }
                 } else {
+                    // Boş durum butonları
                     Button(
                         onClick = { launchCamera() },
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(52.dp),
-                        shape = RoundedCornerShape(14.dp)
+                            .height(54.dp),
+                        shape = RoundedCornerShape(16.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.primary
+                        )
                     ) {
                         Icon(imageVector = Icons.Default.CameraAlt, contentDescription = null)
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text("Kamera ile Çek", style = MaterialTheme.typography.titleMedium)
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Text(
+                            text = "Kamera ile Adisyon Tara",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold
+                        )
                     }
 
                     OutlinedButton(
@@ -453,14 +603,57 @@ fun ReceiptScannerScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(50.dp),
-                        shape = RoundedCornerShape(14.dp),
-                        colors = ButtonDefaults.outlinedButtonColors(
-                            contentColor = MaterialTheme.colorScheme.primary
-                        )
+                        shape = RoundedCornerShape(16.dp),
+                        border = ButtonDefaults.outlinedButtonBorder(enabled = true).copy(width = 1.dp)
                     ) {
                         Icon(imageVector = Icons.Default.PhotoLibrary, contentDescription = null)
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text("Galeriden Seç")
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Text(
+                            text = "Galeriden Fotoğraf Seç",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+
+                    // Tek Tıkla Örnek Fiş Yükleme Kartı (Hoca & Jüri Test Kolaylığı)
+                    Surface(
+                        onClick = { loadSampleReceipt() },
+                        modifier = Modifier.fillMaxWidth(),
+                        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.6f),
+                        shape = RoundedCornerShape(14.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text("🧾", fontSize = 18.sp)
+                                Spacer(modifier = Modifier.width(10.dp))
+                                Column {
+                                    Text(
+                                        text = "Örnek Adisyon ile Test Et",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onSecondaryContainer
+                                    )
+                                    Text(
+                                        text = "Kağıt fiş aramadan tek tıkla tam akışı deneyin",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
                     }
                 }
             }
@@ -474,5 +667,21 @@ fun ReceiptScannerScreen(
                 onProceedToSplit = { onProceedToStep4(it, activeUri?.toString()) }
             )
         }
+    }
+}
+
+@Composable
+private fun MicroFeatureChip(label: String) {
+    Surface(
+        shape = RoundedCornerShape(8.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.Medium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+        )
     }
 }

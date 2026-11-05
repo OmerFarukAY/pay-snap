@@ -202,11 +202,15 @@ fun ReceiptVerificationScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(54.dp),
-                        shape = RoundedCornerShape(14.dp)
+                        shape = RoundedCornerShape(16.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.primary
+                        )
                     ) {
                         Text(
-                            text = "Masaya Bölüştür (Geliştirici B)",
-                            style = MaterialTheme.typography.titleMedium
+                            text = "Adisyonu Onayla ve Masaya Bölüştür",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Icon(
