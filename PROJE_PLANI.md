@@ -2,16 +2,16 @@
 **2 Kişilik Ekip & 8 Haftalık (2 Ay) Kotlin/Android Final Projesi Planı**
 
 > **Projenin Akademik/Mühendislik Farkı (Hocaya Savunma Noktası):**
-> Bu proje sadece hazır bir OCR kütüphanesini çağırıp ekrana metin basan standart bir tarayıcı değildir. ML Kit'ten gelen dağınık metin kutularının $(x, y)$ koordinat uzayını analiz eden **Geometrik Satır Kümeleme (Bounding-Box Clustering)** algoritması, **Otomatik Toplam Sağlaması (Cross-Check Validation)** ve **Çoklu Kişi/Oran Dağıtım Matematiği** içerir. Tamamen cihaz üzerinde (on-device / çevrimdışı) çalışır.
+> Bu proje sadece hazır bir OCR kütüphanesini çağırıp ekrana metin basan standart bir tarayıcı değildir. ML Kit'ten gelen dağınık metin kutularının $(x, y)$ koordinat uzayını analiz eden **Geometrik Satır Kümeleme (Bounding-Box Clustering)** algoritması, **Otomatik Toplam Sağlaması (Cross-Check Validation)** ve **Çoklu Kişi/Oran Dağıtım Matematiği** içerir. Ayrıca, aşırı silik veya yıpranmış fişleri kurtarmak ve harcama analizi üretmek için **Hibrit Generative AI (Google Gemini Flash)** desteği barındırır. Tamamen yerel algoritma öncelikli (on-device first) çalışır.
 
 ---
 
 ## 1. Sistem Mimarisi ve Veri Akışı
 
-Uygulama uçtan uca 5 ana aşamadan oluşur. İki geliştiricinin birbirini hiç bloklamadan paralel çalışabilmesi için sistem **Görüntü & Çözümleme Katmanı (Kişi A)** ve **Bölüştürme, Veri & Çıktı Katmanı (Kişi B)** olarak ikiye ayrılmıştır:
+Uygulama uçtan uca 5 ana aşamadan oluşur. İki geliştiricinin birbirini hiç bloklamadan paralel çalışabilmesi için sistem **Görüntü, Çözümleme & AI Katmanı (Geliştirici A)** ve **Bölüştürme, Veri & Çıktı Katmanı (Geliştirici B)** olarak ikiye ayrılmıştır:
 
-1. **Geliştirici A (Görüntü & Çözümleme Motoru):**
-   `CameraX / Galeri` -> `ML Kit OCR v2` -> `Geometrik Satır Eşleştirme (Y-Clustering)` -> `Regex Fiyat/Adet & Toplam Sağlaması` -> **`ParsedReceipt`**
+1. **Geliştirici A (Görüntü İşleme, Çözümleme & Hibrit AI Motoru):**
+   `CameraX / Galeri` -> `ML Kit OCR v2` -> `Geometrik Satır Eşleştirme (Y-Clustering)` -> `Regex Fiyat/Adet & Toplam Sağlaması` -> *(Gerekirse: Opsiyonel Gemini Flash AI Fallback)* -> **`ParsedReceipt`**
 2. **Geliştirici B (Dağıtım Motoru, Veri & UI):**
    **`ParsedReceipt`** -> `İnteraktif Dağıtım Ekranı (Compose)` -> `Matematiksel Bölüştürme Motoru` -> `Room DB (Geçmiş & İstatistik)` + `TR Karekod (QR) & PDF/Görsel Fiş`
 
@@ -26,16 +26,17 @@ Uygulama uçtan uca 5 ana aşamadan oluşur. İki geliştiricinin birbirini hiç
 | **Mimari & DI** | **MVVM + Hilt** (veya Koin) | 2 kişinin kodlarının birbirine karışmaması ve temiz modüler yapı |
 | **Kamera & Tarama** | **CameraX** + **ML Kit Document Scanner** | Fişi perspektif olarak düzleştirme, kırpma ve net fotoğraf çekme |
 | **Cihaz İçi OCR** | **Google ML Kit Text Recognition v2** | İnternet gerektirmeden milisaniyeler içinde metin bloklarını ve koordinatlarını çıkarma |
+| **Generative AI (Hibrit Destek)** | **Google Generative AI SDK (Gemini Flash)** | Silik/yıpranmış fişlerde akıllı fallback onarımı ve harcama içgörüsü (Geliştirici A) |
 | **Veritabanı** | **Room Database** | Geçmiş adisyonları, arkadaş gruplarını ve kişi bazlı borç/harcama istatistiklerini tutma |
 | **Çıktı & Paylaşım** | **ZXing (QR)** + **Android PdfDocument** | Kişiye özel ödeme özeti PDF'i ve IBAN gömülü QR kod üretme |
 
 ---
 
-## 3. Çekirdek Algoritma: Geometrik Fiş Çözümleme Nasıl Çalışacak?
+## 3. Çekirdek Algoritma ve Hibrit AI Desteği
 
-Gerçek bir restoran veya market fişinde ürün adı en solda (`"2 AD LAHMACUN"`), fiyat ise en sağda (`"*280,00"`) yer alır. Standart OCR bunları **iki ayrı ve bağımsız metin kutusu** olarak döndürür. **Geliştirici A**'nın yazacağı 4 adımlı algoritma şu şekilde çalışacaktır:
+Gerçek bir restoran veya market fişinde ürün adı en solda (`"2 AD LAHMACUN"`), fiyat ise en sağda (`"*280,00"`) yer alır. Standart OCR bunları **iki ayrı ve bağımsız metin kutusu** olarak döndürür. **Geliştirici A**'nın geliştireceği hibrit çözümleme akışı şu 5 adımdan oluşur:
 
-1. **Y-Ekseni Kümeleme (Vertical Line Clustering):**
+1. **Y-Ekseni Kümeleme (Vertical Line Clustering - Yerel Algoritma):**
    * ML Kit'in döndürdüğü her `Text.Line` nesnesinin ekrandaki `boundingBox` (`Rect`) koordinatları alınır.
    * Her kutunun dikey merkezi `centerY = (top + bottom) / 2` ve satır yüksekliği `h = bottom - top` hesaplanır.
    * `|centerY_1 - centerY_2| < 0.6 * h` koşulunu sağlayan tüm metin kutuları **aynı satırda** kabul edilip tek bir `RawReceiptRow` altında birleştirilir ve kendi içinde `X` koordinatına (`left`) göre soldan sağa sıralanır.
@@ -47,7 +48,11 @@ Gerçek bir restoran veya market fişinde ürün adı en solda (`"2 AD LAHMACUN"
    * Satırın sol başındaki adet deseni (`^(\d+)\s*(?:[xX*]|AD\.?|ADET)?\s+(.+)`) ayrıştırılır (ör. `adet = 2`, `ürün = "Lahmacun"`, `toplamFiyat = 280.0`, `birimFiyat = 140.0`).
 4. **Matematiksel Sağlama (Cross-Check Validation):**
    * Ayrıştırılan tüm ürünlerin toplamı ile fişteki `"TOPLAM"` satırı karşılaştırılır.
-   * Eşleşiyorsa ekranda **"✅ Fiş %100 Doğrulukla Çözümlendi"** rozeti çıkar. Fark varsa kullanıcıya hangi satırı kontrol etmesi gerektiği sarı renkle gösterilir.
+   * Eşleşiyorsa ekranda **"✅ Fiş %100 Doğrulukla Çözümlendi"** rozeti çıkar. Fark varsa şüpheli satırlar sarı renkle işaretlenir.
+5. **✨ Hibrit Generative AI Desteği (Gemini Flash Smart Fallback & Insights):**
+   * Fiş çok buruşuk, silik veya katlanmışsa ve yerel algoritmanın sağlama testi tutmazsa kullanıcıya **"✨ Yapay Zeka ile Düzelt (Gemini)"** seçeneği sunulur.
+   * Gemini Flash modeli multimodal görüntü ve ham OCR metniyle beslenerek şüpheli satırları ve toplam tutarı saniyeler içinde onarır.
+   * Ayrıca çözümlenen adisyondan tek tıkla masanın harcama içgörüsünü özetleyen (*"Masanın bütçe şampiyonu", "Kişi başı ortalama tüketim"*) mini bir AI notu üretilir.
 
 ---
 
@@ -61,7 +66,8 @@ data class ParsedReceipt(
     val items: List<ReceiptItem>,       // Ayrıştırılan ürünler
     val detectedTotal: Double?,         // Fişte yazan "TOPLAM" tutarı
     val calculatedTotal: Double,        // Kalemlerin toplamı
-    val isTotalMatched: Boolean         // detectedTotal == calculatedTotal sağlaması
+    val isTotalMatched: Boolean,        // detectedTotal == calculatedTotal sağlaması
+    val aiInsightNote: String? = null   // Opsiyonel Gemini harcama içgörü notu
 )
 
 data class ReceiptItem(
@@ -74,12 +80,13 @@ data class ReceiptItem(
 )
 ```
 
-### 👨‍💻 Geliştirici A: Görüntü İşleme, OCR ve Çözümleme Motoru
+### 👨‍💻 Geliştirici A: Görüntü İşleme, OCR, Çözümleme Motoru ve AI Entegrasyonu
 1. **Kamera & Belge Kırpma Modülü:** `CameraX` ile fiş çekimi, galeriden fiş seçimi, perspektif/kırpma arayüzü ve görüntü kontrast iyileştirme.
 2. **ML Kit OCR Entegrasyonu:** Cihaz üzerinde metin bloklarının ve `Rect` koordinatlarının çıkarılması.
 3. **Geometrik Satır Eşleştirme Motoru (`ReceiptGeometryParser`):** Y-ekseni kümeleme, eğiklik toleransı ve X-ekseni sıralama algoritması.
 4. **Metin & Fiyat Çözümleyici (`ReceiptTextTokenizer`):** Türkçe fiş formatlarına uygun Regex kuralları (`*120,00`, `%10 KDV`, `2 ADET` vb.) ve Genel Toplam sağlaması.
-5. **Tarama Doğrulama & Düzenleme Ekranı (UI):** Fiş görüntüsü üzerinde yakalanan satırların kutucuklarla (`Canvas` overlay) gösterilmesi; kullanıcının gerekirse tek tıkla yanlış okunan fiyatı/ismi düzeltebildiği ekran.
+5. **Tarama Doğrulama & Düzenleme Ekranı (UI):** Fiş görüntüsü üzerinde yakalanan satırların kutucuklarla (`Canvas` overlay) gösterilmesi; kullanıcının tek tıkla yanlış okunan fiyatı/ismi düzeltebildiği ekran.
+6. **Hibrit Generative AI Modülü (Gemini Flash Entegrasyonu):** Google GenAI SDK ile zayıf/silik fişler için "Akıllı Onarım" (Smart Fallback) ve adisyon sonrası özet içgörü (Insights) fonksiyonları.
 
 ### 👨‍💻 Geliştirici B: Hesap Dağıtım Motoru, Veritabanı ve Paylaşım/UI
 1. **Matematiksel Hesap Bölüştürme Motoru (`BillSplitCalculator`):**
@@ -101,17 +108,18 @@ data class ReceiptItem(
 | **3. Hafta** | **Çekirdek Algoritma Haftası:** Y-Ekseni satır eşleştirme (`ReceiptGeometryParser`) ve Türkçe fiyat/adet Regex motorunun yazılması. | **Çekirdek Algoritma Haftası:** `BillSplitCalculator` (Adet bölme, ortak ürün bölme, oranlı bahşiş/indirim) ve birim testleri. | Gerçek fiş fotoğrafından ürün/fiyat listesi çıkıyor; bölüştürme matematiği hatasız çalışıyor. |
 | **4. Hafta** | **🔄 Ara Birleştirme:** Fiş doğrulama ve manuel satır düzenleme/ekleme ekranının tamamlanması. | **🔄 Ara Birleştirme:** İnteraktif Ürün Atama (Kişi seçip ürüne dokunma) ekranının tamamlanması ve A'nın çıktısına bağlanması. | **🔥 MVP Hazır:** Fotoğraf çek -> Ürünleri tanı -> Kişilere dağıt -> Sonucu gör akışı uçtan uca çalışıyor! |
 | **5. Hafta** | Matematiksel sağlama (`Kalemler Toplamı == Fiş Toplamı`) algoritması ve şüpheli satır vurgulama sistemi. | `ZXing` ile IBAN/Tutar QR kodu üretimi ve kişi bazlı şık **Görsel/PDF Adisyon Özeti** paylaşım modülü. | WhatsApp'tan tek tıkla "Senin payın 340 TL, yediklerin şunlar" görseli/PDF'i gönderilebiliyor. |
-| **6. Hafta** | Görüntü ön işleme (Eğik fiş düzeltme, kontrast artırma) ve 15-20 farklı gerçek market/restoran fişiyle algoritma kalibrasyonu. | Harcama geçmişi arşivi, fiş içinde arama ve grafikli özet ekranı (En çok harcanan mekanlar, kişi bazlı özetler). | Farklı yazı tiplerindeki fişlerde yüksek başarı oranı + Zengin arşiv/istatistik ekranı. |
+| **6. Hafta** | Görüntü ön işleme kalibrasyonu + **Gemini Flash SDK entegrasyonu** (Silik/uyumsuz fişler için Akıllı Fallback butonu & AI Harcama İçgörüsü). | Harcama geçmişi arşivi, fiş içinde arama ve grafikli özet ekranı (En çok harcanan mekanlar, kişi bazlı özetler). | Silik fişlerde Gemini AI fallback çalışıyor; farklı fiş türlerinde yüksek başarı + Zengin arşiv/istatistik ekranı. |
 | **7. Hafta** | Birim testleri (`ReceiptParserTest`), uç durumlar (silik fiş, çok satırlı ürün adı) ve performans optimizasyonu. | Material 3 UI/UX cilalama, Karanlık Mod (Dark Mode), animasyonlar ve boş durum (Empty State) ekranları. | Uygulama mağazaya çıkacak kalitede hatasız ve akıcı. |
-| **8. Hafta** | Sunum için 5 farklı zorlukta "Demo Fiş Seti" hazırlama ve algoritma sunum slaytları. | Uygulama tanıtım videosu (ekran kaydı), mimari diyagramlar ve proje final raporu. | **🎓 Final Sunumu ve Teslim!** |
+| **8. Hafta** | Sunum için 5 farklı zorlukta "Demo Fiş Seti" hazırlama ve algoritma/AI sunum slaytları. | Uygulama tanıtım videosu (ekran kaydı), mimari diyagramlar ve proje final raporu. | **🎓 Final Sunumu ve Teslim!** |
 
 ---
 
 ## 6. Önerilen Proje Paket Yapısı (Clean Architecture)
 
 ```text
-com.bil403.paysnap/
+com.example.paysnap/
 ├── data/
+│   ├── ai/                 # Google Generative AI (Gemini Flash) Fallback & Promptlar (Kişi A)
 │   ├── local/              # Room Database, DAO'lar, Entity sınıfları (Kişi B)
 │   ├── ocr/                # ML Kit OCR Veri Kaynağı ve Görüntü Ön İşleme (Kişi A)
 │   └── repository/         # Repository implementasyonları
@@ -122,7 +130,7 @@ com.bil403.paysnap/
 ├── ui/
 │   ├── navigation/         # Compose NavHost (Ortak)
 │   ├── scanner/            # Kamera, Kırpma ve OCR Kutuları Ekranı (Kişi A)
-│   ├── verification/       # Çözümlenen Fişi Doğrulama & Sağlama Ekranı (Kişi A)
+│   ├── verification/       # Çözümlenen Fişi Doğrulama, Düzenleme & AI Düzeltme Ekranı (Kişi A)
 │   ├── split/              # İnteraktif Kişilere Dağıtım Ekranı (Kişi B)
 │   ├── summary/            # Kişi Bazlı Özeti, QR Kod ve PDF Paylaşım Ekranı (Kişi B)
 │   └── history/            # Geçmiş Fişler, Gruplar ve İstatistikler (Kişi B)
@@ -130,4 +138,3 @@ com.bil403.paysnap/
     ├── PdfGenerator.kt     # PDF ve Bitmap Fiş Üretici (Kişi B)
     └── QrCodeGenerator.kt  # IBAN / Ödeme QR Üretici (Kişi B)
 ```
-
