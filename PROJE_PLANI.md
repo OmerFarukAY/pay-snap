@@ -170,3 +170,28 @@ com.example.paysnap/
 * **Sosyal Özet Paylaşım Kartı (WhatsApp / Görsel):**
   * *"Ahmet'in Payı: 340.00 TL (1x Lahmacun, 0.5x Künefe)"* şeklinde şık, görsel adisyon özet kartı üretip tek tıkla WhatsApp üzerinden paylaşabilme.
 
+### 📑 3. Multimodal & Çoklu Belge Desteği: E-Arşiv PDF Faturaları & Ortak Ev Giderleri (Geliştirici A)
+
+> **Vizyon Genişlemesi (Masadaki Adisyondan ➔ Hibrit Gider Bölüştürücüye):**
+> PaySnap sadece fiziksel kağıt restoran fişleriyle sınırlı kalmayacak; üniversite öğrencilerinin ve ev arkadaşlarının en sık karşılaştığı dijital siparişler (Getir, Yemeksepeti) ve ortak yaşam faturalarını (Elektrik, Su, İnternet) da kapsayan **tam kapsamlı bir belge çözümleyicisine** dönüşecektir.
+
+* **Teknik Altyapı (Zero-Dependency PDF Rendering):**
+  * Android'in yerleşik `android.graphics.pdf.PdfRenderer` sınıfı kullanılarak, harici hiçbir ağır kütüphane eklenmeden PDF sayfaları doğrudan bellekte yüksek çözünürlüklü (High-DPI) `Bitmap` nesnelerine dönüştürülecektir.
+  * Dönüştürülen sayfa görüntüsü, mevcut ML Kit OCR ve Geometrik Satır Kümeleme motorumuza beslenerek sıfır mimari değişiklikle işlenecektir.
+  * Sistem düzeyinde **"Birlikte Aç / Paylaş" (Android Send Intent)** desteği: Kullanıcı e-posta veya WhatsApp'tan gelen PDF faturayı açıp *"PaySnap ile Aç"* dediğinde doğrudan çözümleme ekranına yönlendirilecektir.
+
+* **Farklı Belge Tipleri ve Akıllı Dağıtım Modları:**
+  1. **E-Arşiv & Dijital Yemek/Market Siparişleri (Yemeksepeti, Getir, Trendyol, Migros Sanal Market):**
+     * Sipariş kalemleri (burger, pizza, içecek vb.) tek tek ayrıştırılır.
+     * Faturada yer alan *Teslimat Ücreti (Kurye bedeli)* veya *Poşet Ücreti* gibi kalemler otomatik tespit edilerek masadaki tüm kişilere **"Ortak Gider"** olarak paylaştırılır.
+  2. **Ortak Ev & Abonelik Faturaları (Elektrik, Su, Doğalgaz, İnternet, Aidat):**
+     * Faturadaki kurum adı (İSKİ, BEDAŞ, Türk Telekom vb.), Fatura Tutarı ve **Son Ödeme Tarihi** otomatik yakalanır.
+     * Kalem seçmeye gerek kalmadan kayıtlı ev arkadaşları grubuna tek tıkla **Eşit Bölüşüm (Equal Split)** yapılır.
+  3. **Hibrit Market Sepeti (Ortak İhtiyaç vs. Kişisel Ürün Toggle'ı):**
+     * Market fişindeki kalemlerin yanına tek dokunuşluk *"Ortak Gider"* çipi konur.
+     * Ortak seçilenler (deterjan, ekmek, süt) herkese eşit bölünür; kişisel ürünler (özel atıştırmalık, şampuan) sadece ilgili kişiye atanır.
+
+* **🎓 Akademik & Jüri Savunma Noktası:**
+  * *"PaySnap, tek kanallı basit bir OCR aracı değildir; kağıt adisyon (Kamera/ML Kit), dijital e-fatura (Android PdfRenderer) ve silik/hasarlı belgeleri (Gemini 2.5 Hibrit AI) tek bir standart harcama modeline (`ParsedReceipt`) normalize edebilen **Multimodal Finansal Belge Platformu**dur."*
+
+
