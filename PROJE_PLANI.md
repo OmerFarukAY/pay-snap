@@ -80,13 +80,13 @@ data class ReceiptItem(
 )
 ```
 
-### 👨‍💻 Geliştirici A: Görüntü İşleme, OCR, Çözümleme Motoru ve AI Entegrasyonu
-1. **Kamera & Belge Kırpma Modülü:** `CameraX` ile fiş çekimi, galeriden fiş seçimi, perspektif/kırpma arayüzü ve görüntü kontrast iyileştirme.
-2. **ML Kit OCR Entegrasyonu:** Cihaz üzerinde metin bloklarının ve `Rect` koordinatlarının çıkarılması.
-3. **Geometrik Satır Eşleştirme Motoru (`ReceiptGeometryParser`):** Y-ekseni kümeleme, eğiklik toleransı ve X-ekseni sıralama algoritması.
-4. **Metin & Fiyat Çözümleyici (`ReceiptTextTokenizer`):** Türkçe fiş formatlarına uygun Regex kuralları (`*120,00`, `%10 KDV`, `2 ADET` vb.) ve Genel Toplam sağlaması.
-5. **Tarama Doğrulama & Düzenleme Ekranı (UI):** Fiş görüntüsü üzerinde yakalanan satırların kutucuklarla (`Canvas` overlay) gösterilmesi; kullanıcının tek tıkla yanlış okunan fiyatı/ismi düzeltebildiği ekran.
-6. **Hibrit Generative AI Modülü (Gemini Flash Entegrasyonu):** Google GenAI SDK ile zayıf/silik fişler için "Akıllı Onarım" (Smart Fallback) ve adisyon sonrası özet içgörü (Insights) fonksiyonları.
+### 👨‍💻 Geliştirici A: Görüntü İşleme, OCR, Çözümleme Motoru ve AI Entegrasyonu (Adım 1-5 Tamamlandı ✅)
+1. **Kamera & Belge Kırpma Modülü:** ✅ `CameraX` ile fiş çekimi, galeriden fiş seçimi, Apple HIG vizör ve tek tıkla test modu.
+2. **ML Kit OCR Entegrasyonu:** ✅ Cihaz üzerinde metin bloklarının ve `Rect` koordinatlarının çıkarılması, bounding box overlay çizimi.
+3. **Geometrik Satır Eşleştirme Motoru (`ReceiptGeometryParser`):** ✅ Y-ekseni kümeleme, eğiklik toleransı ve X-ekseni sıralama algoritması.
+4. **Metin & Fiyat Çözümleyici (`ReceiptTextTokenizer`):** ✅ Kuruş tabanlı güvenli para ayrıştırıcı (`parsePriceKurus`), Türkçe Regex kuralları ve Genel Toplam sağlaması.
+5. **Tarama Doğrulama & Düzenleme Ekranı (UI):** ✅ `ReceiptEditor` ile kalem düzenleme, adet stepper'ı, silme/geri alma ve uyuşmazlık onay dialogları.
+6. **Hibrit Generative AI Modülü (Gemini 2.5 REST Entegrasyonu):** ✅ Bulut onay diyaloğu (Consent), akıllı fiş onarımı (Smart Fallback), bağımsız AI geri alma ve harcama içgörüleri (Insights).
 
 ### 👨‍💻 Geliştirici B: Hesap Dağıtım Motoru, Veritabanı ve Paylaşım/UI
 1. **Matematiksel Hesap Bölüştürme Motoru (`BillSplitCalculator`):**
@@ -138,3 +138,35 @@ com.example.paysnap/
     ├── PdfGenerator.kt     # PDF ve Bitmap Fiş Üretici (Kişi B)
     └── QrCodeGenerator.kt  # IBAN / Ödeme QR Üretici (Kişi B)
 ```
+
+---
+
+## 7. 🚀 A+ Seviyesi Uçtan Uca Final Projesi Genişletme Yol Haritası (Geliştirici A)
+
+> **Mühendislik & Ürün Hedefi:**
+> Projenin tek ekranlı bir OCR prototipi gibi kalmaması, Geliştirici B'nin işlerini beklemeden uçtan uca eksiksiz, jüriyi ve hocayı büyüleyecek **A+ seviyesinde tam teşekküllü bir fintech bitirme projesine** dönüşmesi amacıyla aşağıdaki genişletme paketi **Geliştirici A** tarafından üstlenilmiştir ve hayata geçirilecektir.
+
+### 📱 1. Alt Gezinme Çubuğu (Bottom Navigation Bar & Tab Bar)
+* 🏠 **Ana Panel (Dashboard / Hub):**
+  * Son bölüştürülen hesaplar ve etkileşimli adisyon kartları.
+  * Bu ayki harcama istatistiği kartı (toplam tüketim, kişi başı ortalama harcama).
+  * Tek tıkla hızlı adisyon tarama kısayolu.
+* 📷 **Adisyon Tara (Mevcut Modül - Tamamlandı ✅):**
+  * Apple Design ödül seviyesinde kamera vizörü (`⌜ ⌝ ⌞ ⌟`), ML Kit Geometrik Kümeleme motoru ve Gemini 2.5 REST onarımı.
+  * Hoca/Jüri için tek tıkla test modu (`Örnek Adisyon ile Test Et`).
+* 👥 **Hesap Bölüştürücü (Interactive Bill Split Engine & UI):**
+  * Masadaki kişileri ekleme (Ahmet, Mehmet, Ayşe vb. isimler, renkli avatarlar).
+  * Kalemleri kişilere dokunarak veya sürükleyerek atama.
+  * Çoklu adet bölme (Örn: 2 adet Lahmacunun 1'ini Ahmet'e, 1'ini Ayşe'ye verme).
+  * Ortaya söylenen ortak ürünleri (Örn: Künefe, Meze, Kuver) masadaki seçilen kişilere eşit paylaştırma.
+  * Masanın kupon indirimini veya servis/bahşiş (%10) oranını kişilerin harcama tutarına göre adil (proportional) dağıtma.
+* 📜 **Geçmiş & Arşiv (Room DB):**
+  * Taranan ve paylaştırılan tüm fişlerin yerel Room veritabanında saklanması.
+  * Tarihe veya restorana göre arama, geçmiş harcama arşivi.
+
+### 💳 2. Kişi Bazlı Ödeme & QR Kod Paylaşımı
+* **TR Karekod (IBAN + Tutar):**
+  * Masadaki herkesin kendi net payı hesaplandığında; kişinin adına basıldığında o kişiye özel tutarı ve masayı ödeyen kişinin IBAN'ını içeren standart TR Karekod (QR) oluşturulması.
+* **Sosyal Özet Paylaşım Kartı (WhatsApp / Görsel):**
+  * *"Ahmet'in Payı: 340.00 TL (1x Lahmacun, 0.5x Künefe)"* şeklinde şık, görsel adisyon özet kartı üretip tek tıkla WhatsApp üzerinden paylaşabilme.
+
