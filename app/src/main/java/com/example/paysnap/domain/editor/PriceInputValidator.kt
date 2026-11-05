@@ -27,3 +27,4 @@ object PriceInputValidator {
         return PriceValidationResult(kurus = parsed.kurus, errorMessage = null)
     }
 }
+

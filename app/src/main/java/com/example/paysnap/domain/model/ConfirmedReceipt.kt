@@ -32,3 +32,4 @@ data class ConfirmedReceipt(
             "$sign${ReceiptItem.formatKurus(diff)}"
         }
 }
+
