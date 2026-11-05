@@ -36,6 +36,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -58,19 +59,23 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import coil.compose.AsyncImage
-import com.example.paysnap.domain.model.OcrResult
+import com.example.paysnap.domain.model.ParsedReceipt
 import com.example.paysnap.ui.scanner.components.ReceiptBoundingBoxOverlay
+import com.example.paysnap.ui.scanner.components.ReceiptSummarySheet
 import com.example.paysnap.util.ImageUtils
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ReceiptScannerScreen(
     modifier: Modifier = Modifier,
     viewModel: ReceiptScannerViewModel = viewModel(),
-    onProceedToStep3: (OcrResult) -> Unit = {}
+    onProceedToStep4: (ParsedReceipt) -> Unit = {}
 ) {
     val context = LocalContext.current
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val showOverlay by viewModel.showOverlay.collectAsStateWithLifecycle()
+    val parsedReceipt by viewModel.parsedReceipt.collectAsStateWithLifecycle()
+    val showSummarySheet by viewModel.showSummarySheet.collectAsStateWithLifecycle()
 
     var pendingCameraUri by remember { mutableStateOf<Uri?>(null) }
 
@@ -194,7 +199,7 @@ fun ReceiptScannerScreen(
                                         CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
                                         Spacer(modifier = Modifier.height(12.dp))
                                         Text(
-                                            text = "ML Kit ile Fiş Çözümleniyor...",
+                                            text = "ML Kit & Algoritma Çözümlüyor...",
                                             style = MaterialTheme.typography.bodyMedium,
                                             color = MaterialTheme.colorScheme.onPrimary,
                                             fontWeight = FontWeight.SemiBold
@@ -346,7 +351,7 @@ fun ReceiptScannerScreen(
                         Spacer(modifier = Modifier.height(8.dp))
 
                         Text(
-                            text = "Gömülü ML Kit motoru internete gerek duymadan fişi milisaniyeler içinde koordinatlarıyla okur.",
+                            text = "Gömülü ML Kit ve Geometrik Kümeleme algoritması fişi saniyeler içinde kalemlere ayrıştırır.",
                             style = MaterialTheme.typography.bodySmall,
                             textAlign = TextAlign.Center,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -361,18 +366,18 @@ fun ReceiptScannerScreen(
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 if (activeUri != null) {
-                    when (val state = uiState) {
+                    when (uiState) {
                         is ReceiptScannerUiState.Success -> {
                             Button(
-                                onClick = { onProceedToStep3(state.ocrResult) },
+                                onClick = { viewModel.onShowSummarySheet(true) },
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .height(52.dp),
                                 shape = RoundedCornerShape(14.dp)
                             ) {
-                                Text("Kalemleri Eşleştir (3. Adım)", style = MaterialTheme.typography.titleMedium)
+                                Icon(imageVector = Icons.AutoMirrored.Filled.ReceiptLong, contentDescription = null)
                                 Spacer(modifier = Modifier.width(8.dp))
-                                Icon(imageVector = Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null)
+                                Text("Kalemleri Göster", style = MaterialTheme.typography.titleMedium)
                             }
                         }
                         is ReceiptScannerUiState.Processing -> {
@@ -459,6 +464,15 @@ fun ReceiptScannerScreen(
                     }
                 }
             }
+        }
+
+        // Çözümlenen Adisyon Kalemleri Alt Sayfası (ModalBottomSheet)
+        if (showSummarySheet && parsedReceipt != null) {
+            ReceiptSummarySheet(
+                parsedReceipt = parsedReceipt!!,
+                onDismissRequest = { viewModel.onShowSummarySheet(false) },
+                onProceedToSplit = { onProceedToStep4(it) }
+            )
         }
     }
 }
