@@ -189,7 +189,7 @@ fun ReceiptSummarySheet(
                     .height(52.dp),
                 shape = RoundedCornerShape(14.dp)
             ) {
-                Text("Masaya Bölüştür (Geliştirici B)", style = MaterialTheme.typography.titleMedium)
+                Text("Kalemleri Doğrula ve Düzenle (4. Adım)", style = MaterialTheme.typography.titleMedium)
                 Spacer(modifier = Modifier.width(8.dp))
                 Icon(imageVector = Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null)
             }

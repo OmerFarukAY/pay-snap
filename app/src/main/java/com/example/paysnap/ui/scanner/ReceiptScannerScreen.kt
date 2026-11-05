@@ -69,7 +69,7 @@ import com.example.paysnap.util.ImageUtils
 fun ReceiptScannerScreen(
     modifier: Modifier = Modifier,
     viewModel: ReceiptScannerViewModel = viewModel(),
-    onProceedToStep4: (ParsedReceipt) -> Unit = {}
+    onProceedToStep4: (ParsedReceipt, String?) -> Unit = { _, _ -> }
 ) {
     val context = LocalContext.current
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -471,7 +471,7 @@ fun ReceiptScannerScreen(
             ReceiptSummarySheet(
                 parsedReceipt = parsedReceipt!!,
                 onDismissRequest = { viewModel.onShowSummarySheet(false) },
-                onProceedToSplit = { onProceedToStep4(it) }
+                onProceedToSplit = { onProceedToStep4(it, activeUri?.toString()) }
             )
         }
     }
