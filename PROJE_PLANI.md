@@ -1,0 +1,133 @@
+# 🧾 PaySnap – Akıllı Adisyon Çözümleyici ve İnteraktif Hesap Bölüştürücü
+**2 Kişilik Ekip & 8 Haftalık (2 Ay) Kotlin/Android Final Projesi Planı**
+
+> **Projenin Akademik/Mühendislik Farkı (Hocaya Savunma Noktası):**
+> Bu proje sadece hazır bir OCR kütüphanesini çağırıp ekrana metin basan standart bir tarayıcı değildir. ML Kit'ten gelen dağınık metin kutularının $(x, y)$ koordinat uzayını analiz eden **Geometrik Satır Kümeleme (Bounding-Box Clustering)** algoritması, **Otomatik Toplam Sağlaması (Cross-Check Validation)** ve **Çoklu Kişi/Oran Dağıtım Matematiği** içerir. Tamamen cihaz üzerinde (on-device / çevrimdışı) çalışır.
+
+---
+
+## 1. Sistem Mimarisi ve Veri Akışı
+
+Uygulama uçtan uca 5 ana aşamadan oluşur. İki geliştiricinin birbirini hiç bloklamadan paralel çalışabilmesi için sistem **Görüntü & Çözümleme Katmanı (Kişi A)** ve **Bölüştürme, Veri & Çıktı Katmanı (Kişi B)** olarak ikiye ayrılmıştır:
+
+1. **Geliştirici A (Görüntü & Çözümleme Motoru):**
+   `CameraX / Galeri` -> `ML Kit OCR v2` -> `Geometrik Satır Eşleştirme (Y-Clustering)` -> `Regex Fiyat/Adet & Toplam Sağlaması` -> **`ParsedReceipt`**
+2. **Geliştirici B (Dağıtım Motoru, Veri & UI):**
+   **`ParsedReceipt`** -> `İnteraktif Dağıtım Ekranı (Compose)` -> `Matematiksel Bölüştürme Motoru` -> `Room DB (Geçmiş & İstatistik)` + `TR Karekod (QR) & PDF/Görsel Fiş`
+
+---
+
+## 2. Teknoloji Yığını (Tech Stack)
+
+| Katman | Teknoloji / Kütüphane | Seçilme Nedeni |
+| :--- | :--- | :--- |
+| **Programlama Dili** | **Kotlin 2.0+** (`Coroutines`, `StateFlow`) | Asenkron görüntü işleme ve reaktif durum yönetimi |
+| **Arayüz (UI)** | **Jetpack Compose (Material 3)** | Sürükle-bırak / dokun-ata fiş bölüştürme kartları ve özel `Canvas` çizimleri için |
+| **Mimari & DI** | **MVVM + Hilt** (veya Koin) | 2 kişinin kodlarının birbirine karışmaması ve temiz modüler yapı |
+| **Kamera & Tarama** | **CameraX** + **ML Kit Document Scanner** | Fişi perspektif olarak düzleştirme, kırpma ve net fotoğraf çekme |
+| **Cihaz İçi OCR** | **Google ML Kit Text Recognition v2** | İnternet gerektirmeden milisaniyeler içinde metin bloklarını ve koordinatlarını çıkarma |
+| **Veritabanı** | **Room Database** | Geçmiş adisyonları, arkadaş gruplarını ve kişi bazlı borç/harcama istatistiklerini tutma |
+| **Çıktı & Paylaşım** | **ZXing (QR)** + **Android PdfDocument** | Kişiye özel ödeme özeti PDF'i ve IBAN gömülü QR kod üretme |
+
+---
+
+## 3. Çekirdek Algoritma: Geometrik Fiş Çözümleme Nasıl Çalışacak?
+
+Gerçek bir restoran veya market fişinde ürün adı en solda (`"2 AD LAHMACUN"`), fiyat ise en sağda (`"*280,00"`) yer alır. Standart OCR bunları **iki ayrı ve bağımsız metin kutusu** olarak döndürür. **Geliştirici A**'nın yazacağı 4 adımlı algoritma şu şekilde çalışacaktır:
+
+1. **Y-Ekseni Kümeleme (Vertical Line Clustering):**
+   * ML Kit'in döndürdüğü her `Text.Line` nesnesinin ekrandaki `boundingBox` (`Rect`) koordinatları alınır.
+   * Her kutunun dikey merkezi `centerY = (top + bottom) / 2` ve satır yüksekliği `h = bottom - top` hesaplanır.
+   * `|centerY_1 - centerY_2| < 0.6 * h` koşulunu sağlayan tüm metin kutuları **aynı satırda** kabul edilip tek bir `RawReceiptRow` altında birleştirilir ve kendi içinde `X` koordinatına (`left`) göre soldan sağa sıralanır.
+2. **Üst/Alt Bilgi (Header/Footer) Filtreleme:**
+   * `"VERGİ"`, `"MERSİS"`, `"TARİH"`, `"FİŞ NO"`, `"KDV"`, `"TOPKDV"`, `"NAKİT"`, `"KREDİ"` gibi anahtar kelimeleri içeren satırlar ürün listesinden elenir.
+   * `"TOPLAM"` veya `"GENEL TOPLAM"` satırı yakalanarak fişin resmi toplam tutarı (`detectedTotal`) olarak ayrılır.
+3. **Adet, Ürün Adı ve Fiyat Ayrıştırma (Regex Parser):**
+   * Satırın en sağındaki elemandan fiyat deseni (`[*₺]?\s*(\d+[.,]\d{2})`) yakalanır.
+   * Satırın sol başındaki adet deseni (`^(\d+)\s*(?:[xX*]|AD\.?|ADET)?\s+(.+)`) ayrıştırılır (ör. `adet = 2`, `ürün = "Lahmacun"`, `toplamFiyat = 280.0`, `birimFiyat = 140.0`).
+4. **Matematiksel Sağlama (Cross-Check Validation):**
+   * Ayrıştırılan tüm ürünlerin toplamı ile fişteki `"TOPLAM"` satırı karşılaştırılır.
+   * Eşleşiyorsa ekranda **"✅ Fiş %100 Doğrulukla Çözümlendi"** rozeti çıkar. Fark varsa kullanıcıya hangi satırı kontrol etmesi gerektiği sarı renkle gösterilir.
+
+---
+
+## 4. İki Kişilik Net Görev Dağılımı
+
+### Ortak Veri Sözleşmesi (`domain/model/ParsedReceipt.kt`)
+```kotlin
+data class ParsedReceipt(
+    val merchantName: String?,          // Restoran/Market adı (ilk satırlardan)
+    val receiptDate: String?,           // Fiş tarihi
+    val items: List<ReceiptItem>,       // Ayrıştırılan ürünler
+    val detectedTotal: Double?,         // Fişte yazan "TOPLAM" tutarı
+    val calculatedTotal: Double,        // Kalemlerin toplamı
+    val isTotalMatched: Boolean         // detectedTotal == calculatedTotal sağlaması
+)
+
+data class ReceiptItem(
+    val id: String,
+    val name: String,                   // Örn: "Karışık Pizza"
+    val quantity: Int,                  // Örn: 2
+    val totalPrice: Double,             // Örn: 480.0
+    val unitPrice: Double,              // Örn: 240.0
+    val confidenceWarning: Boolean = false // Şüpheli OCR satırı mı?
+)
+```
+
+### 👨‍💻 Geliştirici A: Görüntü İşleme, OCR ve Çözümleme Motoru
+1. **Kamera & Belge Kırpma Modülü:** `CameraX` ile fiş çekimi, galeriden fiş seçimi, perspektif/kırpma arayüzü ve görüntü kontrast iyileştirme.
+2. **ML Kit OCR Entegrasyonu:** Cihaz üzerinde metin bloklarının ve `Rect` koordinatlarının çıkarılması.
+3. **Geometrik Satır Eşleştirme Motoru (`ReceiptGeometryParser`):** Y-ekseni kümeleme, eğiklik toleransı ve X-ekseni sıralama algoritması.
+4. **Metin & Fiyat Çözümleyici (`ReceiptTextTokenizer`):** Türkçe fiş formatlarına uygun Regex kuralları (`*120,00`, `%10 KDV`, `2 ADET` vb.) ve Genel Toplam sağlaması.
+5. **Tarama Doğrulama & Düzenleme Ekranı (UI):** Fiş görüntüsü üzerinde yakalanan satırların kutucuklarla (`Canvas` overlay) gösterilmesi; kullanıcının gerekirse tek tıkla yanlış okunan fiyatı/ismi düzeltebildiği ekran.
+
+### 👨‍💻 Geliştirici B: Hesap Dağıtım Motoru, Veritabanı ve Paylaşım/UI
+1. **Matematiksel Hesap Bölüştürme Motoru (`BillSplitCalculator`):**
+   * Çoklu adet bölme (Örn: `"3x Çay"` kaleminin 2 tanesini Ahmet'e, 1 tanesini Ömer'e atama).
+   * Ortak ürün bölme (Örn: Ortaya söylenen `"Künefe"`yi masadaki 4 kişiye eşit bölme).
+   * Kupon indirimini veya Garson Bahşişini (%10) kişilerin harcama oranına göre (`Proportional Tip/Discount`) adil dağıtma.
+2. **İnteraktif Dağıtım Ekranı (UI):** Üstte masadaki kişilerin avatarları, altta fiş kalemleri; dokunarak veya sürükleyerek ürünleri kişilere atama ve anlık kişi başı tutar animasyonları.
+3. **Room Veritabanı & Gruplar:** Kayıtlı arkadaş grupları ("Ev Arkadaşları", "Proje Ekibi"), geçmiş adisyon arşivi ve aylık harcama istatistikleri.
+4. **Ödeme QR Kodu & PDF/Görsel Fiş Üretici:** Kişi bazlı detaylı adisyon özeti (PDF veya WhatsApp'tan atılabilir şık görsel kart) + IBAN ve tutar bilgisini içeren **QR Kod** ekranı.
+
+---
+
+## 5. Hafta Hafta (8 Haftalık) Çalışma ve Teslimat Planı
+
+| Hafta | 👨‍💻 Geliştirici A Görevleri | 👨‍💻 Geliştirici B Görevleri | 🎯 Hafta Sonu Çıktısı (Milestone) |
+| :---: | :--- | :--- | :--- |
+| **1. Hafta** | Proje kurulumu, Git repo açılışı, `CameraX` ve Galeri izinlerinin/ekranının hazırlanması. | Paket mimarisinin kurulması, `Room` veritabanı tablolarının (`ReceiptEntity`, `PersonEntity`) ve Navigasyon yapısının yazılması. | Ortak `ParsedReceipt` modeli hazır; sahte (Mock) veriyle ekranlar arası geçiş çalışıyor. |
+| **2. Hafta** | `ML Kit Text Recognition` entegrasyonu ve ham metin kutularının fotoğraf üzerinde `Canvas` ile çizdirilmesi. | Arkadaş grubu / Kişi ekleme ekranı (İsim, Renk, IBAN/Telefon) ve temel Fiş Listeleme ana ekranı. | Fotoğraf çekildiğinde ekranda OCR kutuları görünüyor; kişiler veritabanına kaydediliyor. |
+| **3. Hafta** | **Çekirdek Algoritma Haftası:** Y-Ekseni satır eşleştirme (`ReceiptGeometryParser`) ve Türkçe fiyat/adet Regex motorunun yazılması. | **Çekirdek Algoritma Haftası:** `BillSplitCalculator` (Adet bölme, ortak ürün bölme, oranlı bahşiş/indirim) ve birim testleri. | Gerçek fiş fotoğrafından ürün/fiyat listesi çıkıyor; bölüştürme matematiği hatasız çalışıyor. |
+| **4. Hafta** | **🔄 Ara Birleştirme:** Fiş doğrulama ve manuel satır düzenleme/ekleme ekranının tamamlanması. | **🔄 Ara Birleştirme:** İnteraktif Ürün Atama (Kişi seçip ürüne dokunma) ekranının tamamlanması ve A'nın çıktısına bağlanması. | **🔥 MVP Hazır:** Fotoğraf çek -> Ürünleri tanı -> Kişilere dağıt -> Sonucu gör akışı uçtan uca çalışıyor! |
+| **5. Hafta** | Matematiksel sağlama (`Kalemler Toplamı == Fiş Toplamı`) algoritması ve şüpheli satır vurgulama sistemi. | `ZXing` ile IBAN/Tutar QR kodu üretimi ve kişi bazlı şık **Görsel/PDF Adisyon Özeti** paylaşım modülü. | WhatsApp'tan tek tıkla "Senin payın 340 TL, yediklerin şunlar" görseli/PDF'i gönderilebiliyor. |
+| **6. Hafta** | Görüntü ön işleme (Eğik fiş düzeltme, kontrast artırma) ve 15-20 farklı gerçek market/restoran fişiyle algoritma kalibrasyonu. | Harcama geçmişi arşivi, fiş içinde arama ve grafikli özet ekranı (En çok harcanan mekanlar, kişi bazlı özetler). | Farklı yazı tiplerindeki fişlerde yüksek başarı oranı + Zengin arşiv/istatistik ekranı. |
+| **7. Hafta** | Birim testleri (`ReceiptParserTest`), uç durumlar (silik fiş, çok satırlı ürün adı) ve performans optimizasyonu. | Material 3 UI/UX cilalama, Karanlık Mod (Dark Mode), animasyonlar ve boş durum (Empty State) ekranları. | Uygulama mağazaya çıkacak kalitede hatasız ve akıcı. |
+| **8. Hafta** | Sunum için 5 farklı zorlukta "Demo Fiş Seti" hazırlama ve algoritma sunum slaytları. | Uygulama tanıtım videosu (ekran kaydı), mimari diyagramlar ve proje final raporu. | **🎓 Final Sunumu ve Teslim!** |
+
+---
+
+## 6. Önerilen Proje Paket Yapısı (Clean Architecture)
+
+```text
+com.bil403.paysnap/
+├── data/
+│   ├── local/              # Room Database, DAO'lar, Entity sınıfları (Kişi B)
+│   ├── ocr/                # ML Kit OCR Veri Kaynağı ve Görüntü Ön İşleme (Kişi A)
+│   └── repository/         # Repository implementasyonları
+├── domain/
+│   ├── model/              # ParsedReceipt, ReceiptItem, Person, SplitSummary (Ortak)
+│   ├── parser/             # ReceiptGeometryParser, ReceiptTextTokenizer (Kişi A)
+│   └── calculator/         # BillSplitCalculator (Kişi B)
+├── ui/
+│   ├── navigation/         # Compose NavHost (Ortak)
+│   ├── scanner/            # Kamera, Kırpma ve OCR Kutuları Ekranı (Kişi A)
+│   ├── verification/       # Çözümlenen Fişi Doğrulama & Sağlama Ekranı (Kişi A)
+│   ├── split/              # İnteraktif Kişilere Dağıtım Ekranı (Kişi B)
+│   ├── summary/            # Kişi Bazlı Özeti, QR Kod ve PDF Paylaşım Ekranı (Kişi B)
+│   └── history/            # Geçmiş Fişler, Gruplar ve İstatistikler (Kişi B)
+└── util/
+    ├── PdfGenerator.kt     # PDF ve Bitmap Fiş Üretici (Kişi B)
+    └── QrCodeGenerator.kt  # IBAN / Ödeme QR Üretici (Kişi B)
+```
+
