@@ -1,0 +1,103 @@
+package com.example.paysnap.ui.people.app
+
+import android.content.Context
+import androidx.annotation.MainThread
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.room.Room
+import com.example.paysnap.data.local.room.database.PaySnapDatabase
+import com.example.paysnap.data.local.room.persistence.PeopleRoomStore
+import com.example.paysnap.ui.people.integration.PeopleGroupsCoordinator
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+
+sealed interface PeopleGroupsAppState {
+    data object Opening : PeopleGroupsAppState
+    data object Unavailable : PeopleGroupsAppState
+    data class Ready(val coordinator: PeopleGroupsCoordinator) : PeopleGroupsAppState
+}
+
+/**
+ * Activity-scoped owner, retained across configuration and screen changes.
+ * The complete database/coordinator lifetime runs on IO. coroutineScope joins the
+ * coordinator's children (including a cancelled transaction) before the database closes.
+ * No Activity Context, global database, destructive fallback or main-thread queries.
+ */
+class PeopleGroupsAppViewModel internal constructor(
+    private val openDatabase: () -> PaySnapDatabase
+) : ViewModel() {
+    private val owner = SupervisorJob()
+    private val scope = CoroutineScope(owner + Dispatchers.IO)
+    private val mutableState = MutableStateFlow<PeopleGroupsAppState>(PeopleGroupsAppState.Opening)
+    val state = mutableState.asStateFlow()
+
+    init { openSession() }
+
+    @MainThread
+    fun retryOpening() {
+        if (!owner.isActive || state.value != PeopleGroupsAppState.Unavailable) return
+        mutableState.value = PeopleGroupsAppState.Opening
+        openSession()
+    }
+
+    private fun openSession() {
+        scope.launch {
+            try {
+                val database = openDatabase()
+                try {
+                    coroutineScope {
+                        val coordinator = PeopleGroupsCoordinator(PeopleRoomStore(database), this)
+                        try {
+                            mutableState.value = PeopleGroupsAppState.Ready(coordinator)
+                            awaitCancellation()
+                        } finally {
+                            coordinator.close()
+                        }
+                    }
+                } finally {
+                    database.close()
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                // Never expose paths, SQL or exception text to the user.
+                mutableState.value = PeopleGroupsAppState.Unavailable
+            }
+        }
+    }
+
+    override fun onCleared() {
+        scope.cancel() // Non-blocking: the IO coroutine owns orderly shutdown.
+    }
+
+    internal suspend fun awaitClosed() { owner.join() }
+
+    companion object {
+        const val DATABASE_NAME = "paysnap.db"
+
+        fun factory(context: Context): ViewModelProvider.Factory {
+            val applicationContext = context.applicationContext
+            return factory {
+                Room.databaseBuilder(applicationContext, PaySnapDatabase::class.java, DATABASE_NAME).build()
+            }
+        }
+
+        /** Standard ViewModelStore injection lets Activity tests use their own database. */
+        internal fun factory(openDatabase: () -> PaySnapDatabase): ViewModelProvider.Factory =
+            object : ViewModelProvider.Factory {
+                override fun <T : ViewModel> create(modelClass: Class<T>): T {
+                    require(modelClass == PeopleGroupsAppViewModel::class.java)
+                    @Suppress("UNCHECKED_CAST")
+                    return PeopleGroupsAppViewModel(openDatabase) as T
+                }
+            }
+    }
+}

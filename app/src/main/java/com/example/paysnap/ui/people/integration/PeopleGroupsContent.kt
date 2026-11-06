@@ -10,6 +10,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.paysnap.ui.groups.GroupManagementScreen
 import com.example.paysnap.ui.people.PeopleErrorMessage
 import com.example.paysnap.ui.people.PeopleManagementScreen
@@ -27,7 +28,7 @@ fun PeopleGroupsContent(coordinator: PeopleGroupsCoordinator, modifier: Modifier
 
 @Composable
 private fun PeopleGroupsSessionContent(coordinator: PeopleGroupsCoordinator, modifier: Modifier) {
-    val state by coordinator.state.collectAsState()
+    val state by coordinator.state.collectAsStateWithLifecycle()
     var selected by rememberSaveable { mutableIntStateOf(0) }
     val screenState = rememberSaveableStateHolder()
     Column(modifier.fillMaxSize()) {

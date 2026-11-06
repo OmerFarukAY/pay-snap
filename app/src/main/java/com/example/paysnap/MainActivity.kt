@@ -8,6 +8,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.getValue
@@ -18,6 +19,8 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.paysnap.domain.model.ConfirmedReceipt
 import com.example.paysnap.domain.model.ParsedReceipt
 import com.example.paysnap.ui.scanner.ReceiptScannerScreen
+import com.example.paysnap.ui.people.app.PeopleGroupsAppRoute
+import com.example.paysnap.ui.people.app.PeopleGroupsHomeEntry
 import com.example.paysnap.ui.theme.PaySnapTheme
 import com.example.paysnap.ui.verification.ReceiptVerificationScreen
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -26,6 +29,7 @@ import kotlinx.coroutines.flow.asStateFlow
 
 sealed interface AppScreen {
     data object Scanner : AppScreen
+    data object PeopleGroups : AppScreen
     data class Verification(
         val receipt: ParsedReceipt,
         val imageUriString: String?
@@ -43,6 +47,10 @@ class MainNavigationViewModel : ViewModel() {
     fun navigateToScanner() {
         _currentScreen.value = AppScreen.Scanner
     }
+
+    fun navigateToPeopleGroups() {
+        _currentScreen.value = AppScreen.PeopleGroups
+    }
 }
 
 class MainActivity : ComponentActivity() {
@@ -54,7 +62,14 @@ class MainActivity : ComponentActivity() {
                 val navViewModel: MainNavigationViewModel = viewModel()
                 val currentScreen by navViewModel.currentScreen.collectAsStateWithLifecycle()
 
-                Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
+                Scaffold(
+                    modifier = Modifier.fillMaxSize(),
+                    topBar = {
+                        if (currentScreen == AppScreen.Scanner) {
+                            PeopleGroupsHomeEntry(navViewModel::navigateToPeopleGroups)
+                        }
+                    }
+                ) { innerPadding ->
                     when (val screen = currentScreen) {
                         is AppScreen.Scanner -> {
                             ReceiptScannerScreen(
@@ -64,6 +79,11 @@ class MainActivity : ComponentActivity() {
                                 }
                             )
                         }
+
+                        is AppScreen.PeopleGroups -> PeopleGroupsAppRoute(
+                            onBack = navViewModel::navigateToScanner,
+                            modifier = Modifier.padding(innerPadding).consumeWindowInsets(innerPadding)
+                        )
 
                         is AppScreen.Verification -> {
                             BackHandler {

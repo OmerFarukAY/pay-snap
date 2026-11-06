@@ -23,6 +23,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.example.paysnap.ui.people.PersonUiModel
 import com.example.paysnap.ui.theme.PaySnapTheme
 import com.example.paysnap.ui.testing.dismissDialogWithSystemBack
+import com.example.paysnap.ui.testing.hideVisibleDialogIme
 import java.io.File
 import org.junit.Assert.*
 import org.junit.Rule
@@ -256,6 +257,7 @@ class GroupManagementScreenTest {
         screenNode("group-members-g").performClick()
         capture("members", "group-editor")
         formNode("member-search").performTextInput("İPEK")
+        compose.hideVisibleDialogIme()
         formNode("candidate-c").assertIsDisplayed().performClick()
         compose.onNodeWithTag("group-save").assertIsDisplayed().performClick()
         compose.runOnIdle { assertEquals(listOf("g" to listOf("a", "b", "c")), memberships) }
