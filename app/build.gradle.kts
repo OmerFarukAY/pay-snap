@@ -1,8 +1,15 @@
 import java.util.Properties
+import org.gradle.api.file.FileTree
+import org.gradle.api.tasks.InputFiles
+import org.gradle.api.tasks.OutputDirectory
+import org.gradle.api.tasks.PathSensitive
+import org.gradle.api.tasks.PathSensitivity
+import org.gradle.process.CommandLineArgumentProvider
 
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
+    alias(libs.plugins.ksp)
 }
 
 android {
@@ -55,6 +62,11 @@ android {
     }
 }
 
+ksp {
+    val schemaDirectory = layout.projectDirectory.dir("schemas")
+    arg(RoomSchemaArguments(fileTree(schemaDirectory) { include("**/*.json") }, schemaDirectory.asFile))
+}
+
 dependencies {
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.activity.compose)
@@ -69,6 +81,8 @@ dependencies {
     implementation(libs.coil.compose)
     implementation(libs.mlkit.text.recognition)
     implementation(libs.okhttp)
+    implementation(libs.androidx.room.runtime)
+    ksp(libs.androidx.room.compiler)
     testImplementation(libs.junit)
     testImplementation(libs.json)
     testImplementation(libs.kotlinx.coroutines.test)
@@ -78,4 +92,14 @@ dependencies {
     androidTestImplementation(libs.androidx.junit)
     debugImplementation(libs.androidx.compose.ui.test.manifest)
     debugImplementation(libs.androidx.compose.ui.tooling)
+}
+
+class RoomSchemaArguments(
+    @get:InputFiles
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    val schemaFiles: FileTree,
+    @get:OutputDirectory
+    val schemaDirectory: java.io.File
+) : CommandLineArgumentProvider {
+    override fun asArguments(): Iterable<String> = listOf("room.schemaLocation=${schemaDirectory.path}")
 }
