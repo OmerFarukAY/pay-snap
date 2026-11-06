@@ -1,0 +1,99 @@
+package com.example.paysnap.ui.split.app
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Group
+import androidx.compose.material3.*
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.paysnap.ui.people.app.PeopleGroupsAppState
+import com.example.paysnap.ui.people.app.PeopleGroupsAppViewModel
+import com.example.paysnap.ui.split.BillSplitFromPeopleGroups
+
+/** Both existing scanner actions stay outside the receipt/verification handoff. */
+@Composable
+fun BillSplitHomeEntries(onPeopleGroups: () -> Unit, onBillSplit: () -> Unit) {
+    val fontScale = LocalDensity.current.fontScale
+    Surface {
+        BoxWithConstraints(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 20.dp, vertical = 8.dp)) {
+            // Keep the same one-row footprint at 320 dp / large text. The group icon retains
+            // its spoken label; the new equal-split entry always has its full visible text.
+            val compact = maxWidth < 320.dp || fontScale > 1.3f
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                OutlinedButton(
+                    onClick = onPeopleGroups,
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
+                    modifier = (if (compact) Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp) else
+                        Modifier.weight(1f).heightIn(min = 48.dp)).testTag("app-people-groups-entry")
+                ) {
+                    if (compact) Icon(Icons.Default.Group, contentDescription = "Kişiler ve Gruplar")
+                    else Text("Kişiler ve Gruplar", textAlign = TextAlign.Center)
+                }
+                FilledTonalButton(
+                    onClick = onBillSplit, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
+                    modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("app-bill-split-entry")
+                ) { Text("Hesabı Bölüştür", textAlign = TextAlign.Center) }
+            }
+        }
+    }
+}
+
+/**
+ * The existing when/Scaffold has the Activity as LocalViewModelStoreOwner. The same model
+ * class/default key as PeopleGroupsAppRoute reuses its owner, DB and coordinator. Creating
+ * a factory here does not create another model or database when that key already exists.
+ */
+@Composable
+fun BillSplitAppRoute(onBack: () -> Unit, modifier: Modifier = Modifier) {
+    val applicationContext = LocalContext.current.applicationContext
+    val factory = remember(applicationContext) { PeopleGroupsAppViewModel.factory(applicationContext) }
+    val model: PeopleGroupsAppViewModel = viewModel(factory = factory)
+    val state by model.state.collectAsStateWithLifecycle()
+    val imeVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+    // Let the platform IME consume the first system Back; a subsequent Back leaves this route.
+    BackHandler(enabled = !imeVisible, onBack = onBack)
+    Column(modifier.fillMaxSize().testTag("app-bill-split-route")) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onBack, modifier = Modifier.size(48.dp).testTag("app-bill-split-back")) {
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Ana ekrana dön")
+            }
+            Text("Eşit hesap", style = MaterialTheme.typography.titleLarge,
+                modifier = Modifier.weight(1f).padding(vertical = 12.dp).semantics { heading() })
+        }
+        when (val current = state) {
+            PeopleGroupsAppState.Opening -> Box(Modifier.fillMaxWidth().weight(1f).testTag("app-bill-split-opening"),
+                contentAlignment = Alignment.Center) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    CircularProgressIndicator()
+                    Text("Kişi ve gruplar açılıyor…", Modifier.padding(16.dp))
+                }
+            }
+            PeopleGroupsAppState.Unavailable -> Column(
+                Modifier.fillMaxWidth().padding(20.dp).testTag("app-bill-split-unavailable"),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Text("Kayıtlı kişi ve gruplar açılamadı. Kayıtlarını silmeden yeniden dene.",
+                    color = MaterialTheme.colorScheme.error)
+                Button(model::retryOpening, Modifier.heightIn(min = 48.dp).testTag("app-bill-split-retry")) {
+                    Text("Yeniden dene")
+                }
+            }
+            is PeopleGroupsAppState.Ready -> BillSplitFromPeopleGroups(current.coordinator, Modifier.weight(1f))
+        }
+    }
+}
