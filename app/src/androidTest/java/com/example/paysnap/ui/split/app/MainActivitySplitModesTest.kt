@@ -5,6 +5,7 @@ import android.view.View
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.ViewModelProvider
@@ -69,7 +70,6 @@ class MainActivitySplitModesTest {
         val expected = BillAdjustmentCalculator.calculate(original, DiscountPolicy(BillAdjustment.Fixed("d", 1000)), TipPolicy(BillAdjustment.Fixed("t", 500)))
         expected.personShares.forEach { item("item-share-${it.participant.id}").assertTextEquals(TurkishMoney.format(it.amounts.netKurus)) }
         item("financial-net").assertTextEquals(TurkishMoney.format(expected.totals.netKurus))
-        capture("05-main-product-financial-result")
 
         compose.onNodeWithTag("app-split-mode-equal").performClick()
         compose.onNodeWithTag("item-split-screen").assertDoesNotExist()
@@ -78,13 +78,14 @@ class MainActivitySplitModesTest {
         compose.onNodeWithTag("split-calculate").performClick()
         inList("split-list", "split-share-a").assertTextEquals("300,00 TL")
         productTab()
-        compose.onNodeWithTag("financial-summary").assertDoesNotExist()
+        item("financial-net").assertTextEquals(TurkishMoney.format(expected.totals.netKurus))
+        compose.onNodeWithTag("item-calculate").assertIsNotEnabled()
         item("adjustment-discount-input").assertTextContains("10")
-        calculateItems()
         item("financial-net").assertTextEquals("95,00 TL")
         compose.onNodeWithTag("app-split-mode-equal").performClick()
         inList("split-list", "split-amount").assertTextContains("300")
-        compose.onNodeWithTag("split-totals").assertDoesNotExist()
+        inList("split-list", "split-share-a").assertTextEquals("300,00 TL")
+        compose.onNodeWithTag("split-calculate").assertIsNotEnabled()
         assertSame(coordinator, (model.state.value as PeopleGroupsAppState.Ready).coordinator)
         assertEquals(1, opens.get())
         val stored = runBlocking(Dispatchers.IO) { PeopleRoomStore(databases.single()).load() }
@@ -134,6 +135,52 @@ class MainActivitySplitModesTest {
         capture("06-main-tabs-compact")
         compose.onNodeWithTag("app-bill-split-back").performClick()
         compose.onNodeWithTag("app-bill-split-entry").assertIsDisplayed()
+    }
+
+    @Test fun e_roomChangesInvalidateResultsEvenWhileTheirTabIsNotComposed() {
+        launch(); enter(); productTab(); createAssignedProduct()
+        input("item-list", "adjustment-discount-input", "10")
+        calculateItems(); item("financial-net").assertTextEquals("90,00 TL")
+        compose.onNodeWithTag("app-split-mode-equal").performClick()
+        inList("split-list", "split-choice-a").performClick()
+        input("split-list", "split-amount", "300")
+        compose.onNodeWithTag("split-calculate").performClick()
+        val coordinator = (model.state.value as PeopleGroupsAppState.Ready).coordinator
+        assertTrue(runBlocking { withTimeout(15000) { coordinator.setGroupMembers("g", listOf("a", "b")).await().succeeded } })
+        productTab()
+        compose.onNodeWithTag("financial-summary").assertDoesNotExist()
+        compose.onNodeWithTag("item-calculate").assertIsEnabled()
+        calculateItems(); item("financial-net").assertTextEquals("90,00 TL")
+        assertTrue(runBlocking { withTimeout(15000) { coordinator.renamePerson("a", "Yeni Ahmet").await().succeeded } })
+        compose.waitForIdle()
+        compose.onNodeWithTag("financial-summary").assertDoesNotExist()
+        compose.onNodeWithTag("item-calculate").assertIsEnabled()
+        compose.onNodeWithTag("app-split-mode-equal").performClick()
+        compose.onNodeWithTag("split-calculate").assertIsEnabled()
+        compose.onNodeWithTag("split-totals").assertDoesNotExist()
+        assertEquals(1, opens.get())
+    }
+
+    @Test fun f_leavingRouteDiscardsBothResultsAndDraftsOnReentry() {
+        launch(); enter(); productTab(); createAssignedProduct()
+        input("item-list", "adjustment-tip-input", "5")
+        calculateItems(); item("financial-net").assertTextEquals("105,00 TL")
+        compose.onNodeWithTag("app-split-mode-equal").performClick()
+        inList("split-list", "split-choice-a").performClick()
+        input("split-list", "split-amount", "300")
+        compose.onNodeWithTag("split-calculate").performClick()
+        inList("split-list", "split-share-a").assertTextEquals("300,00 TL")
+        compose.onNodeWithTag("app-bill-split-back").performClick()
+        enter()
+        compose.onNodeWithTag("split-calculate").assertIsNotEnabled()
+        compose.onNodeWithTag("split-totals").assertDoesNotExist()
+        assertEquals("", inList("split-list", "split-amount").fetchSemanticsNode().config[SemanticsProperties.EditableText].text)
+        productTab()
+        compose.onNodeWithTag("item-calculate").assertIsNotEnabled()
+        compose.onNodeWithTag("financial-summary").assertDoesNotExist()
+        assertEquals("", item("adjustment-tip-input").fetchSemanticsNode().config[SemanticsProperties.EditableText].text)
+        compose.onNodeWithText("Ortak yemek").assertDoesNotExist()
+        assertEquals(1, opens.get())
     }
 
     private fun launch() {

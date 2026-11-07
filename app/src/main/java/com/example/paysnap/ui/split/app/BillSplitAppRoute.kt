@@ -27,7 +27,9 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.paysnap.ui.people.app.PeopleGroupsAppState
 import com.example.paysnap.ui.people.app.PeopleGroupsAppViewModel
 import com.example.paysnap.ui.split.BillSplitFromPeopleGroups
+import com.example.paysnap.ui.split.rememberBillSplitUiState
 import com.example.paysnap.ui.split.items.ItemSplitFromPeopleGroups
+import com.example.paysnap.ui.split.items.rememberItemSplitUiState
 
 private enum class SplitMode { EQUAL, ITEMS }
 
@@ -73,6 +75,9 @@ fun BillSplitAppRoute(onBack: () -> Unit, modifier: Modifier = Modifier) {
     val state by model.state.collectAsStateWithLifecycle()
     var mode by rememberSaveable { mutableStateOf(SplitMode.EQUAL) }
     val drafts = rememberSaveableStateHolder()
+    // Route lifetime: tab changes retain both results; recreation restores only their drafts.
+    var equalState by rememberBillSplitUiState()
+    var itemState by rememberItemSplitUiState()
     val imeVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
     // Let the platform IME consume the first system Back; a subsequent Back leaves this route.
     BackHandler(enabled = !imeVisible, onBack = onBack)
@@ -111,14 +116,14 @@ fun BillSplitAppRoute(onBack: () -> Unit, modifier: Modifier = Modifier) {
                         text = { Text("Ürün Bazlı Bölüştür", textAlign = TextAlign.Center) },
                         modifier = Modifier.heightIn(min = 48.dp).testTag("app-split-mode-items"))
                 }
-                Text("Mod değişince taslak korunur; sonuç yeniden hesaplanır.",
+                Text("Geçerli sonuçlar bu oturumda korunur; bilgiler değişirse yeniden hesapla.",
                     style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
                 Box(Modifier.weight(1f).fillMaxWidth()) {
-                    // Only drafts survive tab changes. Each existing Content saver drops results.
+                    // Preserve each tab's local scroll state; calculations are owned above.
                     drafts.SaveableStateProvider(mode.name) {
                         when (mode) {
-                            SplitMode.EQUAL -> BillSplitFromPeopleGroups(current.coordinator)
-                            SplitMode.ITEMS -> ItemSplitFromPeopleGroups(current.coordinator)
+                            SplitMode.EQUAL -> BillSplitFromPeopleGroups(current.coordinator, equalState, { equalState = it })
+                            SplitMode.ITEMS -> ItemSplitFromPeopleGroups(current.coordinator, itemState, { itemState = it })
                         }
                     }
                 }

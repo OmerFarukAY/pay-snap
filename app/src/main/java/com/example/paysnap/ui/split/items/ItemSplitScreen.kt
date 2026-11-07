@@ -22,22 +22,40 @@ import com.example.paysnap.ui.split.adjustments.BillAdjustmentEditor
 import com.example.paysnap.ui.split.adjustments.FinancialPersonDetails
 import com.example.paysnap.ui.split.adjustments.FinancialSummaryCard
 
+/** Only saveDraft tokens enter saved state; calculated products/financial results stay in RAM. */
+@Composable
+internal fun rememberItemSplitUiState(): MutableState<ItemSplitUiState> {
+    val saver = remember { listSaver<ItemSplitUiState, String>(save = { it.saveDraft() }, restore = { ItemSplitUiState.restoreDraft(it) }) }
+    return rememberSaveable(stateSaver = saver) { mutableStateOf(ItemSplitUiState.empty()) }
+}
+
 /** Owns a transient product draft; the caller supplies the existing directory snapshot. */
 @Composable
 fun ItemSplitContent(directory: PeopleManagementState?, modifier: Modifier = Modifier,
                      isLoading: Boolean = false, loadFailed: Boolean = false, onRetry: () -> Unit = {}) {
-    val saver = remember { listSaver<ItemSplitUiState, String>(save = { it.saveDraft() }, restore = { ItemSplitUiState.restoreDraft(it) }) }
-    var draft by rememberSaveable(stateSaver = saver) { mutableStateOf(ItemSplitUiState.empty()) }
+    var draft by rememberItemSplitUiState()
     ItemSplitScreen(directory, draft, { draft = it }, modifier, isLoading, loadFailed, onRetry)
 }
 
 /** Reads the existing coordinator. Creates neither a database nor a second source of people. */
 @Composable
 fun ItemSplitFromPeopleGroups(coordinator: PeopleGroupsCoordinator, modifier: Modifier = Modifier) {
-    val source by coordinator.state.collectAsStateWithLifecycle()
     key(coordinator) {
-        ItemSplitContent(source.snapshot, modifier, source.isLoading, source.loadFailed, onRetry = { coordinator.reload() })
+        var draft by rememberItemSplitUiState()
+        ItemSplitFromPeopleGroups(coordinator, draft, { draft = it }, modifier)
     }
+}
+
+@Composable
+internal fun ItemSplitFromPeopleGroups(
+    coordinator: PeopleGroupsCoordinator,
+    state: ItemSplitUiState,
+    onStateChange: (ItemSplitUiState) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val source by coordinator.state.collectAsStateWithLifecycle()
+    ItemSplitScreen(source.snapshot, state, onStateChange, modifier, source.isLoading, source.loadFailed,
+        onRetry = { coordinator.reload() })
 }
 
 @Composable

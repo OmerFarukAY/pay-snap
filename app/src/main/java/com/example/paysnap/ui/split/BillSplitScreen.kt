@@ -31,6 +31,11 @@ private val DraftSaver = listSaver<BillSplitUiState, Any>(
     }
 )
 
+/** Keeps the complete state in memory; its Saver writes presentation choices only. */
+@Composable
+internal fun rememberBillSplitUiState(initialState: BillSplitUiState = BillSplitUiState.empty()): MutableState<BillSplitUiState> =
+    rememberSaveable(stateSaver = DraftSaver) { mutableStateOf(initialState) }
+
 /** Independent B entry point. Caller owns the authoritative directory and loading lifecycle. */
 @Composable
 fun BillSplitContent(
@@ -41,15 +46,27 @@ fun BillSplitContent(
     onRetry: () -> Unit = {},
     initialState: BillSplitUiState = BillSplitUiState.empty()
 ) {
-    var draft by rememberSaveable(stateSaver = DraftSaver) { mutableStateOf(initialState) }
+    var draft by rememberBillSplitUiState(initialState)
     BillSplitScreen(directory, draft, { draft = it }, modifier, isLoading, loadFailed, onRetry)
 }
 
 /** Read-only bridge: no DB creation, persistence, coordinator mutation, or ownership transfer. */
 @Composable
 fun BillSplitFromPeopleGroups(coordinator: PeopleGroupsCoordinator, modifier: Modifier = Modifier) {
+    var draft by rememberBillSplitUiState()
+    BillSplitFromPeopleGroups(coordinator, draft, { draft = it }, modifier)
+}
+
+/** Controlled bridge lets the route own the state across tab disposal. */
+@Composable
+internal fun BillSplitFromPeopleGroups(
+    coordinator: PeopleGroupsCoordinator,
+    state: BillSplitUiState,
+    onStateChange: (BillSplitUiState) -> Unit,
+    modifier: Modifier = Modifier
+) {
     val source by coordinator.state.collectAsStateWithLifecycle()
-    BillSplitContent(source.snapshot, modifier, source.isLoading, source.loadFailed,
+    BillSplitScreen(source.snapshot, state, onStateChange, modifier, source.isLoading, source.loadFailed,
         onRetry = { coordinator.reload() })
 }
 
