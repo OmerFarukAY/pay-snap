@@ -8,6 +8,8 @@ import androidx.compose.material.icons.filled.Group
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -34,6 +36,8 @@ import com.example.paysnap.ui.split.rememberBillSplitUiState
 import com.example.paysnap.ui.split.items.ItemSplitFromPeopleGroups
 import com.example.paysnap.ui.split.items.rememberItemSplitUiState
 import com.example.paysnap.ui.split.history.BillHistoryScreen
+import com.example.paysnap.ui.split.history.BillHistoryDetailScreen
+import kotlinx.coroutines.launch
 
 private enum class SplitMode { EQUAL, ITEMS }
 
@@ -79,6 +83,10 @@ fun BillSplitAppRoute(onBack: () -> Unit, modifier: Modifier = Modifier) {
     val state by model.state.collectAsStateWithLifecycle()
     var mode by rememberSaveable { mutableStateOf(SplitMode.EQUAL) }
     var historyOpen by rememberSaveable { mutableStateOf(false) }
+    var detailId by rememberSaveable { mutableStateOf<String?>(null) }
+    var historyNotice by rememberSaveable { mutableStateOf<String?>(null) }
+    val historyScroll = rememberLazyListState()
+    val uiScope = rememberCoroutineScope()
     val drafts = rememberSaveableStateHolder()
     // Route lifetime: tab changes retain both results; recreation restores only their drafts.
     var equalState by rememberBillSplitUiState()
@@ -89,14 +97,44 @@ fun BillSplitAppRoute(onBack: () -> Unit, modifier: Modifier = Modifier) {
     val ready = state as? PeopleGroupsAppState.Ready
     // Restore an already-open history route after recreation / asynchronous DB opening.
     LaunchedEffect(ready?.historyList) {
-        if (historyOpen) ready?.historyList?.refresh()
+        if (historyOpen) {
+            ready?.historyList?.refresh()
+            detailId?.let { ready?.historyDetails?.open(it) }
+        }
     }
     // Let the platform IME consume the first system Back; a subsequent Back leaves this route.
-    BackHandler(enabled = !imeVisible) { if (historyOpen) historyOpen = false else onBack() }
+    val returnFromDetail: () -> Unit = {
+        if (ready?.historyDetails?.state?.value?.isDeleting != true) {
+            if (ready?.historyDetails?.state?.value?.missing == true) ready.historyList.refresh()
+            detailId = null
+        }
+    }
+    BackHandler(enabled = !imeVisible) {
+        if (detailId != null) returnFromDetail() else if (historyOpen) historyOpen = false else onBack()
+    }
     if (historyOpen && ready != null) {
         val historyState by ready.historyList.state.collectAsStateWithLifecycle()
+        val detailState by ready.historyDetails.state.collectAsStateWithLifecycle()
+        LaunchedEffect(detailId, detailState.deleted) {
+            if (detailId != null && detailState.id == detailId && detailState.deleted) {
+                ready.historyList.refresh()
+                historyScroll.scrollToItem(0)
+                historyNotice = "Hesap silindi."
+                detailId = null
+            }
+        }
         Box(modifier.fillMaxSize().testTag("app-bill-split-route")) {
-            BillHistoryScreen(historyState, { historyOpen = false }, ready.historyList::loadMore, ready.historyList::retry)
+            if (detailId != null) BillHistoryDetailScreen(detailState, returnFromDetail, ready.historyDetails::retryRead, ready.historyDetails::deleteConfirmed)
+            else BillHistoryScreen(historyState, { historyOpen = false }, ready.historyList::loadMore, ready.historyList::retry,
+                onQueryChange = {
+                    historyNotice = null
+                    ready.historyList.setQuery(it)
+                    uiScope.launch { historyScroll.scrollToItem(0) }
+                }, onOpen = {
+                    keyboard?.hide(); focus.clearFocus(); historyNotice = null
+                    ready.historyDetails.open(it)
+                    detailId = it
+                }, notice = historyNotice, listState = historyScroll)
         }
         return
     }
@@ -110,6 +148,8 @@ fun BillSplitAppRoute(onBack: () -> Unit, modifier: Modifier = Modifier) {
             TextButton(onClick = {
                 keyboard?.hide(); focus.clearFocus()
                 ready?.historyList?.refresh() // Clear stale pages before the history screen becomes visible.
+                uiScope.launch { historyScroll.scrollToItem(0) }
+                historyNotice = null
                 historyOpen = true
             }, enabled = ready != null, modifier = Modifier.heightIn(min = 48.dp).testTag("app-bill-history-entry")) {
                 Text("Geçmiş")

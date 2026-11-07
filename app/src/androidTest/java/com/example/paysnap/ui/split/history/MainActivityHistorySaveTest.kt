@@ -75,8 +75,13 @@ class MainActivityHistorySaveTest {
         UUID.fromString(saved.id)
         compose.onNodeWithTag("app-bill-history-entry").performClick()
         compose.waitUntil(10000) { !ready().historyList.state.value.isLoading }
-        compose.onNodeWithTag("history-list").performScrollToNode(hasTestTag("history-total-${saved.id}"))
-        compose.onNodeWithTag("history-total-${saved.id}").assertTextEquals("100,00 TL")
+        compose.onNodeWithTag("history-list", useUnmergedTree = true).performScrollToNode(hasTestTag("history-total-${saved.id}"))
+        compose.onNodeWithTag("history-total-${saved.id}", useUnmergedTree = true).assertTextEquals("100,00 TL")
+        compose.onNodeWithTag("history-card-${saved.id}").performClick()
+        compose.waitUntil(10000) { !ready().historyDetails.state.value.isLoading }
+        compose.onNodeWithTag("history-detail-list").performScrollToNode(hasTestTag("history-detail-net"))
+        compose.onNodeWithTag("history-detail-net").assertTextEquals("100,00 TL")
+        compose.onNodeWithTag("history-detail-back").performClick()
         compose.onNodeWithTag("history-back").performClick()
         inList("split-list", "split-share-c").assertTextEquals("33,34 TL")
         compose.onNodeWithTag("split-save").assertIsNotEnabled()
@@ -147,8 +152,13 @@ class MainActivityHistorySaveTest {
         assertEquals(listOf(1, 1, 1), record.items[1].shares.map { it.quantity })
         compose.onNodeWithTag("app-bill-history-entry").performClick()
         compose.waitUntil(10000) { !ready().historyList.state.value.isLoading }
-        compose.onNodeWithTag("history-list").performScrollToNode(hasTestTag("history-total-${record.id}"))
-        compose.onNodeWithTag("history-total-${record.id}").assertTextEquals("105,00 TL")
+        compose.onNodeWithTag("history-list", useUnmergedTree = true).performScrollToNode(hasTestTag("history-total-${record.id}"))
+        compose.onNodeWithTag("history-total-${record.id}", useUnmergedTree = true).assertTextEquals("105,00 TL")
+        compose.onNodeWithTag("history-card-${record.id}").performClick()
+        compose.waitUntil(10000) { !ready().historyDetails.state.value.isLoading }
+        compose.onNodeWithTag("history-detail-list").performScrollToNode(hasTestTag("history-detail-net"))
+        compose.onNodeWithTag("history-detail-net").assertTextEquals("105,00 TL")
+        compose.onNodeWithTag("history-detail-back").performClick()
         compose.onNodeWithTag("history-back").performClick()
         compose.onNodeWithTag("app-split-mode-items").assertIsSelected()
         record.participants.forEach { inList("item-list", "item-share-${it.person.id}")

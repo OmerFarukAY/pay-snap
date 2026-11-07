@@ -11,6 +11,7 @@ import com.example.paysnap.data.local.room.persistence.BillHistoryStore
 import com.example.paysnap.ui.people.integration.PeopleGroupsCoordinator
 import com.example.paysnap.ui.split.history.BillHistorySaver
 import com.example.paysnap.ui.split.history.BillHistoryListLoader
+import com.example.paysnap.ui.split.history.BillHistoryDetailController
 import com.example.paysnap.ui.split.history.RoomBillHistoryWriter
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -27,7 +28,7 @@ sealed interface PeopleGroupsAppState {
     data object Opening : PeopleGroupsAppState
     data object Unavailable : PeopleGroupsAppState
     data class Ready(val coordinator: PeopleGroupsCoordinator, val history: BillHistorySaver,
-                     val historyList: BillHistoryListLoader) : PeopleGroupsAppState
+                     val historyList: BillHistoryListLoader, val historyDetails: BillHistoryDetailController) : PeopleGroupsAppState
 }
 
 /**
@@ -63,8 +64,10 @@ class PeopleGroupsAppViewModel internal constructor(
                         try {
                             val writer = RoomBillHistoryWriter(database, coordinator)
                             val history = BillHistorySaver(this, writer::save)
-                            val historyList = BillHistoryListLoader(this, BillHistoryStore(database)::listRecentBefore)
-                            mutableState.value = PeopleGroupsAppState.Ready(coordinator, history, historyList)
+                            val store = BillHistoryStore(database)
+                            val historyList = BillHistoryListLoader(this, store::listRecentBefore, store::searchRecent)
+                            val historyDetails = BillHistoryDetailController(this, store::getById, store::deleteById)
+                            mutableState.value = PeopleGroupsAppState.Ready(coordinator, history, historyList, historyDetails)
                             awaitCancellation()
                         } finally {
                             coordinator.close()
