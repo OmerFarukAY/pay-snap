@@ -4,8 +4,8 @@ import android.content.Context
 import androidx.annotation.MainThread
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
-import androidx.room.Room
 import com.example.paysnap.data.local.room.database.PaySnapDatabase
+import com.example.paysnap.data.local.room.database.PaySnapDatabaseFactory
 import com.example.paysnap.data.local.room.persistence.PeopleRoomStore
 import com.example.paysnap.ui.people.integration.PeopleGroupsCoordinator
 import kotlinx.coroutines.CancellationException
@@ -83,10 +83,10 @@ class PeopleGroupsAppViewModel internal constructor(
     companion object {
         const val DATABASE_NAME = "paysnap.db"
 
-        fun factory(context: Context): ViewModelProvider.Factory {
+        fun factory(context: Context, databaseName: String = DATABASE_NAME): ViewModelProvider.Factory {
             val applicationContext = context.applicationContext
             return factory {
-                Room.databaseBuilder(applicationContext, PaySnapDatabase::class.java, DATABASE_NAME).build()
+                PaySnapDatabaseFactory.create(applicationContext, databaseName)
             }
         }
 

@@ -1,0 +1,46 @@
+package com.example.paysnap.data.local.room.persistence
+
+import androidx.room.withTransaction
+import com.example.paysnap.data.local.room.database.PaySnapDatabase
+import com.example.paysnap.data.local.room.entity.BillRecordEntity
+import com.example.paysnap.domain.history.BillHistoryRecord
+import com.example.paysnap.domain.history.historyText
+
+/** Single existing database, no singleton. Insert-only: an existing ID fails atomically, never replaces history. */
+class BillHistoryStore(private val database: PaySnapDatabase) {
+    private val dao = database.billHistoryDao()
+
+    suspend fun save(record: BillHistoryRecord) {
+        database.withTransaction {
+            dao.insertRecord(record.headerEntity())
+            dao.insertParticipants(record.participantEntities())
+            dao.insertItems(record.itemEntities())
+            dao.insertShares(record.shareEntities())
+        }
+    }
+
+    suspend fun getById(id: String): BillHistoryRecord? {
+        historyText(id)
+        return database.withTransaction { dao.record(id)?.let { read(listOf(it)).single() } }
+    }
+
+    /** Newest first, ID descending on equal timestamps. Bounded, batched reads avoid N+1 queries. */
+    suspend fun listRecent(limit: Int = 50, offset: Int = 0): List<BillHistoryRecord> {
+        require(limit in 1..100 && offset >= 0)
+        return database.withTransaction { read(dao.recent(limit, offset)) }
+    }
+
+    suspend fun deleteById(id: String): Boolean {
+        historyText(id)
+        return database.withTransaction { dao.delete(id) == 1 }
+    }
+
+    private suspend fun read(headers: List<BillRecordEntity>): List<BillHistoryRecord> {
+        if (headers.isEmpty()) return emptyList()
+        val ids = headers.map { it.id }
+        val people = dao.participants(ids).groupBy { it.billId }
+        val items = dao.items(ids).groupBy { it.billId }
+        val shares = dao.shares(ids).groupBy { it.billId }
+        return headers.map { restoreBillHistory(it, people[it.id].orEmpty(), items[it.id].orEmpty(), shares[it.id].orEmpty()) }
+    }
+}
