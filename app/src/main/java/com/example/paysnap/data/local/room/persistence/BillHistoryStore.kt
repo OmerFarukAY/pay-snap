@@ -6,6 +6,11 @@ import com.example.paysnap.data.local.room.entity.BillRecordEntity
 import com.example.paysnap.domain.history.BillHistoryRecord
 import com.example.paysnap.domain.history.historyText
 
+/** Exact last-seen ordering key. Newly inserted records cannot shift subsequent pages. */
+data class BillHistoryCursor(val createdAtEpochMillis: Long, val id: String) {
+    init { require(createdAtEpochMillis >= 0); historyText(id) }
+}
+
 /** Single existing database, no singleton. Insert-only: an existing ID fails atomically, never replaces history. */
 class BillHistoryStore(private val database: PaySnapDatabase) {
     private val dao = database.billHistoryDao()
@@ -28,6 +33,14 @@ class BillHistoryStore(private val database: PaySnapDatabase) {
     suspend fun listRecent(limit: Int = 50, offset: Int = 0): List<BillHistoryRecord> {
         require(limit in 1..100 && offset >= 0)
         return database.withTransaction { read(dao.recent(limit, offset)) }
+    }
+
+    /** Backward-compatible keyset alternative; the existing offset API remains unchanged. */
+    suspend fun listRecentBefore(limit: Int = 50, before: BillHistoryCursor? = null): List<BillHistoryRecord> {
+        require(limit in 1..100)
+        return database.withTransaction {
+            read(if (before == null) dao.recent(limit, 0) else dao.recentBefore(limit, before.createdAtEpochMillis, before.id))
+        }
     }
 
     suspend fun deleteById(id: String): Boolean {

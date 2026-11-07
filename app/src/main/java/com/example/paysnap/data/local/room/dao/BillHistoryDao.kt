@@ -16,6 +16,10 @@ interface BillHistoryDao {
     @Query("SELECT * FROM bill_records WHERE id = :id") suspend fun record(id: String): BillRecordEntity?
     @Query("SELECT * FROM bill_records ORDER BY createdAtEpochMillis DESC, id COLLATE BINARY DESC LIMIT :limit OFFSET :offset")
     suspend fun recent(limit: Int, offset: Int): List<BillRecordEntity>
+    @Query("""SELECT * FROM bill_records
+        WHERE createdAtEpochMillis < :time OR (createdAtEpochMillis = :time AND id COLLATE BINARY < :id)
+        ORDER BY createdAtEpochMillis DESC, id COLLATE BINARY DESC LIMIT :limit""")
+    suspend fun recentBefore(limit: Int, time: Long, id: String): List<BillRecordEntity>
     @Query("SELECT * FROM bill_participants WHERE billId IN (:ids) ORDER BY billId, position")
     suspend fun participants(ids: List<String>): List<BillParticipantEntity>
     @Query("SELECT * FROM bill_items WHERE billId IN (:ids) ORDER BY billId, position")

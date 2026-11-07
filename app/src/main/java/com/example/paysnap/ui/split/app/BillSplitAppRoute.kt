@@ -7,6 +7,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Group
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -17,6 +18,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -30,6 +33,7 @@ import com.example.paysnap.ui.split.BillSplitFromPeopleGroups
 import com.example.paysnap.ui.split.rememberBillSplitUiState
 import com.example.paysnap.ui.split.items.ItemSplitFromPeopleGroups
 import com.example.paysnap.ui.split.items.rememberItemSplitUiState
+import com.example.paysnap.ui.split.history.BillHistoryScreen
 
 private enum class SplitMode { EQUAL, ITEMS }
 
@@ -74,13 +78,28 @@ fun BillSplitAppRoute(onBack: () -> Unit, modifier: Modifier = Modifier) {
     val model: PeopleGroupsAppViewModel = viewModel(factory = factory)
     val state by model.state.collectAsStateWithLifecycle()
     var mode by rememberSaveable { mutableStateOf(SplitMode.EQUAL) }
+    var historyOpen by rememberSaveable { mutableStateOf(false) }
     val drafts = rememberSaveableStateHolder()
     // Route lifetime: tab changes retain both results; recreation restores only their drafts.
     var equalState by rememberBillSplitUiState()
     var itemState by rememberItemSplitUiState()
     val imeVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+    val keyboard = LocalSoftwareKeyboardController.current
+    val focus = LocalFocusManager.current
+    val ready = state as? PeopleGroupsAppState.Ready
+    // Restore an already-open history route after recreation / asynchronous DB opening.
+    LaunchedEffect(ready?.historyList) {
+        if (historyOpen) ready?.historyList?.refresh()
+    }
     // Let the platform IME consume the first system Back; a subsequent Back leaves this route.
-    BackHandler(enabled = !imeVisible, onBack = onBack)
+    BackHandler(enabled = !imeVisible) { if (historyOpen) historyOpen = false else onBack() }
+    if (historyOpen && ready != null) {
+        val historyState by ready.historyList.state.collectAsStateWithLifecycle()
+        Box(modifier.fillMaxSize().testTag("app-bill-split-route")) {
+            BillHistoryScreen(historyState, { historyOpen = false }, ready.historyList::loadMore, ready.historyList::retry)
+        }
+        return
+    }
     Column(modifier.fillMaxSize().testTag("app-bill-split-route")) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack, modifier = Modifier.size(48.dp).testTag("app-bill-split-back")) {
@@ -88,6 +107,13 @@ fun BillSplitAppRoute(onBack: () -> Unit, modifier: Modifier = Modifier) {
             }
             Text("Hesabı Bölüştür", style = MaterialTheme.typography.titleLarge,
                 modifier = Modifier.weight(1f).padding(vertical = 12.dp).semantics { heading() })
+            TextButton(onClick = {
+                keyboard?.hide(); focus.clearFocus()
+                ready?.historyList?.refresh() // Clear stale pages before the history screen becomes visible.
+                historyOpen = true
+            }, enabled = ready != null, modifier = Modifier.heightIn(min = 48.dp).testTag("app-bill-history-entry")) {
+                Text("Geçmiş")
+            }
         }
         when (val current = state) {
             PeopleGroupsAppState.Opening -> Box(Modifier.fillMaxWidth().weight(1f).testTag("app-bill-split-opening"),

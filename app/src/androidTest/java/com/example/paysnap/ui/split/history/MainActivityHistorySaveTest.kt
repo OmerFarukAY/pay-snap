@@ -9,6 +9,9 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.ViewModelProvider
 import androidx.test.core.app.ActivityScenario
+import androidx.test.espresso.Espresso.onView
+import androidx.test.espresso.action.ViewActions.pressBack
+import androidx.test.espresso.matcher.ViewMatchers.isRoot
 import androidx.test.platform.app.InstrumentationRegistry
 import com.example.paysnap.MainActivity
 import com.example.paysnap.data.local.room.database.PaySnapDatabase
@@ -70,6 +73,11 @@ class MainActivityHistorySaveTest {
         assertEquals(listOf(3334L, 3333L, 3333L), saved.participants.map { it.amounts.netKurus })
         assertTrue(saved.createdAtEpochMillis in earliest..System.currentTimeMillis())
         UUID.fromString(saved.id)
+        compose.onNodeWithTag("app-bill-history-entry").performClick()
+        compose.waitUntil(10000) { !ready().historyList.state.value.isLoading }
+        compose.onNodeWithTag("history-list").performScrollToNode(hasTestTag("history-total-${saved.id}"))
+        compose.onNodeWithTag("history-total-${saved.id}").assertTextEquals("100,00 TL")
+        compose.onNodeWithTag("history-back").performClick()
         inList("split-list", "split-share-c").assertTextEquals("33,34 TL")
         compose.onNodeWithTag("split-save").assertIsNotEnabled()
         compose.onNodeWithTag("app-split-mode-items").performClick()
@@ -81,6 +89,11 @@ class MainActivityHistorySaveTest {
         compose.onNodeWithTag("split-calculate").performClick()
         compose.onNodeWithTag("split-save").performClick(); waitSuccess("split-save")
         assertEquals(2, records().size)
+        compose.onNodeWithTag("app-bill-history-entry").performClick()
+        compose.waitUntil(10000) { !ready().historyList.state.value.isLoading }
+        assertEquals(2, ready().historyList.state.value.rows.size)
+        onView(isRoot()).perform(pressBack())
+        inList("split-list", "split-distributed").assertTextEquals("Toplam dağıtılan: 101,00 TL")
         val original = model
         compose.onNodeWithTag("app-bill-split-back").performClick()
         compose.onNodeWithTag("app-people-groups-entry").performClick()
@@ -132,6 +145,12 @@ class MainActivityHistorySaveTest {
         assertEquals(listOf("Ortak yemek", "İçecekler"), record.items.map { it.name })
         assertEquals(listOf(10000L, 1000L), record.items.map { it.lineTotalKurus })
         assertEquals(listOf(1, 1, 1), record.items[1].shares.map { it.quantity })
+        compose.onNodeWithTag("app-bill-history-entry").performClick()
+        compose.waitUntil(10000) { !ready().historyList.state.value.isLoading }
+        compose.onNodeWithTag("history-list").performScrollToNode(hasTestTag("history-total-${record.id}"))
+        compose.onNodeWithTag("history-total-${record.id}").assertTextEquals("105,00 TL")
+        compose.onNodeWithTag("history-back").performClick()
+        compose.onNodeWithTag("app-split-mode-items").assertIsSelected()
         record.participants.forEach { inList("item-list", "item-share-${it.person.id}")
             .assertTextEquals(TurkishMoney.format(it.amounts.netKurus)) }
         inList("item-list", "financial-net").assertTextEquals("105,00 TL")
