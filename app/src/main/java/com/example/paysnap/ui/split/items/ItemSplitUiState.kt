@@ -4,6 +4,7 @@ import com.example.paysnap.domain.calculator.*
 import com.example.paysnap.domain.people.PeopleManagementState
 import com.example.paysnap.ui.split.BillSplitUiState
 import com.example.paysnap.ui.split.SplitSelectionMode
+import com.example.paysnap.ui.split.adjustments.BillAdjustmentUiState
 import java.util.Collections
 
 /** Immutable transient draft. Invalid old owners remain visible until explicitly repaired. */
@@ -11,7 +12,8 @@ class ItemSplitUiState private constructor(
     val selection: BillSplitUiState,
     items: List<SplitLineItem>,
     allocations: Map<String, ItemAllocation>,
-    private val calculation: Pair<Any, ItemAssignmentState>?,
+    val adjustments: BillAdjustmentUiState,
+    private val calculation: Pair<Any, Pair<ItemAssignmentState, FinancialSplitSummary>>?,
     val problem: String?
 ) {
     val items: List<SplitLineItem> = Collections.unmodifiableList(ArrayList(items))
@@ -24,6 +26,7 @@ class ItemSplitUiState private constructor(
     })
 
     fun withSelection(value: BillSplitUiState) = copy(selection = value)
+    fun withAdjustments(value: BillAdjustmentUiState) = copy(adjustments = value)
 
     fun saveProduct(id: String, name: String, price: String, quantity: String): ItemSplitUiState = attempt {
         val item = ItemSplitCalculatorAdapter.product(id, name, price, quantity)
@@ -52,7 +55,8 @@ class ItemSplitUiState private constructor(
         selection.selectionError(directory)?.let { return it }
         if (items.isEmpty()) return "En az bir ürün ekle."
         val engine = preview(directory) ?: return "Atamalar güncel katılımcı veya adet bilgisiyle uyuşmuyor. İşaretli ürünleri yeniden ata."
-        return if (engine.unassignedItems.isNotEmpty()) "Atanmamış ürün veya adet var. Tamamını dağıtmalısın." else null
+        if (engine.unassignedItems.isNotEmpty()) return "Atanmamış ürün veya adet var. Tamamını dağıtmalısın."
+        return adjustments.validation(engine)
     }
 
     fun lineProblem(directory: PeopleManagementState, id: String): Boolean = try {
@@ -62,17 +66,22 @@ class ItemSplitUiState private constructor(
     } catch (_: IllegalArgumentException) { true }
 
     private fun key(directory: PeopleManagementState): Any =
-        listOf(ItemSplitCalculatorAdapter.people(this, directory), items, allocations)
+        listOf(ItemSplitCalculatorAdapter.people(this, directory), items, allocations, adjustments)
 
     /** Re-evaluated on every render: names, activity and ordered group membership affect validity. */
     fun resultFor(directory: PeopleManagementState): ItemAssignmentState? = try {
-        calculation?.takeIf { it.first == key(directory) }?.second
+        calculation?.takeIf { it.first == key(directory) }?.second?.first
+    } catch (_: IllegalArgumentException) { null }
+
+    fun financialResultFor(directory: PeopleManagementState): FinancialSplitSummary? = try {
+        calculation?.takeIf { it.first == key(directory) }?.second?.second
     } catch (_: IllegalArgumentException) { null }
 
     fun calculate(directory: PeopleManagementState): ItemSplitUiState = attempt {
         require(validation(directory) == null) { validation(directory).orEmpty() }
         val engine = ItemSplitCalculatorAdapter.engine(this, directory)
-        ItemSplitUiState(selection, items, allocations, key(directory) to engine, null)
+        val summary = adjustments.calculate(engine)
+        ItemSplitUiState(selection, items, allocations, adjustments, key(directory) to (engine to summary), null)
     }
 
     private fun attempt(operation: () -> ItemSplitUiState): ItemSplitUiState = try { operation() }
@@ -81,12 +90,13 @@ class ItemSplitUiState private constructor(
     catch (_: IllegalStateException) { copy(problem = "Hesap doğrulanamadı. Atamaları kontrol et.") }
 
     private fun copy(selection: BillSplitUiState = this.selection, items: List<SplitLineItem> = this.items,
-                     allocations: Map<String, ItemAllocation> = this.allocations, problem: String? = null) =
-        ItemSplitUiState(selection, items, allocations, null, problem)
+                     allocations: Map<String, ItemAllocation> = this.allocations,
+                     adjustments: BillAdjustmentUiState = this.adjustments, problem: String? = null) =
+        ItemSplitUiState(selection, items, allocations, adjustments, null, problem)
 
     /** Android saved-state presentation draft only. No calculated result or Room persistence. */
     internal fun saveDraft(): List<String> = buildList {
-        add("1"); add(selection.mode.name); add(selection.selectedGroupId.orEmpty())
+        add("2"); add(selection.mode.name); add(selection.selectedGroupId.orEmpty())
         add(selection.selectedPersonIds.size.toString()); addAll(selection.selectedPersonIds)
         add(items.size.toString())
         items.forEach { add(it.id); add(it.name); add(it.totalPriceKurus.toString()); add(it.quantity.toString()) }
@@ -102,16 +112,18 @@ class ItemSplitUiState private constructor(
                 }
             }
         }
+        add(adjustments.discountInput); add(adjustments.tipInput)
     }
 
     companion object {
-        fun empty() = ItemSplitUiState(BillSplitUiState.empty(), emptyList(), emptyMap(), null, null)
+        fun empty() = ItemSplitUiState(BillSplitUiState.empty(), emptyList(), emptyMap(), BillAdjustmentUiState(), null, null)
 
         internal fun restoreDraft(tokens: List<String>): ItemSplitUiState = try {
             var cursor = 0
             fun next(): String = tokens[cursor++]
             fun size(): Int = next().toInt().also { require(it >= 0 && it <= tokens.size) }
-            require(next() == "1")
+            val version = next()
+            require(version == "1" || version == "2")
             val mode = SplitSelectionMode.valueOf(next())
             val group = next().ifEmpty { null }
             val people = List(size()) { next() }
@@ -133,8 +145,9 @@ class ItemSplitUiState private constructor(
                 require(items.any { it.id == id } && id !in allocations)
                 allocations[id] = value
             }
+            val adjustments = if (version == "2") BillAdjustmentUiState(next(), next()) else BillAdjustmentUiState()
             require(cursor == tokens.size)
-            ItemSplitUiState(BillSplitUiState.restore(mode, people, group, "", "", false), items, allocations, null, null)
+            ItemSplitUiState(BillSplitUiState.restore(mode, people, group, "", "", false), items, allocations, adjustments, null, null)
         } catch (_: RuntimeException) { empty().copy(problem = "Geçici taslak geri yüklenemedi. Yeni hesap başlat.") }
     }
 }

@@ -5,6 +5,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import com.example.paysnap.domain.calculator.ItemAllocation
 import com.example.paysnap.domain.people.*
 import com.example.paysnap.ui.theme.PaySnapTheme
+import com.example.paysnap.ui.split.adjustments.BillAdjustmentUiState
 
 internal fun itemPreviewDirectory() = PeopleManagementState(listOf(
     ManagedPerson(Person("ahmet", "Ahmet")), ManagedPerson(Person("ayse", "Ayşe"))
@@ -36,4 +37,11 @@ internal fun itemPreviewDraft(directory: PeopleManagementState): ItemSplitUiStat
 @Preview(name = "Boş hesap", showBackground = true)
 @Composable private fun ItemSplitEmptyPreview() {
     PaySnapTheme { ItemSplitContent(PeopleManagementState()) }
+}
+
+@Preview(name = "İndirim ve bahşiş · koyu", widthDp = 320, fontScale = 1.6f)
+@Composable private fun ItemSplitAdjustmentsPreview() {
+    val directory = itemPreviewDirectory()
+    val draft = itemPreviewDraft(directory).withAdjustments(BillAdjustmentUiState("48", "24")).calculate(directory)
+    PaySnapTheme(darkTheme = true) { ItemSplitScreen(directory, draft, {}) }
 }

@@ -9,6 +9,10 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -23,6 +27,9 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.paysnap.ui.people.app.PeopleGroupsAppState
 import com.example.paysnap.ui.people.app.PeopleGroupsAppViewModel
 import com.example.paysnap.ui.split.BillSplitFromPeopleGroups
+import com.example.paysnap.ui.split.items.ItemSplitFromPeopleGroups
+
+private enum class SplitMode { EQUAL, ITEMS }
 
 /** Both existing scanner actions stay outside the receipt/verification handoff. */
 @Composable
@@ -64,6 +71,8 @@ fun BillSplitAppRoute(onBack: () -> Unit, modifier: Modifier = Modifier) {
     val factory = remember(applicationContext) { PeopleGroupsAppViewModel.factory(applicationContext) }
     val model: PeopleGroupsAppViewModel = viewModel(factory = factory)
     val state by model.state.collectAsStateWithLifecycle()
+    var mode by rememberSaveable { mutableStateOf(SplitMode.EQUAL) }
+    val drafts = rememberSaveableStateHolder()
     val imeVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
     // Let the platform IME consume the first system Back; a subsequent Back leaves this route.
     BackHandler(enabled = !imeVisible, onBack = onBack)
@@ -72,7 +81,7 @@ fun BillSplitAppRoute(onBack: () -> Unit, modifier: Modifier = Modifier) {
             IconButton(onClick = onBack, modifier = Modifier.size(48.dp).testTag("app-bill-split-back")) {
                 Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Ana ekrana dön")
             }
-            Text("Eşit hesap", style = MaterialTheme.typography.titleLarge,
+            Text("Hesabı Bölüştür", style = MaterialTheme.typography.titleLarge,
                 modifier = Modifier.weight(1f).padding(vertical = 12.dp).semantics { heading() })
         }
         when (val current = state) {
@@ -93,7 +102,27 @@ fun BillSplitAppRoute(onBack: () -> Unit, modifier: Modifier = Modifier) {
                     Text("Yeniden dene")
                 }
             }
-            is PeopleGroupsAppState.Ready -> BillSplitFromPeopleGroups(current.coordinator, Modifier.weight(1f))
+            is PeopleGroupsAppState.Ready -> {
+                PrimaryTabRow(selectedTabIndex = mode.ordinal) {
+                    Tab(selected = mode == SplitMode.EQUAL, onClick = { mode = SplitMode.EQUAL },
+                        text = { Text("Eşit Bölüştür", textAlign = TextAlign.Center) },
+                        modifier = Modifier.heightIn(min = 48.dp).testTag("app-split-mode-equal"))
+                    Tab(selected = mode == SplitMode.ITEMS, onClick = { mode = SplitMode.ITEMS },
+                        text = { Text("Ürün Bazlı Bölüştür", textAlign = TextAlign.Center) },
+                        modifier = Modifier.heightIn(min = 48.dp).testTag("app-split-mode-items"))
+                }
+                Text("Mod değişince taslak korunur; sonuç yeniden hesaplanır.",
+                    style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
+                Box(Modifier.weight(1f).fillMaxWidth()) {
+                    // Only drafts survive tab changes. Each existing Content saver drops results.
+                    drafts.SaveableStateProvider(mode.name) {
+                        when (mode) {
+                            SplitMode.EQUAL -> BillSplitFromPeopleGroups(current.coordinator)
+                            SplitMode.ITEMS -> ItemSplitFromPeopleGroups(current.coordinator)
+                        }
+                    }
+                }
+            }
         }
     }
 }

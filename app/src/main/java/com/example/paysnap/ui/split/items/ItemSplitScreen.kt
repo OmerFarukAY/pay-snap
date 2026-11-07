@@ -11,14 +11,18 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.paysnap.domain.calculator.SplitLineItem
 import com.example.paysnap.domain.people.PeopleManagementState
 import com.example.paysnap.ui.people.integration.PeopleGroupsCoordinator
 import com.example.paysnap.ui.split.TurkishMoney
+import com.example.paysnap.ui.split.adjustments.BillAdjustmentEditor
+import com.example.paysnap.ui.split.adjustments.FinancialPersonDetails
+import com.example.paysnap.ui.split.adjustments.FinancialSummaryCard
 
-/** Independent entry point; deliberately not wired into MainActivity in stage 7.3. */
+/** Owns a transient product draft; the caller supplies the existing directory snapshot. */
 @Composable
 fun ItemSplitContent(directory: PeopleManagementState?, modifier: Modifier = Modifier,
                      isLoading: Boolean = false, loadFailed: Boolean = false, onRetry: () -> Unit = {}) {
@@ -48,6 +52,7 @@ fun ItemSplitScreen(directory: PeopleManagementState?, draft: ItemSplitUiState,
     var deleting by remember { mutableStateOf<SplitLineItem?>(null) }
     val preview = if (available) draft.preview(requireNotNull(directory)) else null
     val result = if (available) draft.resultFor(requireNotNull(directory)) else null
+    val financial = if (available) draft.financialResultFor(requireNotNull(directory)) else null
     val validation = if (available) draft.validation(requireNotNull(directory)) else null
 
     Scaffold(modifier = modifier.testTag("item-split-screen"), bottomBar = {
@@ -123,6 +128,9 @@ fun ItemSplitScreen(directory: PeopleManagementState?, draft: ItemSplitUiState,
                     }
                 }
             }
+            item("adjustments") {
+                BillAdjustmentEditor(draft.adjustments, { onChange(draft.withAdjustments(it)) }, enabled = available)
+            }
             item("summary") {
                 if (preview != null) Card(Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -133,10 +141,12 @@ fun ItemSplitScreen(directory: PeopleManagementState?, draft: ItemSplitUiState,
                             else "Tamamlanmadı; eksik adet veya ürün var.")
                     }
                 }
-                validation?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.testTag("item-validation")) }
+                validation?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.testTag("item-validation")
+                    .semantics { liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite }) }
                 draft.problem?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.testTag("item-problem")) }
             }
-            if (result != null && directory != null) {
+            if (result != null && financial != null && directory != null) {
+                item("financial-summary") { FinancialSummaryCard(financial) }
                 item("result-title") { Text("Kişi payları", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.testTag("item-result")) }
                 items(result.personShares, key = { "result-${it.participant.id}" }) { share ->
                     val id = share.participant.id
@@ -145,8 +155,8 @@ fun ItemSplitScreen(directory: PeopleManagementState?, draft: ItemSplitUiState,
                         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text(name, style = MaterialTheme.typography.titleMedium)
                             Text("Kimlik: $id", style = MaterialTheme.typography.bodySmall)
-                            Text(TurkishMoney.format(share.amountKurus), style = MaterialTheme.typography.headlineSmall,
-                                modifier = Modifier.testTag("item-share-$id"))
+                            FinancialPersonDetails(financial.personShares.single { it.participant.id == id },
+                                Modifier.testTag("item-share-$id"))
                             result.lineDistributions.forEach { line ->
                                 line.personShares.find { it.participant.id == id }?.let { part ->
                                     Text("${result.lineItems.single { it.id == line.lineItemId }.name}: ${TurkishMoney.format(part.amountKurus)}")
