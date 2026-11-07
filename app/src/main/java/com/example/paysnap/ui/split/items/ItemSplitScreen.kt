@@ -18,6 +18,9 @@ import com.example.paysnap.domain.calculator.SplitLineItem
 import com.example.paysnap.domain.people.PeopleManagementState
 import com.example.paysnap.ui.people.integration.PeopleGroupsCoordinator
 import com.example.paysnap.ui.split.TurkishMoney
+import com.example.paysnap.ui.split.history.BillHistorySaveAction
+import com.example.paysnap.ui.split.history.BillHistorySaveRequest
+import com.example.paysnap.ui.split.history.BillHistorySaver
 import com.example.paysnap.ui.split.adjustments.BillAdjustmentEditor
 import com.example.paysnap.ui.split.adjustments.FinancialPersonDetails
 import com.example.paysnap.ui.split.adjustments.FinancialSummaryCard
@@ -51,17 +54,19 @@ internal fun ItemSplitFromPeopleGroups(
     coordinator: PeopleGroupsCoordinator,
     state: ItemSplitUiState,
     onStateChange: (ItemSplitUiState) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    history: BillHistorySaver? = null
 ) {
     val source by coordinator.state.collectAsStateWithLifecycle()
     ItemSplitScreen(source.snapshot, state, onStateChange, modifier, source.isLoading, source.loadFailed,
-        onRetry = { coordinator.reload() })
+        onRetry = { coordinator.reload() }, history = history)
 }
 
 @Composable
 fun ItemSplitScreen(directory: PeopleManagementState?, draft: ItemSplitUiState,
                     onChange: (ItemSplitUiState) -> Unit, modifier: Modifier = Modifier,
-                    isLoading: Boolean = false, loadFailed: Boolean = false, onRetry: () -> Unit = {}) {
+                    isLoading: Boolean = false, loadFailed: Boolean = false, onRetry: () -> Unit = {},
+                    history: BillHistorySaver? = null) {
     val available = directory != null && !isLoading && !loadFailed
     var choosing by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<SplitLineItem?>(null) }
@@ -81,6 +86,8 @@ fun ItemSplitScreen(directory: PeopleManagementState?, draft: ItemSplitUiState,
                     modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("item-calculate")) {
                     Text(if (result != null) "Hesap güncel" else "Kişi paylarını hesapla")
                 }
+                BillHistorySaveAction(if (financial != null) BillHistorySaveRequest.items(draft, requireNotNull(directory)) else null,
+                    history, "item-save-history")
             }
         }
     }) { padding ->
@@ -89,7 +96,7 @@ fun ItemSplitScreen(directory: PeopleManagementState?, draft: ItemSplitUiState,
             item("header") {
                 Text("Ürün bazlı bölüştürme", style = MaterialTheme.typography.headlineMedium)
                 Text("Ortak ürünleri paylaş, her kuruşu takip et.", style = MaterialTheme.typography.bodyMedium)
-                Text("Bu hesap geçicidir; kaydedilmiş hesap geçmişi değildir.", style = MaterialTheme.typography.bodySmall)
+                Text("Tamamlanan hesabı Hesabı Kaydet ile saklayabilirsin.", style = MaterialTheme.typography.bodySmall)
             }
             if (!available) item("source") {
                 if (isLoading) { LinearProgressIndicator(Modifier.fillMaxWidth()); Text("Kişiler yükleniyor…") }

@@ -122,8 +122,8 @@ fun BillSplitAppRoute(onBack: () -> Unit, modifier: Modifier = Modifier) {
                     // Preserve each tab's local scroll state; calculations are owned above.
                     drafts.SaveableStateProvider(mode.name) {
                         when (mode) {
-                            SplitMode.EQUAL -> BillSplitFromPeopleGroups(current.coordinator, equalState, { equalState = it })
-                            SplitMode.ITEMS -> ItemSplitFromPeopleGroups(current.coordinator, itemState, { itemState = it })
+                            SplitMode.EQUAL -> BillSplitFromPeopleGroups(current.coordinator, equalState, { equalState = it }, history = current.history)
+                            SplitMode.ITEMS -> ItemSplitFromPeopleGroups(current.coordinator, itemState, { itemState = it }, history = current.history)
                         }
                     }
                 }

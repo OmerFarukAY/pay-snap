@@ -19,6 +19,9 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.paysnap.domain.people.PeopleManagementState
 import com.example.paysnap.ui.people.integration.PeopleGroupsCoordinator
+import com.example.paysnap.ui.split.history.BillHistorySaveAction
+import com.example.paysnap.ui.split.history.BillHistorySaveRequest
+import com.example.paysnap.ui.split.history.BillHistorySaver
 import java.util.Locale
 
 private val DraftSaver = listSaver<BillSplitUiState, Any>(
@@ -50,7 +53,7 @@ fun BillSplitContent(
     BillSplitScreen(directory, draft, { draft = it }, modifier, isLoading, loadFailed, onRetry)
 }
 
-/** Read-only bridge: no DB creation, persistence, coordinator mutation, or ownership transfer. */
+/** Reads the existing coordinator without opening or owning a database. */
 @Composable
 fun BillSplitFromPeopleGroups(coordinator: PeopleGroupsCoordinator, modifier: Modifier = Modifier) {
     var draft by rememberBillSplitUiState()
@@ -63,11 +66,12 @@ internal fun BillSplitFromPeopleGroups(
     coordinator: PeopleGroupsCoordinator,
     state: BillSplitUiState,
     onStateChange: (BillSplitUiState) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    history: BillHistorySaver? = null
 ) {
     val source by coordinator.state.collectAsStateWithLifecycle()
     BillSplitScreen(source.snapshot, state, onStateChange, modifier, source.isLoading, source.loadFailed,
-        onRetry = { coordinator.reload() })
+        onRetry = { coordinator.reload() }, history = history)
 }
 
 @Composable
@@ -78,7 +82,8 @@ fun BillSplitScreen(
     modifier: Modifier = Modifier,
     isLoading: Boolean = false,
     loadFailed: Boolean = false,
-    onRetry: () -> Unit = {}
+    onRetry: () -> Unit = {},
+    history: BillHistorySaver? = null
 ) {
     val keyboard = LocalSoftwareKeyboardController.current
     val focus = LocalFocusManager.current
@@ -98,8 +103,10 @@ fun BillSplitScreen(
                         }, enabled = canCalculate,
                         modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("split-calculate")
                     ) { Text("Hesabı bölüştür") }
+                    BillHistorySaveAction(if (result != null) BillHistorySaveRequest.equal(state, requireNotNull(directory)) else null,
+                        history, "split-save")
                     Text(if (result != null) "Yeni hesaplama için tutarı veya seçimini değiştir." else
-                        "Sonuç bu ekrana özeldir; kaydedilmez.", style = MaterialTheme.typography.bodySmall,
+                        "Kaydetmek için önce güncel hesabı bölüştür.", style = MaterialTheme.typography.bodySmall,
                         modifier = Modifier.padding(top = 8.dp))
                 }
             }
