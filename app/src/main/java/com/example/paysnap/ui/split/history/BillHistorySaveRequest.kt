@@ -39,7 +39,8 @@ sealed class BillHistorySaveRequest private constructor(internal val calculation
             val result = requireNotNull(draft.financialResultFor(directory))
             val people = engine.participants.map { BillHistoryPerson(it.id,
                 requireNotNull(directory.findPerson(it.id)).person.displayName) }
-            val record = BillHistoryFactory.itemBased(id, time, "Ürün bazlı bölüştürme", engine, people,
+            val title = if (draft.receiptInfo == null) "Ürün bazlı bölüştürme" else "Fişten bölüştürme"
+            val record = BillHistoryFactory.itemBased(id, time, title, engine, people,
                 result.discountPolicy, result.tipPolicy)
             check(record.participants.map { it.amounts.netKurus } == result.personShares.map { it.amounts.netKurus })
             check(record.totals.netKurus == result.totals.netKurus)

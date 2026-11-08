@@ -14,6 +14,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.key
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
@@ -37,6 +40,7 @@ import com.example.paysnap.ui.split.items.ItemSplitFromPeopleGroups
 import com.example.paysnap.ui.split.items.rememberItemSplitUiState
 import com.example.paysnap.ui.split.history.BillHistoryScreen
 import com.example.paysnap.ui.split.history.BillHistoryDetailScreen
+import com.example.paysnap.ui.split.receipt.*
 import kotlinx.coroutines.launch
 
 private enum class SplitMode { EQUAL, ITEMS }
@@ -76,7 +80,12 @@ fun BillSplitHomeEntries(onPeopleGroups: () -> Unit, onBillSplit: () -> Unit) {
  * a factory here does not create another model or database when that key already exists.
  */
 @Composable
-fun BillSplitAppRoute(onBack: () -> Unit, modifier: Modifier = Modifier) {
+fun BillSplitAppRoute(
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier,
+    receiptDelivery: ReceiptSplitDelivery? = null,
+    onReceiptDeliveryHandled: (ReceiptDeliveryResult) -> Unit = {}
+) {
     val applicationContext = LocalContext.current.applicationContext
     val factory = remember(applicationContext) { PeopleGroupsAppViewModel.factory(applicationContext) }
     val model: PeopleGroupsAppViewModel = viewModel(factory = factory)
@@ -91,10 +100,34 @@ fun BillSplitAppRoute(onBack: () -> Unit, modifier: Modifier = Modifier) {
     // Route lifetime: tab changes retain both results; recreation restores only their drafts.
     var equalState by rememberBillSplitUiState()
     var itemState by rememberItemSplitUiState()
+    var receiptSession by rememberSaveable(stateSaver = listSaver<ReceiptImportSession, String>(
+        save = { it.saveDraft() }, restore = { ReceiptImportSession.restoreDraft(it) }
+    )) { mutableStateOf(ReceiptImportSession.empty()) }
     val imeVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
     val keyboard = LocalSoftwareKeyboardController.current
     val focus = LocalFocusManager.current
     val ready = state as? PeopleGroupsAppState.Ready
+    val handleDelivery by rememberUpdatedState(onReceiptDeliveryHandled)
+    val updateImport: (ReceiptImportUpdate) -> Unit = { update ->
+        itemState = update.draft
+        receiptSession = update.session
+        if (update.applied) {
+            mode = SplitMode.ITEMS; historyOpen = false; detailId = null
+            keyboard?.hide(); focus.clearFocus()
+        }
+    }
+    LaunchedEffect(receiptDelivery?.deliveryId) {
+        // An open product tab can also contain an unsaved product dialog, outside the model.
+        receiptDelivery?.let { updateImport(receiptSession.offer(itemState, it, requireConfirmation = mode == SplitMode.ITEMS)) }
+    }
+    val deliveryResult = receiptSession.lastResult
+    LaunchedEffect(deliveryResult) {
+        deliveryResult?.let { handleDelivery(it) }
+    }
+    ReceiptImportDialogs(receiptSession,
+        onConfirm = { updateImport(receiptSession.confirm(itemState)) },
+        onCancel = { updateImport(receiptSession.cancel(itemState)) },
+        onDismissError = { receiptSession = receiptSession.dismissError() })
     // Restore an already-open history route after recreation / asynchronous DB opening.
     LaunchedEffect(ready?.historyList) {
         if (historyOpen) {
@@ -189,7 +222,9 @@ fun BillSplitAppRoute(onBack: () -> Unit, modifier: Modifier = Modifier) {
                     drafts.SaveableStateProvider(mode.name) {
                         when (mode) {
                             SplitMode.EQUAL -> BillSplitFromPeopleGroups(current.coordinator, equalState, { equalState = it }, history = current.history)
-                            SplitMode.ITEMS -> ItemSplitFromPeopleGroups(current.coordinator, itemState, { itemState = it }, history = current.history)
+                            SplitMode.ITEMS -> key(itemState.receiptInfo?.deliveryId) {
+                                ItemSplitFromPeopleGroups(current.coordinator, itemState, { itemState = it }, history = current.history)
+                            }
                         }
                     }
                 }

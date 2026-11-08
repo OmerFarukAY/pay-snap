@@ -25,6 +25,7 @@ import com.example.paysnap.ui.split.history.BillHistorySaver
 import com.example.paysnap.ui.split.adjustments.BillAdjustmentEditor
 import com.example.paysnap.ui.split.adjustments.FinancialPersonDetails
 import com.example.paysnap.ui.split.adjustments.FinancialSummaryCard
+import com.example.paysnap.ui.split.receipt.ReceiptImportSummary
 
 /** Only saveDraft tokens enter saved state; calculated products/financial results stay in RAM. */
 @Composable
@@ -105,6 +106,9 @@ fun ItemSplitScreen(directory: PeopleManagementState?, draft: ItemSplitUiState,
                 Text("Ortak ürünleri paylaş, her kuruşu takip et.", style = MaterialTheme.typography.bodyMedium)
                 Text("Tamamlanan hesabı Hesabı Kaydet ile saklayabilirsin.", style = MaterialTheme.typography.bodySmall)
             }
+            draft.receiptInfo?.let { info -> item("receipt-origin") {
+                ReceiptImportSummary(info, preview?.unassignedItems?.size ?: draft.items.size)
+            } }
             if (!available) item("source") {
                 if (isLoading) { LinearProgressIndicator(Modifier.fillMaxWidth()); Text("Kişiler yükleniyor…") }
                 else { Text("Kişi ve grup verileri yüklenemedi."); OutlinedButton(onRetry) { Text("Yeniden dene") } }
@@ -132,10 +136,15 @@ fun ItemSplitScreen(directory: PeopleManagementState?, draft: ItemSplitUiState,
                     modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("item-add")) { Text("Ürün ekle") }
                 if (draft.items.isEmpty()) Text("İlk ürününü ekle. Fiyat, tüm adetlerin satır toplamıdır.")
             }
-            items(draft.items, key = { it.id }) { item ->
+            items(draft.items, key = { "product:${it.id}" }) { item ->
                 OutlinedCard(Modifier.fillMaxWidth().testTag("item-card-${item.id}")) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(item.name, style = MaterialTheme.typography.titleMedium)
+                        if (draft.receiptInfo?.confidenceWarningItemIds?.contains(item.id) == true) {
+                            Text("Kaynak fişte şüpheli ürün: bilgileri gözden geçir.",
+                                Modifier.testTag("receipt-confidence-${item.id}"), color = MaterialTheme.colorScheme.error,
+                                style = MaterialTheme.typography.bodySmall)
+                        }
                         Text("${item.quantity} adet · Satır toplamı ${TurkishMoney.format(item.totalPriceKurus)}")
                         Text(assignmentLabel(draft, item.id, directory), modifier = Modifier.testTag("item-owners-${item.id}"))
                         if (available && draft.lineProblem(requireNotNull(directory), item.id)) {
