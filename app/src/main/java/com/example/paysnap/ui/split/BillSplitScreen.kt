@@ -11,6 +11,7 @@ import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.ImeAction
@@ -91,30 +92,34 @@ fun BillSplitScreen(
     val result = if (available) state.resultFor(requireNotNull(directory)) else null
     val canCalculate = available && state.canCalculate(requireNotNull(directory))
     val hideKeyboard = { keyboard?.hide(); focus.clearFocus(); Unit }
-    Scaffold(
-        modifier = modifier.fillMaxSize().testTag("split-screen"),
-        bottomBar = {
-            Surface(tonalElevation = 3.dp) {
-                Column(Modifier.fillMaxWidth().navigationBarsPadding().imePadding().padding(16.dp)) {
-                    Button(
-                        onClick = {
-                            hideKeyboard()
-                            if (available) onStateChange(state.calculate(requireNotNull(directory)))
-                        }, enabled = canCalculate,
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("split-calculate")
-                    ) { Text("Hesabı bölüştür") }
-                    BillHistorySaveAction(if (result != null) BillHistorySaveRequest.equal(state, requireNotNull(directory)) else null,
-                        history, "split-save")
-                    Text(if (result != null) "Yeni hesaplama için tutarı veya seçimini değiştir." else
-                        "Kaydetmek için önce güncel hesabı bölüştür.", style = MaterialTheme.typography.bodySmall,
-                        modifier = Modifier.padding(top = 8.dp))
-                }
+    val imeVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+    val actions: @Composable () -> Unit = {
+        Surface(tonalElevation = 3.dp) {
+            Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(16.dp)) {
+                Button(
+                    onClick = {
+                        hideKeyboard()
+                        if (available) onStateChange(state.calculate(requireNotNull(directory)))
+                    }, enabled = canCalculate,
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("split-calculate")
+                ) { Text("Hesabı bölüştür") }
+                Spacer(Modifier.height(12.dp))
+                BillHistorySaveAction(if (result != null) BillHistorySaveRequest.equal(state, requireNotNull(directory)) else null,
+                    history, "split-save")
+                Text(if (result != null) "Yeni hesaplama için tutarı veya seçimini değiştir." else
+                    "Kaydetmek için önce güncel hesabı bölüştür.", style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.padding(top = 8.dp))
             }
         }
+    }
+    Scaffold(
+        modifier = modifier.fillMaxSize().testTag("split-screen"),
+        bottomBar = { if (!imeVisible) actions() }
     ) { padding ->
         LazyColumn(
-            Modifier.fillMaxSize().padding(padding).testTag("split-list"),
-            contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)
+            Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).imePadding().testTag("split-list"),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = if (imeVisible) 0.dp else 16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             item("header") {
                 Text("Hesabı Bölüştür", style = MaterialTheme.typography.headlineMedium)
@@ -239,6 +244,8 @@ fun BillSplitScreen(
                     }
                 }
             }
+            // Lazy items measure their content at its natural height, even above a tall IME.
+            if (imeVisible) item("actions") { actions() }
         }
     }
 }

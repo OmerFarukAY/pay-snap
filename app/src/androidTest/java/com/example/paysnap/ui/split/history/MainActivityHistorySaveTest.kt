@@ -25,6 +25,7 @@ import com.example.paysnap.ui.people.app.PeopleGroupsAppViewModel
 import com.example.paysnap.ui.split.BillSplitUiState
 import com.example.paysnap.ui.split.TurkishMoney
 import com.example.paysnap.ui.testing.hideVisibleDialogIme
+import com.example.paysnap.ui.testing.CompactEmulatorRule
 import java.security.MessageDigest
 import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
@@ -34,10 +35,15 @@ import org.junit.After
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.RuleChain
 
 /** Real launcher, existing Activity VM key and one disposable FILE database. No production DB access. */
 class MainActivityHistorySaveTest {
-    @get:Rule val compose = createEmptyComposeRule()
+    val compose = createEmptyComposeRule()
+    @get:Rule val rules: RuleChain = RuleChain.outerRule(CompactEmulatorRule(setOf(
+        "compactCalculationAndSaveButtonsStaySeparatedAndFunctional",
+        "compactCalculationAndSaveButtonsWorkWithKeyboardClosed"
+    ))).around(compose)
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val context = instrumentation.targetContext.applicationContext
     private val name = "paysnap-history-save-test-${UUID.randomUUID()}.db"
@@ -234,6 +240,127 @@ class MainActivityHistorySaveTest {
             assertTrue(sameHistorySnapshot(committed, records().single()))
             assertEquals(1, opens.get())
         } finally { scope.cancel(); io { scope.coroutineContext[Job]!!.join() } }
+    }
+
+    @Test fun normalCalculationAndSaveButtonsStaySeparatedAndFunctional() = verifyButtonSpacing(compact = false)
+
+    @Test fun compactCalculationAndSaveButtonsStaySeparatedAndFunctional() = verifyButtonSpacing(compact = true)
+
+    @Test fun compactCalculationAndSaveButtonsWorkWithKeyboardClosed() =
+        verifyButtonSpacing(compact = true, withKeyboard = false)
+
+    private fun verifyButtonSpacing(compact: Boolean, withKeyboard: Boolean = true) {
+        launch(); enter()
+        val configuration = compose.runOnUiThread { host.resources.configuration }
+        if (compact) {
+            assertEquals(320, configuration.screenWidthDp)
+            assertEquals(1.6f, configuration.fontScale, 0.01f)
+        } else {
+            assertTrue(configuration.screenWidthDp > 320)
+            assertEquals(1f, configuration.fontScale, 0.01f)
+        }
+        chooseGroup(); amount("100")
+        assertButtonGap("split-calculate", "split-save", "split-screen")
+        compose.onNodeWithTag("split-calculate").assertIsEnabled()
+        compose.onNodeWithTag("split-save").assertIsNotEnabled()
+        if (withKeyboard) {
+            inList("split-list", "split-amount").performClick()
+            compose.waitUntil(10000) { imeVisible() }
+            assertImeActions("split-list", "split-calculate", "split-save", "split-screen", compact)
+        }
+        compose.onNodeWithTag("split-calculate").performTouchInput { click() }
+        compose.waitUntil(10000) { !imeVisible() }
+        inList("split-list", "split-share-c").assertTextEquals("33,34 TL")
+        assertButtonGap("split-calculate", "split-save", "split-screen")
+        compose.onNodeWithTag("split-save").assertIsEnabled().performTouchInput { click() }
+        waitSuccess("split-save")
+        assertEquals(10000L, records().single().totals.netKurus)
+        assertButtonGap("split-calculate", "split-save", "split-screen")
+
+        compose.onNodeWithTag("app-split-mode-items").performClick()
+        inList("item-list", "item-people").performClick()
+        compose.onNodeWithTag("item-mode-group").performScrollTo().performClick()
+        compose.onNodeWithTag("split-group-g").performScrollTo().performClick()
+        compose.onNodeWithTag("item-selection-save").performClick()
+        addProduct("Ortak yemek", "100", "3")
+        assign("Ortak yemek")
+        compose.onNodeWithTag("item-allocation-SHARED").performScrollTo().performClick()
+        for (id in listOf("a", "b", "c")) compose.onNodeWithTag("split-choice-$id").performScrollTo().performClick()
+        compose.onNodeWithTag("item-allocation-save").performClick()
+        input("item-list", "adjustment-discount-input", "10")
+        input("item-list", "adjustment-tip-input", "5")
+        assertButtonGap("item-calculate", "item-save-history", "item-split-screen")
+        compose.onNodeWithTag("item-calculate").assertIsEnabled()
+        compose.onNodeWithTag("item-save-history").assertIsNotEnabled()
+        if (withKeyboard) {
+            inList("item-list", "adjustment-tip-input").performClick()
+            compose.waitUntil(10000) { imeVisible() }
+            assertImeActions("item-list", "item-calculate", "item-save-history", "item-split-screen", compact)
+        }
+        compose.onNodeWithTag("app-split-mode-items").assertIsSelected()
+        compose.onNodeWithTag("item-calculate").performTouchInput { click() }
+        inList("item-list", "financial-net").assertTextEquals("95,00 TL")
+        assertButtonGap("item-calculate", "item-save-history", "item-split-screen")
+        compose.onNodeWithTag("item-save-history").assertIsEnabled().performTouchInput { click() }
+        waitSuccess("item-save-history")
+        assertEquals(listOf(9500L, 10000L), records().map { it.totals.netKurus }.sorted())
+        compose.onNodeWithTag("app-split-mode-equal").performClick()
+        assertButtonGap("split-calculate", "split-save", "split-screen")
+        compose.onNodeWithTag("split-save-success").assertExists()
+        compose.onNodeWithTag("app-split-mode-items").performClick()
+        assertButtonGap("item-calculate", "item-save-history", "item-split-screen")
+        compose.onNodeWithTag("item-save-history-success").assertExists()
+        compose.onNodeWithTag("app-bill-split-back").performClick()
+        enter()
+        assertButtonGap("split-calculate", "split-save", "split-screen")
+        compose.onNodeWithTag("split-save").assertIsNotEnabled()
+    }
+
+    private fun assertImeActions(listTag: String, calculateTag: String, saveTag: String, screenTag: String, compact: Boolean) {
+        // A 640dp-tall screen cannot show both complete actions above the IME and route header.
+        // Scrolling must still compose full-size buttons, never zero-height docked controls.
+        compose.onNodeWithTag(listTag).performScrollToNode(hasTestTag(calculateTag))
+        val calculate = compose.onNodeWithTag(calculateTag).assertHasClickAction().assertIsEnabled().getUnclippedBoundsInRoot()
+        val save = compose.onNodeWithTag(saveTag).assertHasClickAction().getUnclippedBoundsInRoot()
+        assertTrue("IME must not shrink calculation action", calculate.bottom - calculate.top >= 48.dp)
+        assertTrue("IME must not shrink save action", save.bottom - save.top >= 48.dp)
+        assertTrue("Scrolled actions must retain 12dp separation", save.top - calculate.bottom >= 12.dp)
+        compose.onNodeWithTag(listTag).performScrollToNode(hasTestTag(saveTag))
+        if (!compact) assertButtonGap(calculateTag, saveTag, screenTag)
+        onView(isRoot()).perform(pressBack())
+        compose.waitUntil(10000) { !imeVisible() }
+        compose.onNodeWithTag(screenTag).assertIsDisplayed()
+        assertButtonGap(calculateTag, saveTag, screenTag)
+    }
+
+    private fun assertButtonGap(calculateTag: String, saveTag: String, screenTag: String) {
+        // Window-inset animations can still be running after Compose itself is idle.
+        try {
+            compose.waitUntil(10000) {
+                compose.onNodeWithTag(calculateTag).isDisplayed() && compose.onNodeWithTag(saveTag).isDisplayed()
+            }
+        } catch (failure: ComposeTimeoutException) {
+            throw AssertionError("Footer visibility: calculate=${compose.onNodeWithTag(calculateTag).getUnclippedBoundsInRoot()}, " +
+                "save=${compose.onNodeWithTag(saveTag).getUnclippedBoundsInRoot()}, " +
+                "screen=${compose.onNodeWithTag(screenTag).getUnclippedBoundsInRoot()}, " +
+                "ime=${compose.runOnUiThread { ViewCompat.getRootWindowInsets(host)?.getInsets(WindowInsetsCompat.Type.ime()) }}", failure)
+        }
+        val calculate = compose.onNodeWithTag(calculateTag).assertIsDisplayed().assertHasClickAction()
+            .assertHeightIsAtLeast(48.dp).fetchSemanticsNode()
+        val save = compose.onNodeWithTag(saveTag).assertIsDisplayed().assertHasClickAction()
+            .assertHeightIsAtLeast(48.dp).fetchSemanticsNode()
+        val screen = compose.onNodeWithTag(screenTag).fetchSemanticsNode().boundsInRoot
+        val minimum = with(compose.density) { 12.dp.toPx() }
+        val visualGap = save.boundsInRoot.top - calculate.boundsInRoot.bottom
+        val touchGap = save.touchBoundsInRoot.top - calculate.touchBoundsInRoot.bottom
+        assertTrue("$calculateTag visual gap must be >= 12dp; actual=${visualGap / compose.density.density}dp",
+            visualGap >= minimum - 1f)
+        assertTrue("$calculateTag touch targets must be separated by >= 12dp", touchGap >= minimum - 1f)
+        assertEquals(calculate.boundsInRoot.left, save.boundsInRoot.left, 1f)
+        assertEquals(calculate.boundsInRoot.right, save.boundsInRoot.right, 1f)
+        for (bounds in listOf(calculate.touchBoundsInRoot, save.touchBoundsInRoot)) {
+            assertTrue("Button must remain within the screen", bounds.left >= screen.left && bounds.right <= screen.right)
+        }
     }
 
     private fun launch() {

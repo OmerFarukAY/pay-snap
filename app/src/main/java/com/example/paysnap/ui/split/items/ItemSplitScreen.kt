@@ -8,6 +8,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -78,21 +79,27 @@ fun ItemSplitScreen(directory: PeopleManagementState?, draft: ItemSplitUiState,
     val financial = if (available) draft.financialResultFor(requireNotNull(directory)) else null
     val validation = if (available) draft.validation(requireNotNull(directory)) else null
 
-    Scaffold(modifier = modifier.testTag("item-split-screen"), bottomBar = {
+    val imeVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+    val actions: @Composable () -> Unit = {
         Surface(tonalElevation = 3.dp) {
-            Column(Modifier.fillMaxWidth().navigationBarsPadding().imePadding().padding(16.dp)) {
+            Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(16.dp)) {
                 Button(onClick = { onChange(draft.calculate(requireNotNull(directory))) },
                     enabled = available && validation == null && result == null,
                     modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("item-calculate")) {
                     Text(if (result != null) "Hesap güncel" else "Kişi paylarını hesapla")
                 }
+                Spacer(Modifier.height(12.dp))
                 BillHistorySaveAction(if (financial != null) BillHistorySaveRequest.items(draft, requireNotNull(directory)) else null,
                     history, "item-save-history")
             }
         }
+    }
+    Scaffold(modifier = modifier.testTag("item-split-screen"), bottomBar = {
+        if (!imeVisible) actions()
     }) { padding ->
-        LazyColumn(Modifier.fillMaxSize().padding(padding).testTag("item-list"),
-            contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        LazyColumn(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).imePadding().testTag("item-list"),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = if (imeVisible) 0.dp else 16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)) {
             item("header") {
                 Text("Ürün bazlı bölüştürme", style = MaterialTheme.typography.headlineMedium)
                 Text("Ortak ürünleri paylaş, her kuruşu takip et.", style = MaterialTheme.typography.bodyMedium)
@@ -191,6 +198,7 @@ fun ItemSplitScreen(directory: PeopleManagementState?, draft: ItemSplitUiState,
                     }
                 }
             }
+            if (imeVisible) item("actions") { actions() }
         }
     }
     if (available && choosing) ItemParticipantDialog(requireNotNull(directory), draft.selection,
