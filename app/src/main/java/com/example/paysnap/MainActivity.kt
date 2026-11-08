@@ -1,8 +1,6 @@
 package com.example.paysnap
 
 import android.os.Bundle
-import android.util.Log
-import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
@@ -21,6 +19,10 @@ import com.example.paysnap.domain.model.ParsedReceipt
 import com.example.paysnap.ui.scanner.ReceiptScannerScreen
 import com.example.paysnap.ui.people.app.PeopleGroupsAppRoute
 import com.example.paysnap.ui.split.app.BillSplitAppRoute
+import com.example.paysnap.ui.split.app.rememberBillSplitWorkspace
+import com.example.paysnap.ui.split.receipt.ReceiptHandoffViewModel
+import com.example.paysnap.ui.split.receipt.ReceiptHandoffFeedback
+import java.util.UUID
 import com.example.paysnap.ui.split.app.BillSplitHomeEntries
 import com.example.paysnap.ui.theme.PaySnapTheme
 import com.example.paysnap.ui.verification.ReceiptVerificationScreen
@@ -34,7 +36,8 @@ sealed interface AppScreen {
     data object BillSplit : AppScreen
     data class Verification(
         val receipt: ParsedReceipt,
-        val imageUriString: String?
+        val imageUriString: String?,
+        val handoffEventId: String = UUID.randomUUID().toString()
     ) : AppScreen
 }
 
@@ -67,14 +70,20 @@ class MainActivity : ComponentActivity() {
             PaySnapTheme {
                 val navViewModel: MainNavigationViewModel = viewModel()
                 val currentScreen by navViewModel.currentScreen.collectAsStateWithLifecycle()
+                val handoff: ReceiptHandoffViewModel = viewModel()
+                val handoffState by handoff.state.collectAsStateWithLifecycle()
+                val splitWorkspace = rememberBillSplitWorkspace()
 
                 Scaffold(
                     modifier = Modifier.fillMaxSize(),
+                    snackbarHost = { ReceiptHandoffFeedback(handoffState,
+                        onRetry = { if (handoff.retry()) navViewModel.navigateToBillSplit() },
+                        onDismiss = handoff::dismissNotice) },
                     topBar = {
                         if (currentScreen == AppScreen.Scanner) {
                             BillSplitHomeEntries(
                                 onPeopleGroups = navViewModel::navigateToPeopleGroups,
-                                onBillSplit = navViewModel::navigateToBillSplit
+                                onBillSplit = { splitWorkspace.startIndependent(); navViewModel.navigateToBillSplit() }
                             )
                         }
                     }
@@ -96,6 +105,9 @@ class MainActivity : ComponentActivity() {
 
                         is AppScreen.BillSplit -> BillSplitAppRoute(
                             onBack = navViewModel::navigateToScanner,
+                            workspace = splitWorkspace,
+                            receiptDelivery = handoffState.pending,
+                            onReceiptDeliveryHandled = handoff::handled,
                             modifier = Modifier.padding(innerPadding).consumeWindowInsets(innerPadding)
                         )
 
@@ -105,18 +117,19 @@ class MainActivity : ComponentActivity() {
                             }
 
                             ReceiptVerificationScreen(
+                                // A new scan must not reuse the previous verification editor.
+                                viewModel = viewModel(key = "receipt-verification:${screen.handoffEventId}"),
                                 initialReceipt = screen.receipt,
                                 imageUriString = screen.imageUriString,
                                 onNavigateBack = {
                                     navViewModel.navigateToScanner()
                                 },
                                 onConfirmHandoff = { confirmedReceipt: ConfirmedReceipt ->
-                                    Log.d("PaySnap", "Handoff to Developer B: $confirmedReceipt")
-                                    Toast.makeText(
-                                        this,
-                                        "Fiş onaylandı (${confirmedReceipt.items.size} kalem, ${confirmedReceipt.formattedCalculatedTotal}). Geliştirici B'ye aktarıldı!",
-                                        Toast.LENGTH_LONG
-                                    ).show()
+                                    // Use only this verification event's final ConfirmedReceipt.
+                                    if (navViewModel.currentScreen.value == screen &&
+                                        handoff.confirm(screen.handoffEventId, confirmedReceipt)) {
+                                        navViewModel.navigateToBillSplit()
+                                    }
                                 },
                                 modifier = Modifier.padding(innerPadding)
                             )

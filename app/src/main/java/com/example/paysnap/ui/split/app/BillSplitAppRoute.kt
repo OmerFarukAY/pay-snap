@@ -13,11 +13,8 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.key
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.saveable.listSaver
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -35,15 +32,11 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.paysnap.ui.people.app.PeopleGroupsAppState
 import com.example.paysnap.ui.people.app.PeopleGroupsAppViewModel
 import com.example.paysnap.ui.split.BillSplitFromPeopleGroups
-import com.example.paysnap.ui.split.rememberBillSplitUiState
 import com.example.paysnap.ui.split.items.ItemSplitFromPeopleGroups
-import com.example.paysnap.ui.split.items.rememberItemSplitUiState
 import com.example.paysnap.ui.split.history.BillHistoryScreen
 import com.example.paysnap.ui.split.history.BillHistoryDetailScreen
 import com.example.paysnap.ui.split.receipt.*
 import kotlinx.coroutines.launch
-
-private enum class SplitMode { EQUAL, ITEMS }
 
 /** Both existing scanner actions stay outside the receipt/verification handoff. */
 @Composable
@@ -84,25 +77,24 @@ fun BillSplitAppRoute(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
     receiptDelivery: ReceiptSplitDelivery? = null,
-    onReceiptDeliveryHandled: (ReceiptDeliveryResult) -> Unit = {}
+    onReceiptDeliveryHandled: (ReceiptDeliveryResult) -> Unit = {},
+    workspace: BillSplitWorkspace = rememberBillSplitWorkspace()
 ) {
     val applicationContext = LocalContext.current.applicationContext
     val factory = remember(applicationContext) { PeopleGroupsAppViewModel.factory(applicationContext) }
     val model: PeopleGroupsAppViewModel = viewModel(factory = factory)
     val state by model.state.collectAsStateWithLifecycle()
-    var mode by rememberSaveable { mutableStateOf(SplitMode.EQUAL) }
-    var historyOpen by rememberSaveable { mutableStateOf(false) }
-    var detailId by rememberSaveable { mutableStateOf<String?>(null) }
-    var historyNotice by rememberSaveable { mutableStateOf<String?>(null) }
+    var mode by workspace.mode
+    var historyOpen by workspace.history
+    var detailId by workspace.detail
+    var historyNotice by workspace.notice
     val historyScroll = rememberLazyListState()
     val uiScope = rememberCoroutineScope()
     val drafts = rememberSaveableStateHolder()
-    // Route lifetime: tab changes retain both results; recreation restores only their drafts.
-    var equalState by rememberBillSplitUiState()
-    var itemState by rememberItemSplitUiState()
-    var receiptSession by rememberSaveable(stateSaver = listSaver<ReceiptImportSession, String>(
-        save = { it.saveDraft() }, restore = { ReceiptImportSession.restoreDraft(it) }
-    )) { mutableStateOf(ReceiptImportSession.empty()) }
+    // Root may retain this workspace while scanning/verifying the next receipt.
+    var equalState by workspace.equal
+    var itemState by workspace.items
+    var receiptSession by workspace.imports
     val imeVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
     val keyboard = LocalSoftwareKeyboardController.current
     val focus = LocalFocusManager.current
