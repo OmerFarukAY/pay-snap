@@ -24,6 +24,7 @@ import com.example.paysnap.domain.history.*
 import com.example.paysnap.domain.people.*
 import com.example.paysnap.ui.people.app.PeopleGroupsAppState
 import com.example.paysnap.ui.people.app.PeopleGroupsAppViewModel
+import com.example.paysnap.ui.testing.CompactEmulatorRule
 import java.security.MessageDigest
 import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
@@ -33,10 +34,15 @@ import org.junit.After
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.RuleChain
 
 /** Real MainActivity and disposable FILE fixtures, including actual SQL read failures and keyset pagination. */
 class MainActivityHistoryListTest {
-    @get:Rule val compose = createEmptyComposeRule()
+    val compose = createEmptyComposeRule()
+    @get:Rule val rules: RuleChain = RuleChain.outerRule(CompactEmulatorRule(setOf(
+        "compactHistorySupportsLongTitleLargeFontAndAccessibleBack",
+        "compactDetailSearchAndDeleteConfirmationRemainAccessible"
+    ))).around(compose)
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val context = instrumentation.targetContext.applicationContext
     private val name = "paysnap-history-list-test-${UUID.randomUUID()}.db"
@@ -127,7 +133,7 @@ class MainActivityHistoryListTest {
         assertEquals(1, opens.get())
     }
 
-    /** Invoked once under an externally bounded/restored 320 dp, 1.6 font-scale configuration. */
+    /** The outer emulator rule supplies and restores the compact profile for this case alone. */
     @Test fun compactHistorySupportsLongTitleLargeFontAndAccessibleBack() {
         val title = "Uzun başlıklı ortak akşam yemeği hesabı ".repeat(5).take(160).trimEnd()
         launch(listOf(equal("long", title = title)))

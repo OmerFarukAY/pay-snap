@@ -24,6 +24,7 @@ import com.example.paysnap.ui.people.app.PeopleGroupsAppState
 import com.example.paysnap.ui.people.app.PeopleGroupsAppViewModel
 import com.example.paysnap.ui.split.TurkishMoney
 import com.example.paysnap.ui.testing.hideVisibleDialogIme
+import com.example.paysnap.ui.testing.CompactEmulatorRule
 import java.io.File
 import java.security.MessageDigest
 import java.util.UUID
@@ -34,10 +35,14 @@ import org.junit.After
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.RuleChain
 
 /** Real MainActivity; existing VM key injects only a disposable Room fixture. */
 class MainActivitySplitModesTest {
-    @get:Rule val compose = createEmptyComposeRule()
+    val compose = createEmptyComposeRule()
+    @get:Rule val rules: RuleChain = RuleChain.outerRule(CompactEmulatorRule(setOf(
+        "d_compactTabsAndCalculateButtonsRemainAccessible"
+    ))).around(compose)
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val context = instrumentation.targetContext.applicationContext
     private val name = "paysnap-modes-test-${UUID.randomUUID()}.db"
@@ -123,7 +128,7 @@ class MainActivitySplitModesTest {
         assertEquals(1, opens.get())
     }
 
-    /** Run this case under the bounded external 320 dp / 1.6 fontScale configuration. */
+    /** The outer rule supplies/restores 320 dp / 1.6 fontScale without changing other tests. */
     @Test fun d_compactTabsAndCalculateButtonsRemainAccessible() {
         launch(); enter()
         compose.onNodeWithTag("app-split-mode-equal").assertIsDisplayed().assertIsSelected().assertHeightIsAtLeast(48.dp)
