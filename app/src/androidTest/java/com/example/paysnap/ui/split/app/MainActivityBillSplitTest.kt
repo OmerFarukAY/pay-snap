@@ -262,7 +262,8 @@ class MainActivityBillSplitTest {
         split("split-amount").performClick()
         compose.onNodeWithTag("split-amount").performTextInput("100")
         compose.waitUntil(10000) { imeVisible() }
-        compose.onNodeWithTag("split-calculate").assertIsDisplayed().assertIsEnabled()
+        // UX-01 keeps these actions scrollable above the IME instead of docking them.
+        split("split-calculate").assertIsDisplayed().assertIsEnabled()
         systemBack()
         compose.waitUntil(10000) { !imeVisible() }
         compose.onNodeWithTag("app-bill-split-route").assertIsDisplayed()

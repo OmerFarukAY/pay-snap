@@ -200,8 +200,9 @@ class BillSplitScreenTest {
             .assertHeightIsAtLeast(48.dp).performClick()
         scroll("split-amount").performClick().performTextInput("100,50")
         compose.waitUntil(10000) { ViewCompat.getRootWindowInsets(requireNotNull(hostView))?.isVisible(WindowInsetsCompat.Type.ime()) == true }
-        compose.onNodeWithTag("split-calculate").assertIsDisplayed().assertIsEnabled()
-        compose.onNodeWithTag("split-amount").performImeAction()
+        // UX-01 puts actions in the scrollable content while the IME is visible.
+        scroll("split-calculate").assertIsDisplayed().assertIsEnabled()
+        scroll("split-amount").performImeAction()
         compose.waitUntil(10000) { ViewCompat.getRootWindowInsets(requireNotNull(hostView))?.isVisible(WindowInsetsCompat.Type.ime()) != true }
         calculate()
         scroll("split-share-a").assertTextEquals("100,50 TL")
