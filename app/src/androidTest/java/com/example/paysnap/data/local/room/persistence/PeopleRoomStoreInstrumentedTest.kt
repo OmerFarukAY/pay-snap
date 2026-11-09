@@ -35,18 +35,25 @@ import org.junit.runner.RunWith
 /** Real Android SQLite/Room tests. All writes are confined to test databases. */
 @RunWith(AndroidJUnit4::class)
 class PeopleRoomStoreInstrumentedTest {
+    private val context = InstrumentationRegistry.getInstrumentation().targetContext
+    private val fixtureName = "paysnap-b-store-test-${UUID.randomUUID()}.db"
     private lateinit var database: PaySnapDatabase
     private lateinit var store: PeopleRoomStore
     private val empty = PeopleManagementState()
     private val service = PeopleManagement { "new" }
 
     @Before fun open() {
-        val context = InstrumentationRegistry.getInstrumentation().targetContext
-        database = Room.inMemoryDatabaseBuilder(context, PaySnapDatabase::class.java).build()
+        database = Room.databaseBuilder(context, PaySnapDatabase::class.java, fixtureName).build()
         store = PeopleRoomStore(database)
     }
 
-    @After fun close() { database.close() }
+    @After fun close() {
+        try { if (::database.isInitialized) database.close() }
+        finally {
+            check(fixtureName.startsWith("paysnap-b-store-test-"))
+            context.deleteDatabase(fixtureName)
+        }
+    }
 
     @Test fun emptyAndPopulatedDirectoryRoundTripThroughRealTables() = runBlocking {
         assertTrue(store.load().people.isEmpty())
