@@ -65,6 +65,7 @@ class GroupManagementScreenTest {
         compose.onNodeWithTag("group-save").performClick()
         compose.onNodeWithText("Bir grup adı yaz.").assertIsDisplayed()
         formNode("group-name-input").performTextInput("Hafta Sonu")
+        compose.hideVisibleDialogIme()
         compose.onNodeWithTag("group-save").performClick()
         compose.onNodeWithTag("group-save").assertIsNotEnabled().performClick()
         compose.runOnIdle { assertEquals(listOf("Hafta Sonu" to emptyList<String>()), created); assertTrue(state.value.groups.isEmpty()) }
@@ -78,6 +79,7 @@ class GroupManagementScreenTest {
         show(GroupUiState(people = people))
         compose.onNodeWithTag("group-create").performClick()
         formNode("group-name-input").performTextInput("Okul")
+        compose.hideVisibleDialogIme()
         formNode("candidate-c").performClick()
         formNode("candidate-a").performClick()
         compose.onNodeWithTag("group-save").performClick()
@@ -89,6 +91,7 @@ class GroupManagementScreenTest {
         show(GroupUiState(groups, people))
         openMenu("two", "Adı değiştir")
         formNode("group-name-input").assertTextContains("Ev").performTextReplacement("İkinci Ev")
+        compose.hideVisibleDialogIme()
         compose.onNodeWithTag("group-save").performClick()
         compose.runOnIdle {
             assertEquals(listOf("two" to "İkinci Ev"), renamed)
@@ -240,6 +243,7 @@ class GroupManagementScreenTest {
         show(GroupUiState(groups))
         openMenu("g59", "Adı değiştir")
         formNode("group-name-input").assertTextContains(groups.last().name).performTextReplacement("Son grup")
+        compose.hideVisibleDialogIme()
         compose.onNodeWithTag("group-save").performClick()
         compose.runOnIdle { assertEquals(listOf("g59" to "Son grup"), renamed) }
     }
