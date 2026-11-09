@@ -165,10 +165,16 @@ class GroupManagementScreenTest {
         show(GroupUiState(actionResult = GroupActionResult(5, true)))
         compose.onNodeWithTag("group-create").performClick()
         formNode("group-name-input").performTextInput("Çağrı")
+        compose.hideVisibleDialogIme()
         compose.onNodeWithTag("group-save").performClick()
+        // The owner may acknowledge only after the asynchronous pointer click dispatched.
+        compose.waitUntil(5000) { compose.runOnUiThread { created.size == 1 } }
+        compose.onNodeWithTag("group-save").assertIsNotEnabled()
         compose.runOnIdle { replace(result = GroupActionResult(6, false)) }
+        compose.onNodeWithText("Grup işlemi tamamlanamadı. Değişikliklerini koruduk; yeniden deneyebilirsin.").assertIsDisplayed()
         formNode("group-name-input").assertTextContains("Çağrı")
         compose.onNodeWithTag("group-save").assertIsEnabled().performClick()
+        compose.waitUntil(5000) { compose.runOnUiThread { created.size == 2 } }
         compose.runOnIdle { replace(result = GroupActionResult(5, true)) }
         compose.onNodeWithTag("group-save").assertIsNotEnabled()
         compose.runOnIdle { assertEquals(2, created.size); replace(result = GroupActionResult(7, false)) }
