@@ -8,7 +8,8 @@ data class ParsedReceipt(
     val receiptDate: String? = null,
     val items: List<ReceiptItem> = emptyList(),
     val detectedTotalKurus: Long? = null,
-    val aiInsightNote: String? = null
+    val aiInsightNote: String? = null,
+    val rawOcrText: String? = null
 ) {
     /**
      * Ayrıştırılan ürünlerin matematiksel toplamı (kuruş).

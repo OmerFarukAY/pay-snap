@@ -40,6 +40,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
@@ -525,6 +526,37 @@ fun ReceiptScannerScreen(
                                 )
                                 Spacer(modifier = Modifier.width(10.dp))
                                 Text("Ayrıştırılıyor...", style = MaterialTheme.typography.titleMedium)
+                            }
+                        }
+                        is ReceiptScannerUiState.EmptyResult, is ReceiptScannerUiState.Error -> {
+                            Button(
+                                onClick = { viewModel.onProcessReceiptClick() },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(50.dp),
+                                shape = RoundedCornerShape(16.dp),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = MaterialTheme.colorScheme.primary
+                                )
+                            ) {
+                                Text(
+                                    text = "Tekrar Dene (Yerel OCR)",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                            FilledTonalButton(
+                                onClick = { onProceedToStep4(ParsedReceipt(), activeUri.toString()) },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(48.dp),
+                                shape = RoundedCornerShape(14.dp)
+                            ) {
+                                Text(
+                                    text = "✨ Yapay Zeka ile Çözümle",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.SemiBold
+                                )
                             }
                         }
                         else -> {

@@ -189,8 +189,8 @@ class ReceiptEditor(
         val newState = state.copy(
             items = aiResult.items,
             merchantName = newMerchant,
-            // detectedTotalKurus asla sessizce ezilmez
-            detectedTotalKurus = state.detectedTotalKurus,
+            // Mevcut tespit edilen toplam varsa korunur; OCR hiç okuyamadıysa (null) AI toplamı kullanılır
+            detectedTotalKurus = state.detectedTotalKurus ?: aiResult.aiDetectedTotalKurus,
             canUndoAi = true,
             isPreAiStateDirty = false
         )

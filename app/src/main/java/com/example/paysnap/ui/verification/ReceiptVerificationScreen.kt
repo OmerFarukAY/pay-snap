@@ -113,7 +113,7 @@ fun ReceiptVerificationScreen(
     }
 
     val rawOcrText = remember(initialReceipt) {
-        buildString {
+        initialReceipt.rawOcrText?.takeIf { it.isNotBlank() } ?: buildString {
             appendLine("Mekan: ${initialReceipt.merchantName ?: "Bilinmiyor"}")
             initialReceipt.items.forEach { item ->
                 appendLine("${item.quantity}x ${item.name} ${item.formattedTotalPrice}")

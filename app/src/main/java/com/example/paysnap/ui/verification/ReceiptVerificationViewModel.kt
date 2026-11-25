@@ -195,6 +195,11 @@ class ReceiptVerificationViewModel @JvmOverloads constructor(
                     }
                 }
 
+                if (imageBytes == null && rawOcrText.isBlank()) {
+                    _aiErrorEvent.send("AI onarımı için görsel veya OCR metni yüklenemedi.")
+                    return@launch
+                }
+
                 val result = aiService.repairReceipt(imageBytes, rawOcrText)
                 result.fold(
                     onSuccess = { correction ->
@@ -213,7 +218,9 @@ class ReceiptVerificationViewModel @JvmOverloads constructor(
                 _aiErrorEvent.send(e.message ?: "Beklenmeyen bir hata oluştu.")
             } finally {
                 _isAiLoading.value = false
-                aiRequestMutex.unlock()
+                if (aiRequestMutex.isLocked) {
+                    aiRequestMutex.unlock()
+                }
             }
         }
     }
@@ -221,9 +228,6 @@ class ReceiptVerificationViewModel @JvmOverloads constructor(
     fun cancelAiRepair() {
         inFlightAiJob?.cancel()
         _isAiLoading.value = false
-        if (aiRequestMutex.isLocked) {
-            aiRequestMutex.unlock()
-        }
     }
 
     fun grantConsentAndStartRepair(imageUriString: String?, rawOcrText: String) {
