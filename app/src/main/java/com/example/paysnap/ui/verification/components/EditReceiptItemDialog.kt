@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -104,7 +105,7 @@ fun EditReceiptItemDialog(
                         FilledIconButton(
                             onClick = { if (quantity > 1) quantity-- },
                             enabled = quantity > 1,
-                            modifier = Modifier.size(36.dp),
+                            modifier = Modifier.size(48.dp),
                             shape = CircleShape,
                             colors = IconButtonDefaults.filledIconButtonColors(
                                 containerColor = MaterialTheme.colorScheme.surfaceVariant
@@ -113,17 +114,17 @@ fun EditReceiptItemDialog(
                             Icon(
                                 imageVector = Icons.Default.Remove,
                                 contentDescription = "Adet Azalt",
-                                modifier = Modifier.size(18.dp)
+                                modifier = Modifier.size(20.dp)
                             )
                         }
 
                         Box(
                             modifier = Modifier
                                 .width(48.dp)
-                                .height(36.dp)
+                                .height(40.dp)
                                 .background(
                                     color = MaterialTheme.colorScheme.primaryContainer,
-                                    shape = RoundedCornerShape(8.dp)
+                                    shape = RoundedCornerShape(10.dp)
                                 ),
                             contentAlignment = Alignment.Center
                         ) {
@@ -138,7 +139,7 @@ fun EditReceiptItemDialog(
                         FilledIconButton(
                             onClick = { if (quantity < 99) quantity++ },
                             enabled = quantity < 99,
-                            modifier = Modifier.size(36.dp),
+                            modifier = Modifier.size(48.dp),
                             shape = CircleShape,
                             colors = IconButtonDefaults.filledIconButtonColors(
                                 containerColor = MaterialTheme.colorScheme.surfaceVariant
@@ -147,7 +148,7 @@ fun EditReceiptItemDialog(
                             Icon(
                                 imageVector = Icons.Default.Add,
                                 contentDescription = "Adet Artır",
-                                modifier = Modifier.size(18.dp)
+                                modifier = Modifier.size(20.dp)
                             )
                         }
                     }
@@ -183,7 +184,8 @@ fun EditReceiptItemDialog(
                     onDismissRequest()
                 },
                 enabled = isSaveEnabled,
-                shape = RoundedCornerShape(10.dp)
+                modifier = Modifier.heightIn(min = 48.dp),
+                shape = RoundedCornerShape(12.dp)
             ) {
                 Text("Kaydet")
             }
@@ -191,7 +193,8 @@ fun EditReceiptItemDialog(
         dismissButton = {
             OutlinedButton(
                 onClick = onDismissRequest,
-                shape = RoundedCornerShape(10.dp)
+                modifier = Modifier.heightIn(min = 48.dp),
+                shape = RoundedCornerShape(12.dp)
             ) {
                 Text("İptal")
             }

@@ -1,5 +1,6 @@
 package com.example.paysnap.domain.parser
 
+import java.text.Normalizer
 import java.util.Locale
 import kotlin.math.max
 
@@ -17,23 +18,41 @@ data class QuantityNameResult(
 object ReceiptTextTokenizer {
 
     private val TR_LOCALE = Locale.forLanguageTag("tr-TR")
+    private val COMBINING_MARKS_REGEX = Regex("""\p{M}+""")
 
     private val BLACKLISTED_TOKENS = setOf(
         "MERSIS", "VERGI", "VKN", "TCKN", "KASIYER", "TOPKDV",
         "KDV", "EKU", "ZNO", "TARIH", "TARIK", "SAAT", "KREDIKARTI",
         "MASA", "ADISYON", "GARSON", "POS", "ONAY", "BANKA",
-        "MATRAH", "PARA", "USTU", "EARSIV", "ETTN", "TEL",
-        "FATURA", "IRSALIYE", "SERI", "SIRA", "MUSTERI", "ISYERI",
-        "BOLUM", "SATIS", "MAXIPUAN", "KAZANILAN", "REFERANS", "REF",
-        "KAREKOD", "BELGEYI", "SAKLAYINIZ", "MONEY", "INDIRIMLI",
-        "ALISVERIS", "FISINIZDE", "TEBRIKLER", "BILGI", "IBAN"
+        "MATRAH", "PARA", "USTU", "EARSIV", "ARSIV", "EFATURA", "ETTN", "TEL",
+        "FATURA", "IRSALIYE", "SERI", "SIRA", "MUSTERI", "ISYERI", "ISLETME",
+        "TERM", "TERMINAL", "BOLUM", "SATIS", "MAXIPUAN", "KAZANILAN",
+        "REFERANS", "REF", "KAREKOD", "TRKAREKOD", "BELGEYI", "SAKLAYINIZ",
+        "MONEY", "INDIRIMLI", "ALISVERIS", "FISINIZDE", "TEBRIKLER", "BILGI", "IBAN",
+        "PROVIZYON", "TEMASSIZ", "SLIP", "VISA", "MASTERCARD", "TROY",
+        "MALI", "DEGERI", "YOKTUR"
     )
 
-    private val FOOD_OR_ITEM_KEYWORDS = listOf(
-        "CORBA", "DONER", "PIZZA", "KEBAP", "TAVUK", "ET",
+    private val FOOD_OR_ITEM_KEYWORDS = setOf(
+        "CORBA", "CORBASI", "DONER", "PIZZA", "KEBAP", "KEBABI", "TAVUK", "ET",
         "SALATA", "BURGER", "KOFTE", "PILAV", "TATLI", "KAHVE", "CAY",
-        "POSET", "POSTA", "SU", "AYRAN", "KOLA", "FANTA", "SODA"
+        "POSET", "POSETI", "POSTA", "SU", "AYRAN", "KOLA", "FANTA", "SODA"
     )
+
+    private val DISCOUNT_KEYWORDS = setOf(
+        "INDIRIM", "DISCOUNT", "IADE", "KAMPANYA", "ISKONTO", "TENZILAT", "PROMOSYON"
+    )
+
+    private val LOYALTY_PUAN_REGEX = Regex("""(?:MAX[I1L|]?|PARA|WORLD|CHIP|BONUS)?PUA[NM]""")
+    private val KAZANILAN_REGEX = Regex("""KAZAN[I1L|]LAN""")
+    private val ONAY_KODU_REGEX = Regex("""[O0]NAY\s*K[O0]DU""")
+    private val ORTAK_POS_REGEX = Regex("""[O0]RTAK\s*P[O0]S""")
+    private val BOLUM_REGEX = Regex("""\bB[O0]L[UÜ]M\b""")
+    private val CHIPPARA_REGEX = Regex("""CH[I1L|]PPARA""")
+    private val MONEY_ILE_REGEX = Regex("""M[O0]NEY\s*[I1L|]LE""")
+    private val ISLETME_NO_REGEX = Regex("""[I1L|]SLETME\s*N[O0]""")
+    private val ISYERI_NO_REGEX = Regex("""[I1L|]SYER[I1L|]\s*N[O0]""")
+    private val TERM_NO_REGEX = Regex("""TERM(?:[I1L|]NAL)?\s*N[O0]|TERM[I1L|]NAL""")
 
     private val MEASUREMENT_UNITS = setOf(
         "UP", "ML", "CL", "L", "LT", "LITRE", "GR", "G", "GRAM", "KG", "KILO",
@@ -42,16 +61,20 @@ object ReceiptTextTokenizer {
 
     /**
      * Türkçe fiş formatlarındaki fiyatı ayrıştırıp kuruş cinsinden (Long) döndürür.
-     * Negatif indirimleri (-5,00), binlik ayıraçları (1.250,00), tamsayıları (280) ve
+     * Negatif indirimleri (-5,00, *-25,35), binlik ayıraçları (1.250,00), tamsayıları (280) ve
      * fiyat sütunundaki OCR harf hatalarını (O->0, l/I->1, S->5) düzeltir.
      */
     fun parsePriceKurus(rawToken: String): PriceParseResult? {
         var text = rawToken.trim()
         if (text.isEmpty()) return null
 
+        // Para birimi sembolleri ve yıldızları önce temizle ki "*-25,35" ve "15,00- TL" negatif olarak algılansın
+        text = text.replace(Regex("""^(?:[*\s₺]|(?i:TL|TI|T1))+"""), "")
+        text = text.replace(Regex("""(?:[*\s₺]|(?i:TL|TI|T1))+$"""), "")
+        text = text.trim()
+
         val isNegative = text.startsWith("-") || text.endsWith("-")
 
-        // Para birimi sembollerini temizle (SADECE sembol ve TL/TI/T1 kelimeleri, baştaki rakam '1' korunur!)
         text = text.replace(Regex("""^(?:[*\s₺\-]|(?i:TL|TI|T1))+"""), "")
         text = text.replace(Regex("""(?:[*\s₺\-]|(?i:TL|TI|T1))+$"""), "")
         text = text.replace(Regex("""\s+"""), "")
@@ -187,46 +210,91 @@ object ReceiptTextTokenizer {
     }
 
     /**
-     * Ürün adındaki KDV etiketlerini (%1, %10, %20), gereksiz yıldız ve sembolleri temizler.
+     * Satırın indirim/iade/kampanya satırı olup olmadığını kontrol eder.
+     */
+    fun isDiscountLine(text: String): Boolean {
+        val normalized = normalizeForComparison(text)
+        return DISCOUNT_KEYWORDS.any { normalized.contains(it) }
+    }
+
+    /**
+     * "SU", "ET" gibi 2 harfli meşru ürün adlarını tanımlar.
+     */
+    fun isKnownShortItemName(text: String): Boolean {
+        val tokens = normalizeForComparison(text)
+            .split(Regex("""[^A-Z0-9]+"""))
+            .filter { it.isNotBlank() }
+        return tokens.any { it in FOOD_OR_ITEM_KEYWORDS }
+    }
+
+    /**
+     * Ürün adındaki KDV etiketlerini (%1, %10, %20), sarkan KDV oranlarını (20, 0, X1, X0),
+     * gereksiz yıldız ve sembolleri temizler; indirim satırlarındaki "% 30 % INDIRIM" oranını korur.
      */
     fun cleanItemName(rawName: String): String {
-        return rawName
-            .replace(Regex("""%\s*\d{1,2}"""), "") // %10, %20, % 8
+        var cleaned = rawName
             .replace(Regex("""\bKDV\b""", RegexOption.IGNORE_CASE), "")
             .replace(Regex("""[*\-_]+"""), " ")
             .replace(Regex("""\s+"""), " ")
             .trim()
+
+        if (!isDiscountLine(cleaned)) {
+            // %0, %1, %8, %10, %18, %20 gibi 1-2 haneli KDV etiketlerini sil (%100'ü bozma)
+            cleaned = cleaned.replace(Regex("""%\s*\d{1,2}(?!\d)"""), "")
+            // Ürün adının sonuna sızmış KDV oranını veya X0/X1/X8/X10/X18/X20 belirtecini temizle
+            cleaned = cleaned.replace(
+                Regex("""(?<=[A-Za-zÇĞİÖŞÜçğıöşü]{2})\s+(?:[xX]\s*)?(?:0|1|8|10|18|20)\s*$"""),
+                ""
+            )
+        } else {
+            // İndirim satırlarında "% 30 % INDIRIM" korunur; yalnızca sondaki KDV/adet bayrağı (X1, X0 vb.) temizlenir
+            cleaned = cleaned.replace(Regex("""\s+[xX]\s*(?:0|1|8|10|18|20)\s*$"""), "")
+        }
+
+        return cleaned.replace(Regex("""\s+"""), " ").trim()
     }
 
     /**
      * Satırın başlık, alt bilgi veya çöp satır olup olmadığını belirler.
-     * "POSET", "POSTA", "NAKİT ÇORBA" gibi meşru ürünlerin elenmesini önler.
+     * Kelime sınırı eşleştirmesi ile "ISLETME"/"ETTN" gibi kelimelerin "ET" yüzünden kaçmasını önler,
+     * "POSET", "POSTA", "NAKİT ÇORBA", "ET DONER", "500 ML SU" gibi meşru ürünleri korur.
      */
     fun isBlacklistedHeaderOrFooter(lineText: String): Boolean {
         val normalized = normalizeForComparison(lineText)
+        val tokens = normalized.split(Regex("""[^A-Z0-9]+""")).filter { it.isNotBlank() }
 
-        // Eğer meşru bir yemek veya ürün kelimesi içeriyorsa (örn: "NAKİT ÇORBA", "POŞET") çöp değildir!
-        for (foodKeyword in FOOD_OR_ITEM_KEYWORDS) {
-            if (normalized.contains(foodKeyword)) {
-                return false
-            }
+        // Kelime sınırında meşru yemek veya ürün kelimesi varsa çöp değildir
+        if (tokens.any { it in FOOD_OR_ITEM_KEYWORDS }) {
+            return false
         }
 
-        // "ARA TOPLAM", "KREDİ KARTI", "FİŞ NO" gibi çok kelimeli başlıklar veya maskeli kart / tarih satırları
+        // Çok kelimeli başlık/alt bilgi, maskeli kart, tarih veya tekrarlayan OCR gürültüsü
         if (normalized.contains("ARA TOPLAM") ||
             normalized.contains("KREDI KARTI") ||
             normalized.contains("FIS NO") ||
             normalized.contains("VERGI DAIRESI") ||
             normalized.contains("BILGI FISI") ||
+            normalized.contains("E-ARSIV") ||
+            normalized.contains("E ARSIV") ||
+            normalized.contains("EARSIV") ||
+            normalized.contains("E-FATURA") ||
+            normalized.contains("E FATURA") ||
+            normalized.contains("ORTAK POS") ||
+            normalized.contains("ONAY KODU") ||
+            normalized.contains("ISLETME NO") ||
+            normalized.contains("ISYERI NO") ||
+            normalized.contains("TERM NO") ||
+            normalized.contains("PARA USTU") ||
             lineText.contains("****") ||
             lineText.contains("XXXX", ignoreCase = true) ||
-            Regex("""^\d{2}[./]\d{2}[./]\d{2,4}""").containsMatchIn(lineText.trim())
+            Regex("""[*xX#]{3,}""").containsMatchIn(lineText) ||
+            Regex("""([A-Z])\1{3,}""").containsMatchIn(normalized) ||
+            Regex("""\b\d{2}[./]\d{2}[./]\d{2,4}\b""").containsMatchIn(lineText) ||
+            (normalized.count { it.isLetter() } < 2 && !Regex("""^[A-Z]\d{2,4}$""").matches(normalized))
         ) {
             return true
         }
 
-        // Kelime/token sınırlarına göre kontrol
-        val tokens = normalized.split(Regex("""[^A-Z0-9]+""")).filter { it.isNotBlank() }
         for (token in tokens) {
             if (token in BLACKLISTED_TOKENS) {
                 return true
@@ -234,7 +302,7 @@ object ReceiptTextTokenizer {
         }
 
         // Tek başına ödeme türü olan "NAKİT" satırı (örn: "NAKİT 250,00")
-        if (tokens.contains("NAKIT") && !normalized.contains("CORBA")) {
+        if (tokens.contains("NAKIT") && !tokens.contains("CORBA") && !tokens.contains("CORBASI")) {
             return true
         }
 
@@ -242,8 +310,35 @@ object ReceiptTextTokenizer {
     }
 
     /**
+     * Ürün gövdesi tamamlandıktan sonra gelen POS slip / sadakat puanı alt bilgi bloğunu tespit eder.
+     * Bu sınırın altındaki satırlar ürün veya birincil toplam olarak alınmaz.
+     */
+    fun isPosOrLoyaltyFooterCutoff(lineText: String): Boolean {
+        val normalized = normalizeForComparison(lineText)
+        return normalized.contains("MAXIPUAN") ||
+            normalized.contains("MAX1PUAN") ||
+            normalized.contains("MAXIPUAM") ||
+            normalized.contains("PARAPUAN") ||
+            normalized.contains("WORLDPUAN") ||
+            normalized.contains("KAZANILAN") ||
+            normalized.contains("CHIPPARA") ||
+            normalized.contains("ONAY KODU") ||
+            normalized.contains("ORTAK POS") ||
+            normalized.contains("ISLETME NO") ||
+            normalized.contains("ISYERI NO") ||
+            normalized.contains("TERM NO") ||
+            normalized.contains("TERMINAL") ||
+            normalized.contains("MONEY ILE") ||
+            normalized.contains("PROVIZYON") ||
+            normalized.contains("KREDI KARTI") ||
+            normalized.contains("PARA USTU") ||
+            normalized.contains("BELGEYI SAKLAYINIZ") ||
+            lineText.contains("****")
+    }
+
+    /**
      * Satırın fişin resmi toplam satırı olup olmadığını kontrol eder.
-     * "ARA TOPLAM" ve "TOPKDV" satırlarını hariç tutar. Boşluklu "T O P L A M" deseni destekler.
+     * "ARA TOPLAM", "TOPKDV" ve sadakat puanı satırlarını hariç tutar. Boşluklu "T O P L A M" destekler.
      */
     fun isTotalLine(lineText: String): Boolean {
         val normalized = normalizeForComparison(lineText)
@@ -257,8 +352,13 @@ object ReceiptTextTokenizer {
             normalized.contains("TOPLAM ADET") ||
             normalized.contains("KREDI KARTI") ||
             normalized.contains("MAXIPUAN") ||
+            normalized.contains("MAX1PUAN") ||
+            normalized.contains("MAXIPUAM") ||
             normalized.contains("PARAPUAN") ||
             normalized.contains("WORLDPUAN") ||
+            normalized.contains("CHIPPARA") ||
+            normalized.contains("KAZANILAN") ||
+            normalized.contains("MONEY") ||
             normalized.contains("BONUS") ||
             normalized.contains("PUAN")
         ) {
@@ -268,28 +368,28 @@ object ReceiptTextTokenizer {
         val noSpaces = normalized.replace(" ", "")
 
         return noSpaces.contains("TOPLAM") ||
-                noSpaces.contains("GENELTOPLAM") ||
-                noSpaces.contains("GENELTOP") ||
-                noSpaces.contains("G.TOP") ||
-                normalized.contains("ODENECEK")
+            noSpaces.contains("GENELTOPLAM") ||
+            noSpaces.contains("GENELTOP") ||
+            noSpaces.contains("G.TOP") ||
+            normalized.contains("ODENECEK")
     }
 
     /**
-     * Türkçe diakritik harfleri ASCII muadillerine çevirerek güvenli karşılaştırma sağlar.
+     * Türkçe ve OCR kaynaklı yabancı diakritik harfleri (Í, Ī, Â vb.)
+     * NFD ayrıştırması ile ASCII muadillerine çevirir.
      */
-    private fun normalizeForComparison(text: String): String {
-        return text.uppercase(TR_LOCALE)
+    fun normalizeForComparison(text: String): String {
+        val preMapped = text.uppercase(TR_LOCALE)
             .replace('İ', 'I')
-            .replace('ı', 'i')
+            .replace('ı', 'I')
             .replace('Ş', 'S')
-            .replace('ş', 's')
             .replace('Ç', 'C')
-            .replace('ç', 'c')
             .replace('Ğ', 'G')
-            .replace('ğ', 'g')
             .replace('Ö', 'O')
-            .replace('ö', 'o')
             .replace('Ü', 'U')
-            .replace('ü', 'u')
+        val decomposed = Normalizer.normalize(preMapped, Normalizer.Form.NFD)
+        return decomposed
+            .replace(COMBINING_MARKS_REGEX, "")
+            .uppercase(Locale.ROOT)
     }
 }

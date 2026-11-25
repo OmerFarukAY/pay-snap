@@ -4,6 +4,7 @@ import com.example.paysnap.domain.calculator.*
 import com.example.paysnap.domain.people.PeopleManagementState
 import com.example.paysnap.ui.split.BillSplitUiState
 import com.example.paysnap.ui.split.SplitSelectionMode
+import com.example.paysnap.ui.split.TurkishMoney
 import com.example.paysnap.ui.split.adjustments.BillAdjustmentUiState
 import com.example.paysnap.ui.split.receipt.ImportedReceiptInfo
 import com.example.paysnap.ui.split.receipt.ReceiptSplitDelivery
@@ -133,7 +134,11 @@ class ItemSplitUiState private constructor(
         fun fromReceipt(delivery: ReceiptSplitDelivery): ItemSplitUiState {
             val source = delivery.snapshot
             val engine = source.toUnassignedState()
-            require(engine.lineItems.isNotEmpty() && engine.totalKurus == source.totalKurus)
+            require(engine.lineItems.isNotEmpty())
+            require(source.discountKurus >= 0L)
+            require(source.grossTotalKurus == engine.totalKurus)
+            require(source.discountKurus <= source.grossTotalKurus)
+            require(source.grossTotalKurus - source.discountKurus == source.totalKurus)
             require(engine.lineItems.all { it.id == it.id.trim() && it.id.none(Char::isISOControl) &&
                 it.name == it.name.trim() && it.name.length <= 160 && it.name.none(Char::isISOControl) })
             val ids = engine.lineItems.map { it.id }
@@ -141,14 +146,26 @@ class ItemSplitUiState private constructor(
                 source.confidenceWarningItemIds == ids.filter { it in source.confidenceWarningItemIds })
             val expectedWarnings = buildList {
                 if (source.detectedTotalKurus == null) add(ReceiptTotalWarning.MISSING_DETECTED_TOTAL)
-                else if (source.detectedTotalKurus != engine.totalKurus) add(ReceiptTotalWarning.DETECTED_TOTAL_MISMATCH)
-                if (source.sourceIsTotalMatched != (source.detectedTotalKurus != null && source.detectedTotalKurus == engine.totalKurus)) {
+                else if (source.detectedTotalKurus != source.totalKurus) add(ReceiptTotalWarning.DETECTED_TOTAL_MISMATCH)
+                if (source.sourceIsTotalMatched != (source.detectedTotalKurus != null && source.detectedTotalKurus == source.totalKurus)) {
                     add(ReceiptTotalWarning.INCONSISTENT_MATCH_FLAG)
                 }
             }
             require(source.totalWarnings == expectedWarnings)
-            return ItemSplitUiState(BillSplitUiState.empty(), engine.lineItems, emptyMap(), BillAdjustmentUiState(),
-                null, null, ImportedReceiptInfo.from(delivery))
+            val discountInput = if (source.discountKurus > 0L) {
+                TurkishMoney.format(source.discountKurus).removeSuffix(" TL")
+            } else {
+                ""
+            }
+            return ItemSplitUiState(
+                BillSplitUiState.empty(),
+                engine.lineItems,
+                emptyMap(),
+                BillAdjustmentUiState(discountInput = discountInput),
+                null,
+                null,
+                ImportedReceiptInfo.from(delivery)
+            )
         }
 
         internal fun restoreDraft(tokens: List<String>): ItemSplitUiState = try {

@@ -1,22 +1,28 @@
 package com.example.paysnap.ui.verification
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -27,10 +33,10 @@ import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.Store
 import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -40,6 +46,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -65,15 +72,21 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import coil.compose.AsyncImage
 import com.example.paysnap.domain.model.ConfirmedReceipt
 import com.example.paysnap.domain.model.ParsedReceipt
 import com.example.paysnap.domain.model.ReceiptItem
+import com.example.paysnap.ui.theme.Slate900
+import com.example.paysnap.ui.theme.paySnapColors
+import com.example.paysnap.ui.theme.tabularNumbers
 import com.example.paysnap.ui.verification.components.AiConsentDialog
 import com.example.paysnap.ui.verification.components.AiInsightCard
 import com.example.paysnap.ui.verification.components.AiRepairPreviewSheet
@@ -138,55 +151,60 @@ fun ReceiptVerificationScreen(
     var isEditingTotal by remember { mutableStateOf(false) }
     var showMismatchWarningDialog by remember { mutableStateOf(false) }
     var showFullScreenImageDialog by remember { mutableStateOf(false) }
+    var showRevokeConsentDialog by remember { mutableStateOf(false) }
+    val listState = rememberLazyListState()
+    val paySnapColors = MaterialTheme.paySnapColors
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
         topBar = {
-            TopAppBar(
-                title = {
-                    Column {
-                        Text(
-                            text = "Adisyonu Doğrula",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Text(
-                            text = editorState.merchantName ?: "Mekan Adı Belirtilmemiş",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                },
-                navigationIcon = {
-                    IconButton(onClick = onNavigateBack) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "Geri Dön"
-                        )
-                    }
-                },
-                actions = {
-                    if (isConsentGranted) {
-                        IconButton(
-                            onClick = {
-                                viewModel.revokeConsent()
-                                coroutineScope.launch {
-                                    snackbarHostState.showSnackbar("Bulut AI izni geri alındı.")
-                                }
-                            }
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.CloudOff,
-                                contentDescription = "Bulut İznini Geri Al",
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+            Column {
+                TopAppBar(
+                    title = {
+                        Column {
+                            Text(
+                                text = "Adisyonu Doğrula",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = editorState.merchantName ?: "Mekan Adı Belirtilmemiş",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surface
+                    },
+                    navigationIcon = {
+                        IconButton(
+                            onClick = onNavigateBack,
+                            modifier = Modifier.size(48.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                contentDescription = "Geri Dön"
+                            )
+                        }
+                    },
+                    actions = {
+                        if (isConsentGranted) {
+                            IconButton(
+                                onClick = { showRevokeConsentDialog = true },
+                                modifier = Modifier.size(48.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.CloudOff,
+                                    contentDescription = "Bulut İznini Geri Al",
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    },
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = MaterialTheme.colorScheme.surface
+                    )
                 )
-            )
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            }
         },
         snackbarHost = { SnackbarHost(snackbarHostState) },
         bottomBar = {
@@ -210,7 +228,7 @@ fun ReceiptVerificationScreen(
                         },
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(54.dp),
+                            .heightIn(min = 54.dp),
                         shape = RoundedCornerShape(16.dp),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = MaterialTheme.colorScheme.primary
@@ -231,225 +249,288 @@ fun ReceiptVerificationScreen(
             }
         }
     ) { innerPadding ->
-        LazyColumn(
+        Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
                 .consumeWindowInsets(innerPadding)
-                .padding(horizontal = 18.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            item(key = "header-spacer") {
-                Spacer(modifier = Modifier.height(4.dp))
+            // 1. Pinned Üç Durumlu Canlı Sağlama Kartı (TopAppBar altında asla kırpılmaz)
+            Surface(
+                color = MaterialTheme.colorScheme.surface,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Box(modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp)) {
+                    TotalValidationBanner(
+                        isMatched = editorState.isTotalMatched,
+                        detectedTotal = editorState.formattedDetectedTotal,
+                        calculatedTotal = editorState.formattedCalculatedTotal,
+                        difference = editorState.formattedDifference,
+                        onEditTotalClick = { isEditingTotal = true }
+                    )
+                }
             }
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
-            // 1. Üç Durumlu Canlı Sağlama Kartı (Total Banner)
-            item(key = "total-validation-banner") {
-                TotalValidationBanner(
-                    isMatched = editorState.isTotalMatched,
-                    detectedTotal = editorState.formattedDetectedTotal,
-                    calculatedTotal = editorState.formattedCalculatedTotal,
-                    difference = editorState.formattedDifference,
-                    onEditTotalClick = { isEditingTotal = true }
-                )
-            }
-
-            // 2. Yapay Zeka Onarım ve Durum Alanı (Gemini Fallback)
-            item(key = "ai-repair-controls") {
-                if (isAiLoading) {
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(12.dp),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f))
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
+            LazyColumn(
+                state = listState,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f),
+                contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                // 2. Yapay Zeka Onarım ve Durum Alanı (Gemini Fallback)
+                item(key = "ai-repair-controls") {
+                    if (isAiLoading) {
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(14.dp),
+                            colors = CardDefaults.cardColors(containerColor = paySnapColors.aiContainer)
                         ) {
                             Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(12.dp),
                                 verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.weight(1f)
+                                horizontalArrangement = Arrangement.SpaceBetween
                             ) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(20.dp),
-                                    strokeWidth = 2.dp,
-                                    color = MaterialTheme.colorScheme.primary
-                                )
-                                Spacer(modifier = Modifier.width(10.dp))
-                                Text(
-                                    text = "Gemini fişi onarıyor...",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    fontWeight = FontWeight.Medium
-                                )
-                            }
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(20.dp),
+                                        strokeWidth = 2.dp,
+                                        color = paySnapColors.aiAccent
+                                    )
+                                    Spacer(modifier = Modifier.width(10.dp))
+                                    Text(
+                                        text = "Gemini fişi onarıyor...",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.Medium,
+                                        color = paySnapColors.onAiContainer
+                                    )
+                                }
 
-                            OutlinedButton(
-                                onClick = { viewModel.cancelAiRepair() },
-                                shape = RoundedCornerShape(8.dp)
-                            ) {
-                                Text("İptal Et")
+                                OutlinedButton(
+                                    onClick = { viewModel.cancelAiRepair() },
+                                    modifier = Modifier.heightIn(min = 48.dp),
+                                    shape = RoundedCornerShape(14.dp)
+                                ) {
+                                    Text("İptal Et")
+                                }
                             }
                         }
-                    }
-                } else {
-                    val shouldHighlightAi = !editorState.isTotalMatched ||
+                    } else {
+                        val shouldHighlightAi = !editorState.isTotalMatched ||
                             editorState.detectedTotalKurus == null ||
                             editorState.items.isEmpty() ||
                             editorState.items.any { it.confidenceWarning }
 
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Button(
-                            onClick = { viewModel.requestAiRepair(currentImageUri, rawOcrText) },
-                            enabled = viewModel.isApiKeyAvailable,
-                            modifier = Modifier.weight(1f),
-                            colors = if (shouldHighlightAi && viewModel.isApiKeyAvailable) {
-                                ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.tertiary)
-                            } else {
-                                ButtonDefaults.buttonColors()
-                            },
-                            shape = RoundedCornerShape(10.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.AutoAwesome,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = if (viewModel.isApiKeyAvailable) "✨ Gemini ile Onar" else "AI için API anahtarı yok",
-                                style = MaterialTheme.typography.labelLarge
-                            )
-                        }
-
-                        if (editorState.canUndoAi) {
-                            OutlinedButton(
-                                onClick = { viewModel.onUndoAiRequested() },
-                                shape = RoundedCornerShape(10.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Filled.Undo,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Spacer(modifier = Modifier.width(4.dp))
-                                Text("AI Geri Al")
-                            }
-                        }
-                    }
-                }
-            }
-
-            // 3. Deterministik / AI Harcama İçgörü Kartı
-            if (editorState.aiInsightNote != null) {
-                item(key = "ai-insight-card") {
-                    AiInsightCard(
-                        insightNote = editorState.aiInsightNote!!,
-                        onClear = { viewModel.clearInsightNote() }
-                    )
-                }
-            }
-
-            // 4. Fiş Küçük Önizleme Kartı (Tıklanınca büyütür)
-            if (currentImageUri != null) {
-                item(key = "receipt-thumbnail") {
-                    Card(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { showFullScreenImageDialog = true },
-                        shape = RoundedCornerShape(12.dp),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
-                    ) {
                         Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(10.dp),
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            AsyncImage(
-                                model = currentImageUri,
-                                contentDescription = "Fiş Küçük Önizleme",
-                                modifier = Modifier
-                                    .size(48.dp)
-                                    .clip(RoundedCornerShape(8.dp)),
-                                contentScale = ContentScale.Crop
-                            )
-                            Spacer(modifier = Modifier.width(12.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = "Orijinal Fiş Görseli",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                                Text(
-                                    text = "Kağıt fişle karşılaştırmak için dokunun",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
+                            if (shouldHighlightAi && viewModel.isApiKeyAvailable) {
+                                Button(
+                                    onClick = { viewModel.requestAiRepair(currentImageUri, rawOcrText) },
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .heightIn(min = 48.dp),
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = paySnapColors.aiAccent,
+                                        contentColor = Color.White
+                                    ),
+                                    shape = RoundedCornerShape(14.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.AutoAwesome,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = "Gemini ile Onar",
+                                        style = MaterialTheme.typography.labelLarge
+                                    )
+                                }
+                            } else if (viewModel.isApiKeyAvailable) {
+                                FilledTonalButton(
+                                    onClick = { viewModel.requestAiRepair(currentImageUri, rawOcrText) },
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .heightIn(min = 48.dp),
+                                    colors = ButtonDefaults.filledTonalButtonColors(
+                                        containerColor = paySnapColors.aiContainer,
+                                        contentColor = paySnapColors.onAiContainer
+                                    ),
+                                    shape = RoundedCornerShape(14.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.AutoAwesome,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = "Gemini ile Onar",
+                                        style = MaterialTheme.typography.labelLarge
+                                    )
+                                }
+                            } else {
+                                Button(
+                                    onClick = {},
+                                    enabled = false,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .heightIn(min = 48.dp),
+                                    shape = RoundedCornerShape(14.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.AutoAwesome,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = "AI için API anahtarı yok",
+                                        style = MaterialTheme.typography.labelLarge
+                                    )
+                                }
+                            }
+
+                            if (editorState.canUndoAi) {
+                                OutlinedButton(
+                                    onClick = { viewModel.onUndoAiRequested() },
+                                    modifier = Modifier.heightIn(min = 48.dp),
+                                    shape = RoundedCornerShape(14.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Filled.Undo,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text("AI Geri Al")
+                                }
                             }
                         }
                     }
                 }
-            }
 
-            // 5. Kalem Listesi Başlığı ve "+ Yeni Kalem Ekle" butonu
-            item(key = "items-section-header") {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "Ayrıştırılan Kalemler (${editorState.items.size})",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold
-                    )
-
-                    TextButton(onClick = { isAddingNewItem = true }) {
-                        Icon(
-                            imageVector = Icons.Default.Add,
-                            contentDescription = "Yeni Kalem Ekle",
-                            modifier = Modifier.size(18.dp)
+                // 3. Deterministik / AI Harcama İçgörü Kartı
+                if (editorState.aiInsightNote != null) {
+                    item(key = "ai-insight-card") {
+                        AiInsightCard(
+                            insightNote = editorState.aiInsightNote!!,
+                            onClear = { viewModel.clearInsightNote() }
                         )
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text("Yeni Kalem")
                     }
                 }
-            }
 
-            // 6. Kalemler Listesi (LazyColumn, key = id)
-            items(
-                items = editorState.items,
-                key = { it.id }
-            ) { item ->
-                VerificationItemCard(
-                    item = item,
-                    onClick = { editingItem = item },
-                    onDelete = {
-                        val deletedItemName = item.name
-                        viewModel.deleteItem(item.id)
-                        coroutineScope.launch {
-                            val result = snackbarHostState.showSnackbar(
-                                message = "\"$deletedItemName\" silindi",
-                                actionLabel = "Geri Al",
-                                duration = SnackbarDuration.Short
-                            )
-                            if (result == SnackbarResult.ActionPerformed) {
-                                viewModel.undoDelete()
+                // 4. Fiş Küçük Önizleme Kartı (Tıklanınca büyütür)
+                if (currentImageUri != null) {
+                    item(key = "receipt-thumbnail") {
+                        Card(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { showFullScreenImageDialog = true },
+                            shape = RoundedCornerShape(14.dp),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(10.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                AsyncImage(
+                                    model = currentImageUri,
+                                    contentDescription = "Fiş Küçük Önizleme",
+                                    modifier = Modifier
+                                        .size(48.dp)
+                                        .clip(RoundedCornerShape(8.dp)),
+                                    contentScale = ContentScale.Crop
+                                )
+                                Spacer(modifier = Modifier.width(12.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "Orijinal Fiş Görseli",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                    Text(
+                                        text = "Kağıt fişle karşılaştırmak için dokunun",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
                             }
                         }
                     }
-                )
-            }
+                }
 
-            item(key = "bottom-spacer") {
-                Spacer(modifier = Modifier.height(8.dp))
+                // 5. Kalem Listesi Başlığı ve "+ Yeni Kalem" butonu
+                item(key = "items-section-header") {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Ayrıştırılan Kalemler (${editorState.items.size})",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+
+                        TextButton(
+                            onClick = { isAddingNewItem = true },
+                            modifier = Modifier.heightIn(min = 48.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Add,
+                                contentDescription = "Yeni Kalem Ekle",
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("Yeni Kalem")
+                        }
+                    }
+                }
+
+                // 6. Kalemler Listesi (LazyColumn, key = id)
+                items(
+                    items = editorState.items,
+                    key = { it.id }
+                ) { item ->
+                    VerificationItemCard(
+                        item = item,
+                        onClick = { editingItem = item },
+                        onDelete = {
+                            val deletedItemName = item.name
+                            viewModel.deleteItem(item.id)
+                            coroutineScope.launch {
+                                val result = snackbarHostState.showSnackbar(
+                                    message = "\"$deletedItemName\" silindi",
+                                    actionLabel = "Geri Al",
+                                    duration = SnackbarDuration.Short
+                                )
+                                if (result == SnackbarResult.ActionPerformed) {
+                                    viewModel.undoDelete()
+                                }
+                            }
+                        }
+                    )
+                }
+
+                item(key = "bottom-spacer") {
+                    Spacer(modifier = Modifier.height(8.dp))
+                }
             }
         }
 
@@ -481,7 +562,7 @@ fun ReceiptVerificationScreen(
                     Icon(
                         imageVector = Icons.Default.WarningAmber,
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.error
+                        tint = paySnapColors.warning
                     )
                 },
                 title = {
@@ -493,13 +574,59 @@ fun ReceiptVerificationScreen(
                 confirmButton = {
                     Button(
                         onClick = { viewModel.confirmUndoAi() },
+                        modifier = Modifier.heightIn(min = 48.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
                     ) {
                         Text("Evet, Geri Al")
                     }
                 },
                 dismissButton = {
-                    TextButton(onClick = { viewModel.dismissUndoAiConfirmation() }) {
+                    TextButton(
+                        onClick = { viewModel.dismissUndoAiConfirmation() },
+                        modifier = Modifier.heightIn(min = 48.dp)
+                    ) {
+                        Text("Vazgeç")
+                    }
+                }
+            )
+        }
+
+        // Bulut AI İzni Kaldırma Onay Penceresi
+        if (showRevokeConsentDialog) {
+            AlertDialog(
+                onDismissRequest = { showRevokeConsentDialog = false },
+                icon = {
+                    Icon(
+                        imageVector = Icons.Default.CloudOff,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                },
+                title = {
+                    Text("Bulut AI izni kaldırılsın mı?", fontWeight = FontWeight.Bold)
+                },
+                text = {
+                    Text("Gemini ile onarım tekrar istendiğinde yeniden onay vermeniz gerekecektir.")
+                },
+                confirmButton = {
+                    Button(
+                        onClick = {
+                            showRevokeConsentDialog = false
+                            viewModel.revokeConsent()
+                            coroutineScope.launch {
+                                snackbarHostState.showSnackbar("Bulut AI izni geri alındı.")
+                            }
+                        },
+                        modifier = Modifier.heightIn(min = 48.dp)
+                    ) {
+                        Text("İzni Kaldır")
+                    }
+                },
+                dismissButton = {
+                    TextButton(
+                        onClick = { showRevokeConsentDialog = false },
+                        modifier = Modifier.heightIn(min = 48.dp)
+                    ) {
                         Text("Vazgeç")
                     }
                 }
@@ -556,7 +683,7 @@ fun ReceiptVerificationScreen(
                     Icon(
                         imageVector = Icons.Default.WarningAmber,
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.error
+                        tint = paySnapColors.warning
                     )
                 },
                 title = {
@@ -573,45 +700,80 @@ fun ReceiptVerificationScreen(
                         onClick = {
                             showMismatchWarningDialog = false
                             onConfirmHandoff(viewModel.getConfirmedReceipt())
-                        }
+                        },
+                        modifier = Modifier.heightIn(min = 48.dp)
                     ) {
                         Text("Yine de Devam Et")
                     }
                 },
                 dismissButton = {
-                    TextButton(onClick = { showMismatchWarningDialog = false }) {
+                    TextButton(
+                        onClick = { showMismatchWarningDialog = false },
+                        modifier = Modifier.heightIn(min = 48.dp)
+                    ) {
                         Text("Düzenlemeye Dön")
                     }
                 }
             )
         }
 
-        // 8. Tam Ekran Fiş Görseli İletişim Kutusu
+        // 8. Tam Ekran Fiş Görseli Görüntüleyici
         if (showFullScreenImageDialog && currentImageUri != null) {
-            AlertDialog(
+            Dialog(
                 onDismissRequest = { showFullScreenImageDialog = false },
-                title = { Text("Orijinal Fiş") },
-                text = {
-                    Box(
+                properties = DialogProperties(usePlatformDefaultWidth = false)
+            ) {
+                Surface(
+                    modifier = Modifier.fillMaxSize(),
+                    color = Slate900
+                ) {
+                    Column(
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .height(420.dp),
-                        contentAlignment = Alignment.Center
+                            .fillMaxSize()
+                            .statusBarsPadding()
+                            .navigationBarsPadding()
                     ) {
-                        AsyncImage(
-                            model = currentImageUri,
-                            contentDescription = "Orijinal Fiş Tam Ekran",
-                            modifier = Modifier.fillMaxSize(),
-                            contentScale = ContentScale.Fit
-                        )
-                    }
-                },
-                confirmButton = {
-                    TextButton(onClick = { showFullScreenImageDialog = false }) {
-                        Text("Kapat")
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = "Orijinal Fiş",
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = Color.White
+                            )
+                            IconButton(
+                                onClick = { showFullScreenImageDialog = false },
+                                modifier = Modifier.size(48.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Close,
+                                    contentDescription = "Kapat",
+                                    tint = Color.White
+                                )
+                            }
+                        }
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .weight(1f)
+                                .padding(16.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            AsyncImage(
+                                model = currentImageUri,
+                                contentDescription = "Orijinal Fiş Tam Ekran",
+                                modifier = Modifier.fillMaxSize(),
+                                contentScale = ContentScale.Fit
+                            )
+                        }
                     }
                 }
-            )
+            }
         }
     }
 }
@@ -624,46 +786,50 @@ private fun TotalValidationBanner(
     difference: String?,
     onEditTotalClick: () -> Unit
 ) {
+    val paySnapColors = MaterialTheme.paySnapColors
     if (detectedTotal != null) {
         if (isMatched) {
             Card(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(12.dp),
+                shape = RoundedCornerShape(14.dp),
                 colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.85f)
+                    containerColor = paySnapColors.successContainer
                 )
             ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(14.dp),
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Icon(
                         imageVector = Icons.Default.CheckCircle,
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(28.dp)
+                        tint = paySnapColors.success,
+                        modifier = Modifier.size(26.dp)
                     )
                     Spacer(modifier = Modifier.width(12.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "✅ Fiş Toplamı Doğrulandı",
+                            text = "Fiş toplamı doğrulandı",
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                            color = paySnapColors.onSuccessContainer
                         )
                         Text(
-                            text = "Tüm kalemler fiş toplamıyla ($calculatedTotal) eksiksiz eşleşiyor.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                            text = "Tüm kalemler fiş toplamıyla ($calculatedTotal) eşleşiyor.",
+                            style = MaterialTheme.typography.bodySmall.tabularNumbers(),
+                            color = paySnapColors.onSuccessContainer
                         )
                     }
-                    IconButton(onClick = onEditTotalClick) {
+                    IconButton(
+                        onClick = onEditTotalClick,
+                        modifier = Modifier.size(48.dp)
+                    ) {
                         Icon(
                             imageVector = Icons.Default.Edit,
                             contentDescription = "Toplamı Düzenle",
-                            tint = MaterialTheme.colorScheme.primary
+                            tint = paySnapColors.success
                         )
                     }
                 }
@@ -671,42 +837,45 @@ private fun TotalValidationBanner(
         } else {
             Card(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(12.dp),
+                shape = RoundedCornerShape(14.dp),
                 colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.9f)
+                    containerColor = paySnapColors.warningContainer
                 )
             ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(14.dp),
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Icon(
                         imageVector = Icons.Default.WarningAmber,
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.error,
-                        modifier = Modifier.size(28.dp)
+                        tint = paySnapColors.warning,
+                        modifier = Modifier.size(26.dp)
                     )
                     Spacer(modifier = Modifier.width(12.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "⚠️ Toplam Tutmuyor ($difference)",
-                            style = MaterialTheme.typography.titleSmall,
+                            text = "Toplam tutmuyor ($difference)",
+                            style = MaterialTheme.typography.titleSmall.tabularNumbers(),
                             fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onErrorContainer
+                            color = paySnapColors.onWarningContainer
                         )
                         Text(
                             text = "Fişteki: $detectedTotal | Kalemler: $calculatedTotal",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onErrorContainer
+                            style = MaterialTheme.typography.bodySmall.tabularNumbers(),
+                            color = paySnapColors.onWarningContainer
                         )
                     }
-                    IconButton(onClick = onEditTotalClick) {
+                    IconButton(
+                        onClick = onEditTotalClick,
+                        modifier = Modifier.size(48.dp)
+                    ) {
                         Icon(
                             imageVector = Icons.Default.Edit,
                             contentDescription = "Toplamı Düzenle",
-                            tint = MaterialTheme.colorScheme.error
+                            tint = paySnapColors.warning
                         )
                     }
                 }
@@ -717,31 +886,32 @@ private fun TotalValidationBanner(
             modifier = Modifier
                 .fillMaxWidth()
                 .clickable { onEditTotalClick() },
-            shape = RoundedCornerShape(12.dp),
+            shape = RoundedCornerShape(14.dp),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
         ) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(14.dp),
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.HelpOutline,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(28.dp)
+                    modifier = Modifier.size(26.dp)
                 )
                 Spacer(modifier = Modifier.width(12.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "ℹ️ Fiş Toplamı Okunamadı",
+                        text = "Fiş toplamı okunamadı",
                         style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
                         text = "Kalemler: $calculatedTotal (Resmi toplamı girmek için dokunun)",
-                        style = MaterialTheme.typography.bodySmall,
+                        style = MaterialTheme.typography.bodySmall.tabularNumbers(),
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
@@ -756,23 +926,28 @@ private fun VerificationItemCard(
     onClick: () -> Unit,
     onDelete: () -> Unit
 ) {
+    val paySnapColors = MaterialTheme.paySnapColors
+    val isDiscount = item.totalPriceKurus < 0L
+    val borderColor = if (item.confidenceWarning) {
+        paySnapColors.warning.copy(alpha = 0.65f)
+    } else {
+        MaterialTheme.colorScheme.outlineVariant
+    }
+
     Card(
         modifier = Modifier
             .fillMaxWidth()
             .clickable { onClick() },
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(14.dp),
+        border = BorderStroke(1.dp, borderColor),
         colors = CardDefaults.cardColors(
-            containerColor = if (item.confidenceWarning) {
-                MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.25f)
-            } else {
-                MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
-            }
+            containerColor = MaterialTheme.colorScheme.surface
         )
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(12.dp),
+                .padding(start = 14.dp, top = 12.dp, bottom = 12.dp, end = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
@@ -780,62 +955,93 @@ private fun VerificationItemCard(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.weight(1f)
             ) {
-                // Adet Rozeti
-                Box(
-                    modifier = Modifier
-                        .size(32.dp)
-                        .background(MaterialTheme.colorScheme.primaryContainer, CircleShape),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = "${item.quantity}x",
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer
-                    )
+                if (item.quantity > 1) {
+                    Box(
+                        modifier = Modifier
+                            .size(32.dp)
+                            .background(MaterialTheme.colorScheme.primaryContainer, CircleShape),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = "${item.quantity}x",
+                            style = MaterialTheme.typography.labelMedium.tabularNumbers(),
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(12.dp))
                 }
 
-                Spacer(modifier = Modifier.width(12.dp))
-
-                Column {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(
                         text = item.name,
                         style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.SemiBold
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface
                     )
                     if (item.quantity > 1) {
                         Text(
                             text = "${item.formattedUnitPrice} / adet",
-                            style = MaterialTheme.typography.labelSmall,
+                            style = MaterialTheme.typography.labelSmall.tabularNumbers(),
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
+                    if (isDiscount) {
+                        Surface(
+                            shape = RoundedCornerShape(6.dp),
+                            color = paySnapColors.successContainer
+                        ) {
+                            Text(
+                                text = "İndirim",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = paySnapColors.onSuccessContainer,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                            )
+                        }
+                    }
                     if (item.confidenceWarning) {
-                        Text(
-                            text = "⚠️ Şüpheli satır, kontrol edin",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.error,
-                            fontWeight = FontWeight.Medium
-                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.WarningAmber,
+                                contentDescription = null,
+                                tint = paySnapColors.warning,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Text(
+                                text = "Şüpheli satır, kontrol edin",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = paySnapColors.warning,
+                                fontWeight = FontWeight.Medium
+                            )
+                        }
                     }
                 }
             }
 
+            Spacer(modifier = Modifier.width(12.dp))
+
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     text = item.formattedTotalPrice,
-                    style = MaterialTheme.typography.titleMedium,
+                    style = MaterialTheme.typography.titleMedium.tabularNumbers(),
                     fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.primary
+                    color = if (isDiscount) paySnapColors.success else MaterialTheme.colorScheme.onSurface
                 )
 
                 Spacer(modifier = Modifier.width(4.dp))
 
-                IconButton(onClick = onDelete) {
+                IconButton(
+                    onClick = onDelete,
+                    modifier = Modifier.size(48.dp)
+                ) {
                     Icon(
                         imageVector = Icons.Default.DeleteOutline,
                         contentDescription = "Kalemi Sil",
-                        tint = MaterialTheme.colorScheme.error.copy(alpha = 0.8f)
+                        tint = MaterialTheme.colorScheme.error
                     )
                 }
             }

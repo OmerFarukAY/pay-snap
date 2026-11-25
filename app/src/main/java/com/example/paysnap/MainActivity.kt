@@ -5,14 +5,20 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ReceiptLong
+import androidx.compose.material.icons.automirrored.outlined.ReceiptLong
 import androidx.compose.material.icons.filled.DocumentScanner
 import androidx.compose.material.icons.filled.Group
+import androidx.compose.material.icons.outlined.DocumentScanner
+import androidx.compose.material.icons.outlined.Group
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
@@ -20,6 +26,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -90,33 +97,60 @@ class MainActivity : ComponentActivity() {
                         onDismiss = handoff::dismissNotice) },
                     bottomBar = {
                         if (currentScreen !is AppScreen.Verification) {
-                            NavigationBar {
-                                NavigationBarItem(
-                                    selected = currentScreen is AppScreen.Scanner,
-                                    onClick = navViewModel::navigateToScanner,
-                                    icon = { Icon(Icons.Default.DocumentScanner, contentDescription = null) },
-                                    label = { Text("Tara") },
-                                    modifier = Modifier.testTag("app-scanner-entry")
+                            Column {
+                                HorizontalDivider(
+                                    thickness = 1.dp,
+                                    color = MaterialTheme.colorScheme.outlineVariant
                                 )
-                                NavigationBarItem(
-                                    selected = currentScreen is AppScreen.BillSplit,
-                                    onClick = {
-                                        if (currentScreen !is AppScreen.BillSplit) {
-                                            splitWorkspace.startIndependent()
-                                            navViewModel.navigateToBillSplit()
-                                        }
-                                    },
-                                    icon = { Icon(Icons.AutoMirrored.Filled.ReceiptLong, contentDescription = null) },
-                                    label = { Text("Bölüştür") },
-                                    modifier = Modifier.testTag("app-bill-split-entry")
-                                )
-                                NavigationBarItem(
-                                    selected = currentScreen is AppScreen.PeopleGroups,
-                                    onClick = navViewModel::navigateToPeopleGroups,
-                                    icon = { Icon(Icons.Default.Group, contentDescription = null) },
-                                    label = { Text("Kişiler") },
-                                    modifier = Modifier.testTag("app-people-groups-entry")
-                                )
+                                NavigationBar(
+                                    containerColor = MaterialTheme.colorScheme.surface,
+                                    tonalElevation = 0.dp
+                                ) {
+                                    val scannerSelected = currentScreen is AppScreen.Scanner
+                                    NavigationBarItem(
+                                        selected = scannerSelected,
+                                        onClick = navViewModel::navigateToScanner,
+                                        icon = {
+                                            Icon(
+                                                imageVector = if (scannerSelected) Icons.Filled.DocumentScanner else Icons.Outlined.DocumentScanner,
+                                                contentDescription = null
+                                            )
+                                        },
+                                        label = { Text("Tara") },
+                                        modifier = Modifier.testTag("app-scanner-entry")
+                                    )
+                                    val splitSelected = currentScreen is AppScreen.BillSplit
+                                    NavigationBarItem(
+                                        selected = splitSelected,
+                                        onClick = {
+                                            if (currentScreen !is AppScreen.BillSplit) {
+                                                splitWorkspace.startIndependent()
+                                                navViewModel.navigateToBillSplit()
+                                            }
+                                        },
+                                        icon = {
+                                            Icon(
+                                                imageVector = if (splitSelected) Icons.AutoMirrored.Filled.ReceiptLong else Icons.AutoMirrored.Outlined.ReceiptLong,
+                                                contentDescription = null
+                                            )
+                                        },
+                                        label = { Text("Bölüştür") },
+                                        modifier = Modifier.testTag("app-bill-split-entry")
+                                    )
+                                    val peopleSelected = currentScreen is AppScreen.PeopleGroups
+                                    NavigationBarItem(
+                                        selected = peopleSelected,
+                                        onClick = navViewModel::navigateToPeopleGroups,
+                                        icon = {
+                                            Icon(
+                                                imageVector = if (peopleSelected) Icons.Filled.Group else Icons.Outlined.Group,
+                                                contentDescription = null
+                                            )
+                                        },
+                                        label = { Text("Kişiler") },
+                                        modifier = Modifier.testTag("app-people-groups-entry")
+                                    )
+                                }
                             }
                         }
                     }
@@ -124,7 +158,7 @@ class MainActivity : ComponentActivity() {
                     when (val screen = currentScreen) {
                         is AppScreen.Scanner -> {
                             ReceiptScannerScreen(
-                                modifier = Modifier.padding(innerPadding).consumeWindowInsets(innerPadding).consumeWindowInsets(innerPadding),
+                                modifier = Modifier.padding(innerPadding).consumeWindowInsets(innerPadding),
                                 onProceedToStep4 = { receipt, uriString, autoTriggerAi ->
                                     navViewModel.navigateToVerification(receipt, uriString, autoTriggerAi)
                                 }

@@ -297,6 +297,140 @@ class ReceiptImportSessionTest {
         assertEquals(imported.receiptInfo!!.totalWarnings, complete.receiptInfo!!.totalWarnings)
     }
 
+    @Test fun migrosDiscountedReceiptPrePopulatesDiscountCalculatesAndRoundTripsDraft() {
+        val migros = ConfirmedReceipt(
+            items = listOf(
+                ReceiptItem("1", "CALVE IKILI SET", 1, 14995L),
+                ReceiptItem("2", "DUDOMI KORILI NOODLE", 1, 8450L),
+                ReceiptItem("3", "% 30 % INDIRIM", 1, -2535L),
+                ReceiptItem("4", "MIGROS PLASTIK POSET", 1, 100L),
+                ReceiptItem("5", "PARLIAMENT MIDNIGHT", 1, 12500L)
+            ),
+            merchantName = "MIGROS",
+            calculatedTotalKurus = 33510L,
+            detectedTotalKurus = 33510L,
+            isTotalMatched = true
+        )
+        val snapshot = ConfirmedReceiptSplitAdapter.adapt(migros)
+        val update = ReceiptImportSession.empty().offer(ItemSplitUiState.empty(), ReceiptSplitDelivery("migros-1", snapshot))
+        assertTrue(update.applied)
+        assertEquals(listOf("1", "2", "4", "5"), update.draft.items.map { it.id })
+        assertEquals(BillAdjustmentUiState(discountInput = "25,35", tipInput = ""), update.draft.adjustments)
+        val info = update.draft.receiptInfo!!
+        assertEquals(36045L, info.grossTotalKurus)
+        assertEquals(2535L, info.discountKurus)
+        assertEquals("% 30 % INDIRIM", info.discountLabel)
+        assertEquals(33510L, info.totalKurus)
+        assertTrue(info.totalWarnings.isEmpty())
+
+        val calculated = allocated(update.draft).calculate(directory)
+        val summary = calculated.financialResultFor(directory)!!
+        assertEquals(36045L, summary.totals.grossKurus)
+        assertEquals(2535L, summary.totals.discountKurus)
+        assertEquals(0L, summary.totals.tipKurus)
+        assertEquals(33510L, summary.totals.netKurus)
+
+        val restored = ItemSplitUiState.restoreDraft(calculated.saveDraft())
+        assertEquals(BillAdjustmentUiState(discountInput = "25,35", tipInput = ""), restored.adjustments)
+        assertEquals(36045L, restored.receiptInfo!!.grossTotalKurus)
+        assertEquals(2535L, restored.receiptInfo!!.discountKurus)
+        assertEquals("% 30 % INDIRIM", restored.receiptInfo!!.discountLabel)
+        assertEquals(33510L, restored.receiptInfo!!.totalKurus)
+        assertTrue(restored.receiptInfo!!.restoredDraft)
+        assertNull(restored.financialResultFor(directory))
+        assertEquals(33510L, restored.calculate(directory).financialResultFor(directory)!!.totals.netKurus)
+    }
+
+    @Test fun discountFormattingBoundariesAndZeroDiscountClearInput() {
+        val cases = listOf(
+            2530L to "25,30",
+            5L to "0,05",
+            1000L to "10,00",
+            123456L to "1.234,56",
+            0L to ""
+        )
+        for ((discountKurus, expectedInput) in cases) {
+            val gross = 200000L
+            val net = gross - discountKurus
+            val items = if (discountKurus > 0L) {
+                listOf(ReceiptItem("p", "Ürün", 1, gross), ReceiptItem("d", "İndirim", 1, -discountKurus))
+            } else {
+                listOf(ReceiptItem("p", "Ürün", 1, gross))
+            }
+            val snap = ConfirmedReceiptSplitAdapter.adapt(ConfirmedReceipt(items, "Mekan", net, net, true))
+            val imported = ItemSplitUiState.fromReceipt(ReceiptSplitDelivery("fmt-$discountKurus", snap))
+            assertEquals(expectedInput, imported.adjustments.discountInput)
+        }
+    }
+
+    @Test fun fullHundredPercentDiscountImportsCleanly() {
+        val snap = ConfirmedReceiptSplitAdapter.adapt(
+            ConfirmedReceipt(listOf(ReceiptItem("p", "Ürün", 1, 1000L), ReceiptItem("d", "Tam İndirim", 1, -1000L)), "Mekan", 0L, 0L, true)
+        )
+        val imported = ItemSplitUiState.fromReceipt(ReceiptSplitDelivery("free-net", snap))
+        assertEquals("10,00", imported.adjustments.discountInput)
+        assertEquals(0L, imported.receiptInfo!!.totalKurus)
+        assertEquals(1000L, imported.receiptInfo!!.grossTotalKurus)
+        assertEquals(1000L, imported.receiptInfo!!.discountKurus)
+        assertTrue(imported.receiptInfo!!.totalWarnings.isEmpty())
+    }
+
+    @Test fun secondNonDiscountedReceiptDoesNotInheritPreviousDiscount() {
+        val discountedSnap = ConfirmedReceiptSplitAdapter.adapt(
+            ConfirmedReceipt(listOf(ReceiptItem("p", "Ürün", 1, 1000L), ReceiptItem("d", "İndirim", 1, -200L)), "Mekan", 800L, 800L, true)
+        )
+        val first = allocated(ItemSplitUiState.fromReceipt(ReceiptSplitDelivery("one", discountedSnap))).calculate(directory)
+        assertEquals("2,00", first.adjustments.discountInput)
+
+        val offered = ReceiptImportSession.empty().offer(first, delivery("two"))
+        val accepted = offered.session.confirm(first)
+        assertTrue(accepted.applied)
+        assertEquals(BillAdjustmentUiState(), accepted.draft.adjustments)
+        assertEquals(0L, accepted.draft.receiptInfo!!.discountKurus)
+    }
+
+    @Test fun legacyImportedReceiptInfoTokensWithoutDiscountFieldsRestoreCleanly() {
+        val imported = ItemSplitUiState.fromReceipt(delivery())
+        val fullTokens = imported.saveDraft()
+        // Version 3 format: last element group is [origin.size, ...originTokens]
+        val originStart = fullTokens.indexOf("ticket")
+        val legacyOriginTokens = fullTokens.subList(originStart, fullTokens.size - 3)
+        val legacyTokens = fullTokens.subList(0, originStart - 1) +
+            listOf(legacyOriginTokens.size.toString()) + legacyOriginTokens
+
+        val restored = ItemSplitUiState.restoreDraft(legacyTokens)
+        assertNull(restored.problem)
+        val info = restored.receiptInfo!!
+        assertTrue(info.restoredDraft)
+        assertEquals(0L, info.discountKurus)
+        assertNull(info.discountLabel)
+        assertEquals(info.totalKurus, info.grossTotalKurus)
+    }
+
+    @Test fun inconsistentDiscountSnapshotsAreRejectedAtomically() {
+        val line = listOf(SplitLineItem("x", "A", 1000L))
+        val badSnapshots = listOf(
+            // Negative discount
+            ReceiptSplitSnapshot(line, 1000L, 1000L, true, emptyList(), emptyList(), null, null, -1L, null, 999L),
+            // Discount exceeds gross
+            ReceiptSplitSnapshot(line, 0L, 0L, true, emptyList(), emptyList(), null, null, 1001L, "İndirim", 1000L),
+            // Gross != sum(lineItems)
+            ReceiptSplitSnapshot(line, 800L, 800L, true, emptyList(), emptyList(), null, null, 200L, "İndirim", 1200L),
+            // Gross - discount != totalKurus
+            ReceiptSplitSnapshot(line, 900L, 900L, true, emptyList(), emptyList(), null, null, 200L, "İndirim", 1000L),
+            // Detected total compared against gross instead of net (inconsistent warnings)
+            ReceiptSplitSnapshot(line, 800L, 1000L, true, emptyList(), emptyList(), null, null, 200L, "İndirim", 1000L)
+        )
+        for ((index, bad) in badSnapshots.withIndex()) {
+            val original = manual()
+            val update = ReceiptImportSession.empty().offer(original, ReceiptSplitDelivery("bad-$index", bad))
+            assertSame(original, update.draft)
+            assertFalse(update.applied)
+            assertNotNull(update.session.error)
+            assertEquals(ReceiptDeliveryOutcome.FAILED, update.session.lastResult!!.outcome)
+        }
+    }
+
     private fun snapshot(firstId: String = "z") = ConfirmedReceiptSplitAdapter.adapt(ConfirmedReceipt(
         listOf(ReceiptItem(firstId, "Çay", 3, 100, true), ReceiptItem("a", "Kahve", 2, 200)), "Mekan", 300, 400, false))
     private fun delivery(id: String = "ticket") = ReceiptSplitDelivery(id, snapshot())

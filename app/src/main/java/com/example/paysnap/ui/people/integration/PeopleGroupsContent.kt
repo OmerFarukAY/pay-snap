@@ -2,6 +2,8 @@ package com.example.paysnap.ui.people.integration
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Tab
 import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Text
@@ -10,6 +12,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.paysnap.ui.groups.GroupManagementScreen
 import com.example.paysnap.ui.people.PeopleErrorMessage
@@ -32,9 +35,14 @@ private fun PeopleGroupsSessionContent(coordinator: PeopleGroupsCoordinator, mod
     var selected by rememberSaveable { mutableIntStateOf(0) }
     val screenState = rememberSaveableStateHolder()
     Column(modifier.fillMaxSize()) {
-        PrimaryTabRow(selectedTabIndex = selected) {
-            Tab(selected == 0, onClick = { selected = 0 }, text = { Text("Kişiler") }, modifier = Modifier.testTag("integration-people-tab"))
-            Tab(selected == 1, onClick = { selected = 1 }, text = { Text("Gruplar") }, modifier = Modifier.testTag("integration-groups-tab"))
+        PrimaryTabRow(
+            selectedTabIndex = selected,
+            containerColor = MaterialTheme.colorScheme.surface
+        ) {
+            Tab(selected == 0, onClick = { selected = 0 }, text = { Text("Kişiler") },
+                modifier = Modifier.heightIn(min = 48.dp).testTag("integration-people-tab"))
+            Tab(selected == 1, onClick = { selected = 1 }, text = { Text("Gruplar") },
+                modifier = Modifier.heightIn(min = 48.dp).testTag("integration-groups-tab"))
         }
         state.problem?.let { PeopleErrorMessage(it.message) }
         screenState.SaveableStateProvider(selected) {

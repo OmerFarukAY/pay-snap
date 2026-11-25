@@ -14,7 +14,10 @@ class ImportedReceiptInfo private constructor(
     val sourceIsTotalMatched: Boolean,
     warnings: List<ReceiptTotalWarning>,
     confidenceIds: List<String>,
-    val restoredDraft: Boolean
+    val restoredDraft: Boolean,
+    val discountKurus: Long = 0L,
+    val discountLabel: String? = null,
+    val grossTotalKurus: Long = Math.addExact(totalKurus, discountKurus)
 ) {
     val totalWarnings: List<ReceiptTotalWarning> = Collections.unmodifiableList(ArrayList(warnings))
     val confidenceWarningItemIds: List<String> = Collections.unmodifiableList(ArrayList(confidenceIds))
@@ -26,15 +29,29 @@ class ImportedReceiptInfo private constructor(
         add(sourceIsTotalMatched.toString())
         add(totalWarnings.size.toString()); addAll(totalWarnings.map { it.name })
         add(confidenceWarningItemIds.size.toString()); addAll(confidenceWarningItemIds)
+        add(discountKurus.toString())
+        add(if (discountLabel == null) "0" else "1"); if (discountLabel != null) add(discountLabel)
+        add(grossTotalKurus.toString())
     }
 
     companion object {
         internal fun from(delivery: ReceiptSplitDelivery): ImportedReceiptInfo {
             requireDeliveryId(delivery.deliveryId)
             val source = delivery.snapshot
-            return ImportedReceiptInfo(delivery.deliveryId, source.lineItems.size, source.totalKurus,
-                source.merchantName, source.detectedTotalKurus, source.sourceIsTotalMatched,
-                source.totalWarnings, source.confidenceWarningItemIds, false)
+            return ImportedReceiptInfo(
+                delivery.deliveryId,
+                source.lineItems.size,
+                source.totalKurus,
+                source.merchantName,
+                source.detectedTotalKurus,
+                source.sourceIsTotalMatched,
+                source.totalWarnings,
+                source.confidenceWarningItemIds,
+                false,
+                source.discountKurus,
+                source.discountLabel,
+                source.grossTotalKurus
+            )
         }
 
         internal fun restoreDraft(tokens: List<String>): ImportedReceiptInfo {
@@ -52,8 +69,27 @@ class ImportedReceiptInfo private constructor(
             val confidence = List(count()) { next() }
             require(warnings.distinct().size == warnings.size && confidence.distinct().size == confidence.size)
             require(confidence.all { it.isNotBlank() && it == it.trim() && it.none(Char::isISOControl) })
+            val discountKurus: Long
+            val discountLabel: String?
+            val grossTotalKurus: Long
+            if (cursor < tokens.size) {
+                discountKurus = next().toLong().also { require(it >= 0L) }
+                discountLabel = optional()?.also {
+                    require(it.isNotBlank() && it == it.trim() && it.none(Char::isISOControl))
+                }
+                grossTotalKurus = next().toLong().also {
+                    require(it >= discountKurus && it - discountKurus == total)
+                }
+            } else {
+                discountKurus = 0L
+                discountLabel = null
+                grossTotalKurus = total
+            }
             require(cursor == tokens.size)
-            return ImportedReceiptInfo(id, itemCount, total, merchant, detected, matched, warnings, confidence, true)
+            return ImportedReceiptInfo(
+                id, itemCount, total, merchant, detected, matched, warnings, confidence, true,
+                discountKurus, discountLabel, grossTotalKurus
+            )
         }
     }
 }

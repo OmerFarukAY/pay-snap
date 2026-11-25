@@ -6,7 +6,9 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Group
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -14,11 +16,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.paysnap.ui.people.PersonUiModel
 import com.example.paysnap.ui.people.avatarColorIndex
 import com.example.paysnap.ui.people.personInitials
+import com.example.paysnap.ui.theme.paySnapColors
 
 internal const val INACTIVE_GROUP_WARNING = "Bu grupta pasif kişi var. Yeni hesap için kişiyi etkinleştirmen veya gruptan çıkarman gerekir."
 
@@ -88,8 +92,31 @@ internal fun GroupCard(
                     style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
             if (members.any { !it.isActive }) {
-                Text(INACTIVE_GROUP_WARNING, style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("group-inactive-${group.id}"))
+                val paySnapColors = MaterialTheme.paySnapColors
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = paySnapColors.warningContainer,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.Top,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.WarningAmber,
+                            contentDescription = null,
+                            tint = paySnapColors.warning,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                            INACTIVE_GROUP_WARNING,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = paySnapColors.onWarningContainer,
+                            modifier = Modifier.testTag("group-inactive-${group.id}")
+                        )
+                    }
+                }
             }
             TextButton(onClick = onMembers, enabled = enabled,
                 modifier = Modifier.heightIn(min = 48.dp).testTag("group-members-${group.id}")) { Text("Üyeleri yönet") }
@@ -99,9 +126,14 @@ internal fun GroupCard(
 
 @Composable
 internal fun GroupEmptyState(title: String, message: String, tag: String) {
-    Column(Modifier.fillMaxWidth().padding(vertical = 32.dp).testTag(tag),
-        verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text(title, style = MaterialTheme.typography.titleLarge)
-        Text(message, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Column(
+        Modifier.fillMaxWidth().padding(vertical = 32.dp).testTag(tag),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Icon(Icons.Default.Group, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(40.dp))
+        Text(title, style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
+        Text(message, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center)
     }
 }

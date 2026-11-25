@@ -35,7 +35,8 @@ class AiResultParserTest {
         assertEquals(2, item1.quantity)
         assertEquals(30000L, item1.totalPriceKurus)
         assertEquals(15000L, item1.unitPriceKurus)
-        assertTrue(item1.confidenceWarning)
+        assertFalse(item1.confidenceWarning)
+        assertFalse(data.items[1].confidenceWarning)
 
         assertEquals(45000L, data.calculatedTotalKurus)
         assertTrue(data.isAiTotalMatched)
@@ -199,6 +200,7 @@ class AiResultParserTest {
         assertEquals(50000L, data.aiDetectedTotalKurus)
         assertEquals(35000L, data.calculatedTotalKurus)
         assertFalse(data.isAiTotalMatched)
+        assertTrue(data.items[0].confidenceWarning)
     }
 
     @Test
@@ -212,6 +214,90 @@ class AiResultParserTest {
         assertTrue(result2.isFailure)
         assertTrue(result3.isFailure)
         assertTrue(result4.isFailure)
+    }
+
+    @Test
+    fun parse_migrosAiRepairedReceipt_withDiscountAndMatchedTotal_noConfidenceWarnings() {
+        val migrosJson = """
+            {
+                "merchantName": "MIGROS TICARET A.Ş.",
+                "detectedTotalText": "335,10 ₺",
+                "items": [
+                    { "name": "CALVE IKILI SET", "quantity": 1, "priceText": "149,95" },
+                    { "name": "DUDOMI KORILI NOODLE", "quantity": 1, "priceText": "84,50" },
+                    { "name": "% 30 % INDIRIM", "quantity": 1, "priceText": "-25,35" },
+                    { "name": "MIGROS PLASTIK POSET", "quantity": 1, "priceText": "1,00" },
+                    { "name": "PARLIAMENT MIDNIGHT", "quantity": 1, "priceText": "125,00" }
+                ]
+            }
+        """.trimIndent()
+
+        val result = AiResultParser.parse(migrosJson)
+        assertTrue(result.isSuccess)
+
+        val data = result.getOrThrow()
+        assertEquals("MIGROS TICARET A.Ş.", data.merchantName)
+        assertEquals(5, data.items.size)
+        assertEquals(-2535L, data.items[2].totalPriceKurus)
+        assertEquals(33510L, data.aiDetectedTotalKurus)
+        assertEquals(33510L, data.calculatedTotalKurus)
+        assertTrue(data.isAiTotalMatched)
+        assertTrue("Clean AI-repaired Migros items should not be blanket-flagged", data.items.none { it.confidenceWarning })
+    }
+
+    @Test
+    fun parse_genuineUncertainty_flagsConfidenceWarning() {
+        // (a) OCR düzeltmeli fiyat ("1O,OO") -> warning = true, temiz kalem -> false
+        val ocrPriceJson = """
+            {
+                "detectedTotalText": "110,00",
+                "items": [
+                    { "name": "Kahve", "quantity": 1, "priceText": "100,00" },
+                    { "name": "Su", "quantity": 1, "priceText": "1O,OO" }
+                ]
+            }
+        """.trimIndent()
+        val ocrRes = AiResultParser.parse(ocrPriceJson).getOrThrow()
+        assertFalse(ocrRes.items[0].confidenceWarning)
+        assertTrue(ocrRes.items[1].confidenceWarning)
+
+        // (b) Belirsiz/kısaltılmış/yer tutucu isimler -> warning = true
+        val ambiguousJson = """
+            {
+                "items": [
+                    { "name": "???", "quantity": 1, "priceText": "20,00" },
+                    { "name": "OKUNAMADI", "quantity": 1, "priceText": "30,00" },
+                    { "name": "A", "quantity": 1, "priceText": "40,00" }
+                ]
+            }
+        """.trimIndent()
+        val ambiguousRes = AiResultParser.parse(ambiguousJson).getOrThrow()
+        assertTrue(ambiguousRes.items.all { it.confidenceWarning })
+
+        // (c) >100 karakter kırpılmış ürün adı -> warning = true
+        val longName = "X".repeat(120)
+        val truncatedJson = """
+            {
+                "items": [
+                    { "name": "$longName", "quantity": 1, "priceText": "50,00" }
+                ]
+            }
+        """.trimIndent()
+        val truncatedRes = AiResultParser.parse(truncatedJson).getOrThrow()
+        assertTrue(truncatedRes.items[0].confidenceWarning)
+
+        // (d) İndirim toplam brütü aştığında -> warning = true
+        val excessDiscountJson = """
+            {
+                "items": [
+                    { "name": "Çay", "quantity": 1, "priceText": "20,00" },
+                    { "name": "KAMPANYA INDIRIMI", "quantity": 1, "priceText": "-50,00" }
+                ]
+            }
+        """.trimIndent()
+        val excessRes = AiResultParser.parse(excessDiscountJson).getOrThrow()
+        assertFalse(excessRes.items[0].confidenceWarning)
+        assertTrue(excessRes.items[1].confidenceWarning)
     }
 }
 

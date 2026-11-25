@@ -147,5 +147,37 @@ class ReceiptEditorAiTest {
         val reverted = afterAi2.undoAiCorrection()
         assertEquals("En Baştaki Ürün", reverted.state.items[0].name)
     }
+
+    @Test
+    fun applyAiCorrection_migrosFallback_adoptsTotalWhenNullAndPreservesWhenPresent() {
+        val migrosAiItems = listOf(
+            ReceiptItem(id = "ai-1", name = "CALVE IKILI SET", quantity = 1, totalPriceKurus = 14995L, confidenceWarning = false),
+            ReceiptItem(id = "ai-2", name = "DUDOMI KORILI NOODLE", quantity = 1, totalPriceKurus = 8450L, confidenceWarning = false),
+            ReceiptItem(id = "ai-3", name = "% 30 % INDIRIM", quantity = 1, totalPriceKurus = -2535L, confidenceWarning = false),
+            ReceiptItem(id = "ai-4", name = "MIGROS PLASTIK POSET", quantity = 1, totalPriceKurus = 100L, confidenceWarning = false),
+            ReceiptItem(id = "ai-5", name = "PARLIAMENT MIDNIGHT", quantity = 1, totalPriceKurus = 12500L, confidenceWarning = false)
+        )
+        val aiResult = AiCorrectionResult(
+            merchantName = "MIGROS TICARET A.Ş.",
+            items = migrosAiItems,
+            aiDetectedTotalKurus = 33510L
+        )
+
+        // Durum 1: OCR toplamı okuyamadıysa (null) AI toplamı (33510L) benimsenir
+        val editorNullTotal = ReceiptEditor(ReceiptEditorState(detectedTotalKurus = null))
+            .applyAiCorrection(aiResult)
+        assertEquals(33510L, editorNullTotal.state.detectedTotalKurus)
+        assertEquals(33510L, editorNullTotal.state.calculatedTotalKurus)
+        assertTrue(editorNullTotal.state.isTotalMatched)
+        assertTrue(editorNullTotal.state.items.none { it.confidenceWarning })
+
+        // Durum 2: OCR toplamı zaten 33510L okuduysa korunur ve eşleşir
+        val editorWithTotal = ReceiptEditor(ReceiptEditorState(detectedTotalKurus = 33510L))
+            .applyAiCorrection(aiResult)
+        assertEquals(33510L, editorWithTotal.state.detectedTotalKurus)
+        assertEquals(33510L, editorWithTotal.state.calculatedTotalKurus)
+        assertTrue(editorWithTotal.state.isTotalMatched)
+        assertTrue(editorWithTotal.state.items.none { it.confidenceWarning })
+    }
 }
 

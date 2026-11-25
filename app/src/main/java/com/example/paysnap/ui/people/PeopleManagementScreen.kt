@@ -8,8 +8,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -117,11 +119,16 @@ fun PeopleManagementScreen(
 
     Scaffold(
         modifier = modifier,
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
         containerColor = MaterialTheme.colorScheme.background,
         floatingActionButton = {
-            Button(onClick = { closeDialogs(); adding = true }, enabled = enabled,
-                shape = RoundedCornerShape(18.dp), contentPadding = PaddingValues(horizontal = 20.dp, vertical = 16.dp),
-                modifier = Modifier.testTag("people-add")) {
+            Button(
+                onClick = { closeDialogs(); adding = true },
+                enabled = enabled,
+                shape = RoundedCornerShape(16.dp),
+                contentPadding = PaddingValues(horizontal = 20.dp, vertical = 14.dp),
+                modifier = Modifier.heightIn(min = 48.dp).testTag("people-add")
+            ) {
                 Icon(Icons.Default.Add, contentDescription = null)
                 Text("Kişi ekle", modifier = Modifier.padding(start = 8.dp))
             }
@@ -130,18 +137,9 @@ fun PeopleManagementScreen(
         Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.TopCenter) {
             LazyColumn(
                 modifier = Modifier.widthIn(max = 680.dp).fillMaxWidth().testTag("people-list"),
-                contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 24.dp, bottom = 112.dp),
+                contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 112.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                item(key = "header") {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("PAY SNAP / BİRLİKTE", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-                        Text("Kişiler", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold,
-                            modifier = Modifier.semantics { heading() })
-                        Text("Hesabı paylaşacağın kişileri yönet.", style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                }
                 if (busy) item(key = "saving") {
                     Column(Modifier.semantics { liveRegion = LiveRegionMode.Polite }) {
                         LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -161,19 +159,23 @@ fun PeopleManagementScreen(
                     }
                     state.loadFailed -> item(key = "load-error") {
                         PeopleEmptyState("Kişiler yüklenemedi", "Bir sorun oluştu. Kişileri yeniden yüklemeyi dene.", "people-load-error")
-                        TextButton(onClick = onRetry, modifier = Modifier.testTag("people-retry")) { Text("Yeniden dene") }
+                        TextButton(onClick = onRetry, modifier = Modifier.heightIn(min = 48.dp).testTag("people-retry")) { Text("Yeniden dene") }
                     }
                     else -> {
                         item(key = "summary") {
-                            Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.primaryContainer) {
-                                Row(Modifier.fillMaxWidth().padding(18.dp), verticalAlignment = Alignment.CenterVertically,
+                            Surface(
+                                shape = RoundedCornerShape(16.dp),
+                                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                            ) {
+                                Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                    Icon(Icons.Default.Group, null, tint = MaterialTheme.colorScheme.onPrimaryContainer)
+                                    Icon(Icons.Default.Group, null, tint = MaterialTheme.colorScheme.primary)
                                     Column {
                                         Text("${people.size} kişi", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold,
-                                            color = MaterialTheme.colorScheme.onPrimaryContainer)
+                                            color = MaterialTheme.colorScheme.onSurface)
                                         Text("${state.activeCount} aktif · ${people.size - state.activeCount} pasif",
-                                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     }
                                 }
                             }
@@ -193,7 +195,8 @@ fun PeopleManagementScreen(
                             else Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 PeopleFilter.entries.forEach { filter ->
                                     FilterChip(selected = state.filter == filter, onClick = { onFilterChange(filter) },
-                                        label = { Text(filter.label) }, modifier = Modifier.testTag("people-filter-${filter.name}"))
+                                        label = { Text(filter.label) },
+                                        modifier = Modifier.heightIn(min = 48.dp).testTag("people-filter-${filter.name}"))
                                 }
                             }
                         }

@@ -1,13 +1,18 @@
 package com.example.paysnap.domain.parser
 
 import com.example.paysnap.domain.model.OcrBox
+import com.example.paysnap.domain.model.OcrElement
 import com.example.paysnap.domain.model.OcrLine
+import com.example.paysnap.domain.model.OcrPoint
 import com.example.paysnap.domain.model.OcrResult
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlin.math.cos
+import kotlin.math.roundToInt
+import kotlin.math.sin
 
 class ReceiptGeometryParserTest {
 
@@ -115,6 +120,220 @@ class ReceiptGeometryParserTest {
         )
         assertTrue(emptyResult.items.isEmpty())
         assertFalse(emptyResult.isTotalMatched)
+    }
+
+    @Test
+    fun parse_migrosFullReceipt_withDiscountAndPosFooter_extractsExact5ItemsAndTotal() {
+        val rows = listOf(
+            "MIGROS TICARET A.Ş.",
+            "E-ARŞIV FATURA",
+            "TARIH : 25/11/26 SAAT : 13:20",
+            "Fatura/İrsaliye Seri Sıra No: 17620041180261125",
+            "CALVE IKILI SET X1 *149,95",
+            "DUDOMI KORILI NOODLE X1 *84,50",
+            "% 30 % INDIRIM X1 *-25,35",
+            "MIGROS PLASTIK POSET %20 *1,00",
+            "PARLIAMENT MIDNIGHT %0 *125,00",
+            "ARA TOPLAM *335,10",
+            "TOPKDV *2,24",
+            "TOPLAM *335,10",
+            "ISLETME NO: 192707404",
+            "KASÍYER : 015",
+            "ORTAK POS 335. 10 TL",
+            "MONEY ILE BU FIŞINIZDE 25,35TL INDIRIMLI ALIŞVERIŞ",
+            "TOPLAM MAXIPUAN : 4,48 TL"
+        )
+        val lines = rows.mapIndexed { idx, text ->
+            val top = 20 + idx * 40
+            OcrLine(text = text, box = OcrBox(40, top, 760, top + 28))
+        }
+
+        val parsed = ReceiptGeometryParser.parse(
+            OcrResult(
+                fullText = rows.joinToString("\n"),
+                blocks = emptyList(),
+                lines = lines,
+                imageWidth = 800,
+                imageHeight = 900
+            )
+        )
+
+        assertEquals("MIGROS TICARET A.Ş.", parsed.merchantName)
+        assertEquals(5, parsed.items.size)
+        assertEquals("CALVE IKILI SET", parsed.items[0].name)
+        assertEquals(14995L, parsed.items[0].totalPriceKurus)
+        assertEquals("DUDOMI KORILI NOODLE", parsed.items[1].name)
+        assertEquals(8450L, parsed.items[1].totalPriceKurus)
+        assertEquals("% 30 % INDIRIM", parsed.items[2].name)
+        assertEquals(-2535L, parsed.items[2].totalPriceKurus)
+        assertEquals("MIGROS PLASTIK POSET", parsed.items[3].name)
+        assertEquals(100L, parsed.items[3].totalPriceKurus)
+        assertEquals("PARLIAMENT MIDNIGHT", parsed.items[4].name)
+        assertEquals(12500L, parsed.items[4].totalPriceKurus)
+
+        assertEquals(33510L, parsed.detectedTotalKurus)
+        assertEquals(33510L, parsed.calculatedTotalKurus)
+        assertTrue(parsed.isTotalMatched)
+        assertTrue("All 5 clean Migros items should have confidenceWarning = false", parsed.items.none { it.confidenceWarning })
+    }
+
+    @Test
+    fun parse_splitDecimalWithAttachedCurrency_and5DigitSerialRejection() {
+        val lines = listOf(
+            OcrLine("TEST MARKET", OcrBox(40, 20, 400, 48)),
+            OcrLine("SERI NO 17610041180261125", OcrBox(40, 70, 500, 98)),
+            OcrLine("VERGI 192.707.404", OcrBox(40, 110, 500, 138)),
+            OcrLine("CALVE IKILI SET 149, 95₺", OcrBox(40, 150, 500, 178)),
+            OcrLine("PARLIAMENT MIDNIGHT 125. 00TL", OcrBox(40, 190, 500, 218)),
+            OcrLine("TOPLAM 274. 95TL", OcrBox(40, 240, 500, 268))
+        )
+
+        val parsed = ReceiptGeometryParser.parse(OcrResult("", emptyList(), lines, 600, 400))
+        assertEquals(2, parsed.items.size)
+        assertEquals(14995L, parsed.items[0].totalPriceKurus)
+        assertEquals(12500L, parsed.items[1].totalPriceKurus)
+        assertEquals(27495L, parsed.detectedTotalKurus)
+        assertTrue(parsed.isTotalMatched)
+    }
+
+    @Test
+    fun parse_arithmeticScoredTotal_eliminatesSpoofedLoyaltyTotal() {
+        val lines = listOf(
+            OcrLine("MIGROS TICARET", OcrBox(40, 20, 400, 48)),
+            OcrLine("CALVE IKILI SET *149,95", OcrBox(40, 80, 500, 108)),
+            OcrLine("DUDOMI NOODLE *84,50", OcrBox(40, 120, 500, 148)),
+            OcrLine("TOPLAM *234,45", OcrBox(40, 180, 500, 208)),
+            OcrLine("KAZANILAN PUAN", OcrBox(40, 220, 500, 248)),
+            // Puan kelimesi başka satırda kalsa bile aritmetik puanlama 234,45'i seçmeli ve üstteki TOPLAM'ı ürün yapmamalı
+            OcrLine("TOPLAM 4,48", OcrBox(40, 260, 500, 288))
+        )
+
+        val parsed = ReceiptGeometryParser.parse(OcrResult("", emptyList(), lines, 600, 400))
+        assertEquals(23445L, parsed.detectedTotalKurus)
+        assertEquals(2, parsed.items.size)
+        assertTrue(parsed.items.none { it.name.contains("TOPLAM", ignoreCase = true) })
+        assertTrue(parsed.isTotalMatched)
+    }
+
+    private fun rotateRectLine(
+        text: String,
+        left: Int,
+        top: Int,
+        right: Int,
+        bottom: Int,
+        thetaDeg: Float,
+        cx: Float,
+        cy: Float,
+        includeAngle: Boolean,
+        includeCorners: Boolean
+    ): OcrLine {
+        val rad = Math.toRadians(thetaDeg.toDouble())
+        val cosT = cos(rad).toFloat()
+        val sinT = sin(rad).toFloat()
+
+        fun rot(x: Int, y: Int): OcrPoint {
+            val dx = x - cx
+            val dy = y - cy
+            return OcrPoint(
+                x = (cx + dx * cosT - dy * sinT).roundToInt(),
+                y = (cy + dx * sinT + dy * cosT).roundToInt()
+            )
+        }
+
+        val corners = listOf(
+            rot(left, top),
+            rot(right, top),
+            rot(right, bottom),
+            rot(left, bottom)
+        )
+        val minL = corners.minOf { it.x }
+        val minT = corners.minOf { it.y }
+        val maxR = corners.maxOf { it.x }
+        val maxB = corners.maxOf { it.y }
+
+        return OcrLine(
+            text = text,
+            box = OcrBox(minL, minT, maxR, maxB),
+            angleDegrees = if (includeAngle) thetaDeg else null,
+            cornerPoints = if (includeCorners) corners else emptyList()
+        )
+    }
+
+    @Test
+    fun parse_skewedBoundingBoxes_10To25Degrees_clustersRowsAccurately() {
+        val cx = 500f
+        val cy = 500f
+
+        for ((angle, useAngleField) in listOf(12.0f to true, 22.0f to false)) {
+            val lines = listOf(
+                rotateRectLine("KÖŞEBAŞI RESTORAN", 150, 120, 500, 150, angle, cx, cy, useAngleField, true),
+                rotateRectLine("2 AD LAHMACUN", 80, 220, 320, 250, angle, cx, cy, useAngleField, true),
+                rotateRectLine("*280,00", 720, 220, 880, 250, angle, cx, cy, useAngleField, true),
+                rotateRectLine("2x AYRAN", 80, 290, 260, 320, angle, cx, cy, useAngleField, true),
+                rotateRectLine("*40,00", 720, 290, 880, 320, angle, cx, cy, useAngleField, true),
+                rotateRectLine("GENEL TOPLAM", 80, 380, 320, 412, angle, cx, cy, useAngleField, true),
+                rotateRectLine("*320,00", 720, 380, 880, 412, angle, cx, cy, useAngleField, true)
+            )
+
+            val parsed = ReceiptGeometryParser.parse(OcrResult("", emptyList(), lines, 1000, 1000))
+            assertEquals("Failed for skew angle $angle", 2, parsed.items.size)
+            assertEquals("LAHMACUN", parsed.items[0].name)
+            assertEquals(28000L, parsed.items[0].totalPriceKurus)
+            assertEquals("AYRAN", parsed.items[1].name)
+            assertEquals(4000L, parsed.items[1].totalPriceKurus)
+            assertEquals(32000L, parsed.detectedTotalKurus)
+            assertTrue("Expected total matched at skew $angle", parsed.isTotalMatched)
+            assertTrue("Expected zero false warnings at skew $angle", parsed.items.none { it.confidenceWarning })
+        }
+    }
+
+    @Test
+    fun parse_ocrElementHorizontalGaps_separatesMiddleKdvColumn() {
+        val rowElements = listOf(
+            OcrElement("PARLIAMENT", OcrBox(50, 120, 190, 148)),
+            OcrElement("MIDNIGHT", OcrBox(200, 120, 310, 148)),
+            // Geniş yatay boşluk sonrası izole KDV sütunu
+            OcrElement("20", OcrBox(410, 120, 442, 148)),
+            // Geniş yatay boşluk sonrası fiyat sütunu
+            OcrElement("*125,00", OcrBox(560, 120, 680, 148))
+        )
+        val lines = listOf(
+            OcrLine("TEST MARKET", OcrBox(50, 30, 350, 60)),
+            OcrLine("PARLIAMENT MIDNIGHT 20 *125,00", OcrBox(50, 120, 680, 148), elements = rowElements),
+            OcrLine("TOPLAM *125,00", OcrBox(50, 200, 680, 228))
+        )
+
+        val parsed = ReceiptGeometryParser.parse(OcrResult("", emptyList(), lines, 750, 300))
+        assertEquals(1, parsed.items.size)
+        assertEquals("PARLIAMENT MIDNIGHT", parsed.items[0].name)
+        assertEquals(12500L, parsed.items[0].totalPriceKurus)
+        assertFalse(parsed.items[0].confidenceWarning)
+    }
+
+    @Test
+    fun parse_genuineUncertainty_flagsOnlyUncertainLine() {
+        val lines = listOf(
+            OcrLine("TEST KAFE", OcrBox(40, 20, 300, 48)),
+            // 0f ML Kit güveni "mevcut değil" demektir -> uyarı tetiklememeli
+            OcrLine("TEMIZ KAHVE 50,00", OcrBox(40, 80, 450, 108), confidence = 0f),
+            // Geçerli negatif indirim -> uyarı tetiklememeli
+            OcrLine("% 30 % INDIRIM *-15,00", OcrBox(40, 120, 450, 148), confidence = 0.90f),
+            // Harf->rakam OCR düzeltmeli fiyat -> uyarı tetiklemeli
+            OcrLine("SU 1O,OO", OcrBox(40, 160, 450, 188), confidence = 0.92f),
+            // Düşük ML Kit güven skoru (< 0.55f) -> uyarı tetiklemeli
+            OcrLine("PASTA 80,00", OcrBox(40, 200, 450, 228), confidence = 0.35f),
+            // İndirim anahtar kelimesi olmadan açıklanamayan negatif fiyat -> uyarı tetiklemeli
+            OcrLine("GARIP URUN -20,00", OcrBox(40, 240, 450, 268), confidence = 0.95f),
+            OcrLine("TOPLAM 105,00", OcrBox(40, 300, 450, 328))
+        )
+
+        val parsed = ReceiptGeometryParser.parse(OcrResult("", emptyList(), lines, 500, 400))
+        assertEquals(5, parsed.items.size)
+        assertFalse("confidence=0f clean item should not warn", parsed.items[0].confidenceWarning)
+        assertFalse("valid negative discount should not warn", parsed.items[1].confidenceWarning)
+        assertTrue("OCR letter-corrected price should warn", parsed.items[2].confidenceWarning)
+        assertTrue("low ML Kit confidence (0.35f) should warn", parsed.items[3].confidenceWarning)
+        assertTrue("unexplained negative price should warn", parsed.items[4].confidenceWarning)
     }
 }
 

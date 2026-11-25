@@ -3,6 +3,7 @@ package com.example.paysnap.ui.people
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -76,14 +77,24 @@ internal fun PersonNameDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = { submit() }, enabled = !busy, modifier = Modifier.testTag("person-save")) {
+            TextButton(
+                onClick = { submit() },
+                enabled = !busy,
+                modifier = Modifier.heightIn(min = 48.dp).testTag("person-save")
+            ) {
                 if (busy) {
                     CircularProgressIndicator(Modifier.size(18.dp))
                     Text("Sonuç bekleniyor", modifier = Modifier.padding(start = 8.dp))
                 } else Text("Kaydet")
             }
         },
-        dismissButton = { TextButton(onClick = onDismiss, enabled = !busy) { Text("Vazgeç") } }
+        dismissButton = {
+            TextButton(
+                onClick = onDismiss,
+                enabled = !busy,
+                modifier = Modifier.heightIn(min = 48.dp)
+            ) { Text("Vazgeç") }
+        }
     )
 }
 
@@ -99,8 +110,20 @@ internal fun DeactivatePersonDialog(person: PersonUiModel, busy: Boolean, failed
                 if (failed) PeopleErrorMessage("İşlem tamamlanamadı. Yeniden deneyebilirsin.")
             }
         },
-        confirmButton = { TextButton(onClick = onConfirm, enabled = !busy, modifier = Modifier.testTag("confirm-deactivate")) { Text("Pasifleştir") } },
-        dismissButton = { TextButton(onClick = onDismiss, enabled = !busy) { Text("Vazgeç") } }
+        confirmButton = {
+            TextButton(
+                onClick = onConfirm,
+                enabled = !busy,
+                modifier = Modifier.heightIn(min = 48.dp).testTag("confirm-deactivate")
+            ) { Text("Pasifleştir") }
+        },
+        dismissButton = {
+            TextButton(
+                onClick = onDismiss,
+                enabled = !busy,
+                modifier = Modifier.heightIn(min = 48.dp)
+            ) { Text("Vazgeç") }
+        }
     )
 }
 

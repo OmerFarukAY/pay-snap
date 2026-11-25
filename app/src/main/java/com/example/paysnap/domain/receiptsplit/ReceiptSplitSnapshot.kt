@@ -20,7 +20,10 @@ class ReceiptSplitSnapshot internal constructor(
     confidenceWarningItemIds: List<String>,
     totalWarnings: List<ReceiptTotalWarning>,
     val merchantName: String?,
-    val aiInsightNote: String?
+    val aiInsightNote: String?,
+    val discountKurus: Long = 0L,
+    val discountLabel: String? = null,
+    val grossTotalKurus: Long = Math.addExact(totalKurus, discountKurus)
 ) {
     // SplitLineItem contains immutable scalar fields; neither list is backed by source data.
     val lineItems: List<SplitLineItem> = Collections.unmodifiableList(ArrayList(lineItems))

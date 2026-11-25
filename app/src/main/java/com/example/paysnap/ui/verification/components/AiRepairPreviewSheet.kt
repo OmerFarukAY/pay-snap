@@ -1,5 +1,6 @@
 package com.example.paysnap.ui.verification.components
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -8,6 +9,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -26,6 +28,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
@@ -39,6 +42,8 @@ import androidx.compose.ui.unit.dp
 import com.example.paysnap.domain.ai.model.AiCorrectionResult
 import com.example.paysnap.domain.editor.ReceiptEditorState
 import com.example.paysnap.domain.model.ReceiptItem
+import com.example.paysnap.ui.theme.paySnapColors
+import com.example.paysnap.ui.theme.tabularNumbers
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -49,6 +54,7 @@ fun AiRepairPreviewSheet(
     onReject: () -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val paySnapColors = MaterialTheme.paySnapColors
 
     ModalBottomSheet(
         onDismissRequest = onReject,
@@ -62,16 +68,18 @@ fun AiRepairPreviewSheet(
             // Başlık
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.padding(bottom = 12.dp)
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 12.dp)
             ) {
                 Icon(
                     imageVector = Icons.Default.AutoAwesome,
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
+                    tint = paySnapColors.aiAccent,
                     modifier = Modifier.size(24.dp)
                 )
                 Spacer(modifier = Modifier.width(8.dp))
-                Column {
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = "Yapay Zeka Onarım Önizlemesi",
                         style = MaterialTheme.typography.titleMedium,
@@ -83,13 +91,23 @@ fun AiRepairPreviewSheet(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
+                IconButton(
+                    onClick = onReject,
+                    modifier = Modifier.size(48.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Close,
+                        contentDescription = "Kapat"
+                    )
+                }
             }
 
             // Karşılaştırma Kartı: Mevcut vs Gemini
             Card(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(12.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
+                shape = RoundedCornerShape(14.dp),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
             ) {
                 Row(
                     modifier = Modifier
@@ -110,14 +128,14 @@ fun AiRepairPreviewSheet(
                         )
                         Text(
                             text = "Toplam: ${currentState.formattedCalculatedTotal}",
-                            style = MaterialTheme.typography.bodySmall,
+                            style = MaterialTheme.typography.bodySmall.tabularNumbers(),
                             fontWeight = FontWeight.SemiBold
                         )
                         if (currentState.detectedTotalKurus != null) {
                             Text(
                                 text = "Fişteki: ${currentState.formattedDetectedTotal}",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.outline
+                                style = MaterialTheme.typography.labelSmall.tabularNumbers(),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                     }
@@ -138,7 +156,7 @@ fun AiRepairPreviewSheet(
                             text = "Gemini Önerisi",
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.primary
+                            color = paySnapColors.aiAccent
                         )
                         Text(
                             text = "${previewResult.items.size} Kalem",
@@ -146,15 +164,15 @@ fun AiRepairPreviewSheet(
                         )
                         Text(
                             text = "Kalemler: ${previewResult.formattedCalculatedTotal}",
-                            style = MaterialTheme.typography.bodySmall,
+                            style = MaterialTheme.typography.bodySmall.tabularNumbers(),
                             fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.primary
+                            color = paySnapColors.aiAccent
                         )
                         if (previewResult.aiDetectedTotalKurus != null) {
                             Text(
                                 text = "Fişteki: ${previewResult.formattedAiDetectedTotal}",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.outline
+                                style = MaterialTheme.typography.labelSmall.tabularNumbers(),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                     }
@@ -166,24 +184,24 @@ fun AiRepairPreviewSheet(
                 Spacer(modifier = Modifier.height(10.dp))
                 Card(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(10.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.8f))
+                    shape = RoundedCornerShape(12.dp),
+                    colors = CardDefaults.cardColors(containerColor = paySnapColors.warningContainer)
                 ) {
                     Row(
-                        modifier = Modifier.padding(10.dp),
+                        modifier = Modifier.padding(12.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Icon(
                             imageVector = Icons.Default.WarningAmber,
                             contentDescription = null,
-                            tint = MaterialTheme.colorScheme.error,
+                            tint = paySnapColors.warning,
                             modifier = Modifier.size(20.dp)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
                             text = "Yapay zekanın okuduğu kalemler toplamı (${previewResult.formattedCalculatedTotal}) ile fiş toplamı (${previewResult.formattedAiDetectedTotal}) uyuşmuyor. Lütfen kontrol ediniz.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onErrorContainer
+                            style = MaterialTheme.typography.bodySmall.tabularNumbers(),
+                            color = paySnapColors.onWarningContainer
                         )
                     }
                 }
@@ -209,7 +227,10 @@ fun AiRepairPreviewSheet(
                 }
             }
 
-            HorizontalDivider(modifier = Modifier.padding(vertical = 12.dp))
+            HorizontalDivider(
+                modifier = Modifier.padding(vertical = 12.dp),
+                color = MaterialTheme.colorScheme.outlineVariant
+            )
 
             // Aksiyon Butonları
             Row(
@@ -222,8 +243,8 @@ fun AiRepairPreviewSheet(
                     onClick = onReject,
                     modifier = Modifier
                         .weight(1f)
-                        .height(48.dp),
-                    shape = RoundedCornerShape(12.dp)
+                        .heightIn(min = 48.dp),
+                    shape = RoundedCornerShape(14.dp)
                 ) {
                     Icon(imageVector = Icons.Default.Close, contentDescription = null)
                     Spacer(modifier = Modifier.width(4.dp))
@@ -234,8 +255,8 @@ fun AiRepairPreviewSheet(
                     onClick = onAccept,
                     modifier = Modifier
                         .weight(1f)
-                        .height(48.dp),
-                    shape = RoundedCornerShape(12.dp)
+                        .heightIn(min = 48.dp),
+                    shape = RoundedCornerShape(14.dp)
                 ) {
                     Icon(imageVector = Icons.Default.Check, contentDescription = null)
                     Spacer(modifier = Modifier.width(4.dp))
@@ -248,9 +269,12 @@ fun AiRepairPreviewSheet(
 
 @Composable
 private fun PreviewItemRow(item: ReceiptItem) {
+    val paySnapColors = MaterialTheme.paySnapColors
+    val isDiscount = item.totalPriceKurus < 0L
     Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(8.dp),
+        shape = RoundedCornerShape(10.dp),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
     ) {
         Row(
@@ -264,20 +288,22 @@ private fun PreviewItemRow(item: ReceiptItem) {
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.weight(1f)
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(24.dp)
-                        .background(MaterialTheme.colorScheme.primaryContainer, CircleShape),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = "${item.quantity}x",
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer
-                    )
+                if (item.quantity > 1) {
+                    Box(
+                        modifier = Modifier
+                            .size(24.dp)
+                            .background(MaterialTheme.colorScheme.primaryContainer, CircleShape),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = "${item.quantity}x",
+                            style = MaterialTheme.typography.labelSmall.tabularNumbers(),
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(8.dp))
                 }
-                Spacer(modifier = Modifier.width(8.dp))
                 Text(
                     text = item.name,
                     style = MaterialTheme.typography.bodyMedium,
@@ -285,11 +311,13 @@ private fun PreviewItemRow(item: ReceiptItem) {
                 )
             }
 
+            Spacer(modifier = Modifier.width(12.dp))
+
             Text(
                 text = item.formattedTotalPrice,
-                style = MaterialTheme.typography.bodyMedium,
+                style = MaterialTheme.typography.bodyMedium.tabularNumbers(),
                 fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.primary
+                color = if (isDiscount) paySnapColors.success else MaterialTheme.colorScheme.onSurface
             )
         }
     }

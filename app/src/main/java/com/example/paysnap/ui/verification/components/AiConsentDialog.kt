@@ -1,5 +1,6 @@
 package com.example.paysnap.ui.verification.components
 
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material3.AlertDialog
@@ -9,7 +10,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import com.example.paysnap.ui.theme.paySnapColors
 
 @Composable
 fun AiConsentDialog(
@@ -22,7 +26,7 @@ fun AiConsentDialog(
             Icon(
                 imageVector = Icons.Default.CloudUpload,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary
+                tint = MaterialTheme.paySnapColors.aiAccent
             )
         },
         title = {
@@ -39,12 +43,18 @@ fun AiConsentDialog(
             )
         },
         confirmButton = {
-            Button(onClick = onConfirm) {
+            Button(
+                onClick = onConfirm,
+                modifier = Modifier.heightIn(min = 48.dp)
+            ) {
                 Text("Onayla ve Devam Et")
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier.heightIn(min = 48.dp)
+            ) {
                 Text("Vazgeç")
             }
         }

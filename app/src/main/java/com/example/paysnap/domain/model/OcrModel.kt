@@ -16,11 +16,34 @@ data class OcrBox(
 }
 
 /**
+ * Android framework bağımlılığı olmayan (pure Kotlin) piksel noktası.
+ */
+data class OcrPoint(
+    val x: Int,
+    val y: Int
+)
+
+/**
+ * Tek bir OCR kelime/token elemanı.
+ */
+data class OcrElement(
+    val text: String,
+    val box: OcrBox?,
+    val angleDegrees: Float? = null,
+    val confidence: Float? = null,
+    val cornerPoints: List<OcrPoint> = emptyList()
+)
+
+/**
  * Fiş üzerindeki tek bir metin satırı.
  */
 data class OcrLine(
     val text: String,
-    val box: OcrBox?
+    val box: OcrBox?,
+    val angleDegrees: Float? = null,
+    val confidence: Float? = null,
+    val cornerPoints: List<OcrPoint> = emptyList(),
+    val elements: List<OcrElement> = emptyList()
 )
 
 /**
@@ -29,7 +52,8 @@ data class OcrLine(
 data class OcrBlock(
     val text: String,
     val lines: List<OcrLine>,
-    val box: OcrBox?
+    val box: OcrBox?,
+    val cornerPoints: List<OcrPoint> = emptyList()
 )
 
 /**
@@ -41,6 +65,8 @@ data class OcrResult(
     val blocks: List<OcrBlock>,
     val lines: List<OcrLine>,
     val imageWidth: Int,
-    val imageHeight: Int
+    val imageHeight: Int,
+    val meanConfidence: Float? = null,
+    val skewAngleDegrees: Float = 0f
 )
 

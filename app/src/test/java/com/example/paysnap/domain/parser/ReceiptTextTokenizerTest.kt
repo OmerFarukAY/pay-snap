@@ -92,5 +92,42 @@ class ReceiptTextTokenizerTest {
         assertFalse(ReceiptTextTokenizer.isTotalLine("ARA TOPLAM 300,00"))
         assertFalse(ReceiptTextTokenizer.isTotalLine("TOPKDV 45,00"))
     }
+
+    @Test
+    fun normalizeAndBlacklist_nfdDiacriticsAndWordBoundaries() {
+        assertTrue(ReceiptTextTokenizer.isBlacklistedHeaderOrFooter("KASÍYER : 015"))
+        assertTrue(ReceiptTextTokenizer.isBlacklistedHeaderOrFooter("ĪRSALİYE NO: 123"))
+        assertTrue(ReceiptTextTokenizer.isBlacklistedHeaderOrFooter("ISLETME NO: 192707404"))
+        assertTrue(ReceiptTextTokenizer.isBlacklistedHeaderOrFooter("ETTN: ABC-123"))
+        assertTrue(ReceiptTextTokenizer.isBlacklistedHeaderOrFooter("E-ARŞIV FATURA"))
+        assertTrue(ReceiptTextTokenizer.isBlacklistedHeaderOrFooter("TERM. NO: EC481340"))
+        assertTrue(ReceiptTextTokenizer.isBlacklistedHeaderOrFooter("MONEY ILE BU FIŞINIZDE 25,35TL INDIRIMLI ALIŞVERIŞ"))
+        assertTrue(ReceiptTextTokenizer.isBlacklistedHeaderOrFooter("1559 1761/004/312 - 25/11/26 13:20 A2-04"))
+        assertTrue(ReceiptTextTokenizer.isBlacklistedHeaderOrFooter("XXXX X X x X KKKXXXX"))
+
+        assertFalse(ReceiptTextTokenizer.isBlacklistedHeaderOrFooter("ET DONER 250,00"))
+        assertFalse(ReceiptTextTokenizer.isBlacklistedHeaderOrFooter("500 ML SU 10,00"))
+        assertFalse(ReceiptTextTokenizer.isBlacklistedHeaderOrFooter("POSET 0,25"))
+        assertFalse(ReceiptTextTokenizer.isBlacklistedHeaderOrFooter("% 30 % INDIRIM"))
+    }
+
+    @Test
+    fun cleanItemName_preservesDiscountPercentAndStripsKdv() {
+        assertEquals("% 30 % INDIRIM", ReceiptTextTokenizer.cleanItemName("% 30 % INDIRIM"))
+        assertEquals("% 30 % INDIRIM", ReceiptTextTokenizer.cleanItemName("% 30 % INDIRIM X1"))
+        assertEquals("MIGROS PLASTIK POSET", ReceiptTextTokenizer.cleanItemName("MIGROS PLASTIK POSET %20"))
+        assertEquals("MIGROS PLASTIK POSET", ReceiptTextTokenizer.cleanItemName("MIGROS PLASTIK POSET 20"))
+        assertEquals("PARLIAMENT MIDNIGHT", ReceiptTextTokenizer.cleanItemName("PARLIAMENT MIDNIGHT 0"))
+        assertEquals("PARLIAMENT MIDNIGHT", ReceiptTextTokenizer.cleanItemName("PARLIAMENT MIDNIGHT X0"))
+        assertEquals("%100 DANA SUCUK", ReceiptTextTokenizer.cleanItemName("%100 DANA SUCUK"))
+    }
+
+    @Test
+    fun isTotalLine_rejectsLoyaltyAndOcrVariantTotals() {
+        assertFalse(ReceiptTextTokenizer.isTotalLine("TOPLAM MAXIPUAN : 4,48 TL"))
+        assertFalse(ReceiptTextTokenizer.isTotalLine("TOPLAM MAX1PUAN 4,48"))
+        assertFalse(ReceiptTextTokenizer.isTotalLine("KAZANILAN PUAN 0,50"))
+        assertFalse(ReceiptTextTokenizer.isTotalLine("TOPLAM CHIPPARA 12,00"))
+    }
 }
 

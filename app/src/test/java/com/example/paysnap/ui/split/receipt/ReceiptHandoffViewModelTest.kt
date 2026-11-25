@@ -120,6 +120,58 @@ class ReceiptHandoffViewModelTest {
         assertNull(restored.state.value.pending); assertFalse(restored.retry())
     }
 
+    @Test fun migrosDiscountedReceiptConfirmsCleanlyWithDiscountMetadata() {
+        val model = model()
+        val migros = ConfirmedReceipt(
+            items = listOf(
+                ReceiptItem("1", "CALVE IKILI SET", 1, 14995L),
+                ReceiptItem("2", "DUDOMI KORILI NOODLE", 1, 8450L),
+                ReceiptItem("3", "% 30 % INDIRIM", 1, -2535L),
+                ReceiptItem("4", "MIGROS PLASTIK POSET", 1, 100L),
+                ReceiptItem("5", "PARLIAMENT MIDNIGHT", 1, 12500L)
+            ),
+            merchantName = "MIGROS",
+            calculatedTotalKurus = 33510L,
+            detectedTotalKurus = 33510L,
+            isTotalMatched = true
+        )
+        assertTrue(model.confirm("migros-event", migros))
+        assertNull(model.state.value.notice)
+        val snapshot = model.state.value.pending!!.snapshot
+        assertEquals(listOf("1", "2", "4", "5"), snapshot.lineItems.map { it.id })
+        assertEquals(36045L, snapshot.grossTotalKurus)
+        assertEquals(2535L, snapshot.discountKurus)
+        assertEquals("% 30 % INDIRIM", snapshot.discountLabel)
+        assertEquals(33510L, snapshot.totalKurus)
+        assertTrue(snapshot.totalWarnings.isEmpty())
+    }
+
+    @Test fun negativeOnlyAndDiscountExceedingGrossFailHandoffAndAllowCorrectedRetry() {
+        val model = model()
+        assertFalse(model.confirm("neg", receipt(listOf(ReceiptItem("d", "İndirim", 1, -100L)), -100L)))
+        assertNull(model.state.value.pending)
+        assertEquals("Fiş aktarılamadı. Ürün bilgilerini kontrol edip yeniden onayla.", model.state.value.notice)
+
+        model.dismissNotice()
+        assertFalse(
+            model.confirm(
+                "excess",
+                receipt(listOf(ReceiptItem("p", "Ürün", 1, 100L), ReceiptItem("d", "İndirim", 1, -150L)), -50L)
+            )
+        )
+        assertNull(model.state.value.pending)
+        assertEquals("Fiş aktarılamadı. Ürün bilgilerini kontrol edip yeniden onayla.", model.state.value.notice)
+
+        assertTrue(
+            model.confirm(
+                "fixed",
+                receipt(listOf(ReceiptItem("p", "Ürün", 1, 100L), ReceiptItem("d", "İndirim", 1, -50L)), 50L)
+            )
+        )
+        assertNull(model.state.value.notice)
+        assertEquals(50L, model.state.value.pending!!.snapshot.totalKurus)
+    }
+
     private fun model() = ReceiptHandoffViewModel(SavedStateHandle())
     private fun receipt(items: List<ReceiptItem> = listOf(ReceiptItem("r1", "Ürün", 3, 100)), total: Long = 100) =
         ConfirmedReceipt(items, "Mekan", total, total, true)

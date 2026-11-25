@@ -5,8 +5,8 @@ import com.example.paysnap.domain.model.ReceiptItem
 import com.example.paysnap.domain.parser.ReceiptTextTokenizer
 import org.json.JSONArray
 import org.json.JSONObject
-import java.util.Locale
 import java.util.UUID
+import kotlin.math.abs
 
 /**
  * Gemini'den dönen yapılandırılmış JSON yanıtını inceleyen ve doğrulayan saf Kotlin ayrıştırıcı.
@@ -15,7 +15,21 @@ import java.util.UUID
 object AiResultParser {
 
     private const val MAX_STRING_LENGTH = 100
-    private const val MAX_PRICE_KURUS = 100_000_000L // 1.000.000,00 ₺ tavan sınır
+    private const val MAX_PRICE_KURUS = 100_000_000L // 1.000.000,00 ₺ tavan sınır (reddetme)
+    private const val MAX_REASONABLE_ITEM_PRICE_KURUS = 100_000_00L // 100.000,00 ₺ üzeri şüpheli
+
+    private val PLACEHOLDER_KEYWORDS = setOf(
+        "BELIRSIZ", "OKUNAMADI", "BILINMIYOR", "TANIMSIZ", "SILIK", "UNKNOWN", "UNREADABLE"
+    )
+
+    private data class CandidateAiItem(
+        val id: String,
+        val name: String,
+        val rawNameLength: Int,
+        val quantity: Int,
+        val priceKurus: Long,
+        val correctionApplied: Boolean
+    )
 
     fun parse(
         rawResponse: String?,
@@ -50,7 +64,7 @@ object AiResultParser {
                 return Result.failure(IllegalArgumentException("Yapay zeka yanıtında ürün listesi ('items') bulunamadı veya boş."))
             }
 
-            val parsedItems = mutableListOf<ReceiptItem>()
+            val candidates = mutableListOf<CandidateAiItem>()
 
             for (i in 0 until itemsArray.length()) {
                 val itemObj = itemsArray.optJSONObject(i) ?: continue
@@ -79,29 +93,57 @@ object AiResultParser {
                     continue
                 }
 
-                // Aşırı büyük fiyat (1 milyon TL üzeri çöp/halüsinasyon)
-                if (priceKurus > MAX_PRICE_KURUS) {
+                // Aşırı büyük mutlak fiyat (1 milyon TL üzeri çöp/halüsinasyon)
+                if (abs(priceKurus) > MAX_PRICE_KURUS) {
                     continue
                 }
 
                 // Negatif fiyat kuralı: Yalnızca açık indirim/iade durumunda kabul edilir
-                if (priceKurus < 0L && !isLegitimateDiscount(name, priceText)) {
+                if (priceKurus < 0L && !ReceiptTextTokenizer.isDiscountLine(name)) {
                     continue
                 }
 
-                parsedItems.add(
-                    ReceiptItem(
+                candidates.add(
+                    CandidateAiItem(
                         id = idProvider(),
                         name = name,
+                        rawNameLength = rawName.length,
                         quantity = quantity,
-                        totalPriceKurus = priceKurus,
-                        confidenceWarning = true // AI kalemleri inceleme gerektirir
+                        priceKurus = priceKurus,
+                        correctionApplied = parseResult.correctionApplied
                     )
                 )
             }
 
-            if (parsedItems.isEmpty()) {
+            if (candidates.isEmpty()) {
                 return Result.failure(IllegalArgumentException("Yapay zeka yanıtında geçerli kurallara uyan bir ürün satırı bulunamadı."))
+            }
+
+            val calculatedTotalKurus = candidates.sumOf { it.priceKurus }
+            val positiveSum = candidates.filter { it.priceKurus > 0L }.sumOf { it.priceKurus }
+            val hasKnownTotalMismatch = detectedTotalKurus != null && detectedTotalKurus != calculatedTotalKurus
+
+            val parsedItems = candidates.map { candidate ->
+                val isTruncatedName = candidate.rawNameLength > MAX_STRING_LENGTH
+                val isAmbiguousName = candidate.name.count { it.isLetter() } < 2 ||
+                    (candidate.name.length <= 2 && !ReceiptTextTokenizer.isKnownShortItemName(candidate.name)) ||
+                    isUncertaintyPlaceholder(candidate.name)
+                val isSuspiciousPrice = abs(candidate.priceKurus) > MAX_REASONABLE_ITEM_PRICE_KURUS ||
+                    (candidate.priceKurus < 0L && abs(candidate.priceKurus) > positiveSum)
+
+                val confidenceWarning = hasKnownTotalMismatch ||
+                    candidate.correctionApplied ||
+                    isTruncatedName ||
+                    isAmbiguousName ||
+                    isSuspiciousPrice
+
+                ReceiptItem(
+                    id = candidate.id,
+                    name = candidate.name,
+                    quantity = candidate.quantity,
+                    totalPriceKurus = candidate.priceKurus,
+                    confidenceWarning = confidenceWarning
+                )
             }
 
             Result.success(
@@ -114,6 +156,13 @@ object AiResultParser {
         } catch (e: Exception) {
             Result.failure(IllegalArgumentException("Yapay zeka yanıtı JSON şemasına uymuyor: ${e.message}", e))
         }
+    }
+
+    private fun isUncertaintyPlaceholder(name: String): Boolean {
+        if (name.contains('?')) return true
+        val normalized = ReceiptTextTokenizer.normalizeForComparison(name)
+        val tokens = normalized.split(Regex("""[^A-Z0-9]+""")).filter { it.isNotBlank() }
+        return tokens.any { it in PLACEHOLDER_KEYWORDS }
     }
 
     /**
@@ -131,17 +180,5 @@ object AiResultParser {
             content = content.substring(0, content.length - 3)
         }
         return content.trim()
-    }
-
-    private fun isLegitimateDiscount(name: String, priceText: String): Boolean {
-        val upper = name.uppercase(Locale.forLanguageTag("tr-TR"))
-        return upper.contains("İNDİRİM") ||
-                upper.contains("INDIRIM") ||
-                upper.contains("DISCOUNT") ||
-                upper.contains("İADE") ||
-                upper.contains("IADE") ||
-                upper.contains("KAMPANYA") ||
-                upper.contains("ISKONTO") ||
-                upper.contains("TENZILAT")
     }
 }

@@ -1,5 +1,6 @@
 package com.example.paysnap.ui.groups
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -9,6 +10,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.Group
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -18,7 +20,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -75,34 +76,29 @@ fun GroupManagementScreen(
             if (completion.succeeded) close() else failed = true
         }
     }
-    Scaffold(modifier = modifier, containerColor = MaterialTheme.colorScheme.background,
-        bottomBar = {
-            Surface(color = MaterialTheme.colorScheme.background) {
-                Box(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 12.dp),
-                    contentAlignment = Alignment.CenterEnd) {
-                    Button(onClick = { open("CREATE") }, enabled = enabled, shape = RoundedCornerShape(18.dp),
-                        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 16.dp),
-                        modifier = Modifier.testTag("group-create")) {
-                        Icon(Icons.Default.Add, null)
-                        Text("Grup oluştur", Modifier.padding(start = 8.dp))
-                    }
-                }
+    Scaffold(
+        modifier = modifier,
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        containerColor = MaterialTheme.colorScheme.background,
+        floatingActionButton = {
+            Button(
+                onClick = { open("CREATE") },
+                enabled = enabled,
+                shape = RoundedCornerShape(16.dp),
+                contentPadding = PaddingValues(horizontal = 20.dp, vertical = 14.dp),
+                modifier = Modifier.heightIn(min = 48.dp).testTag("group-create")
+            ) {
+                Icon(Icons.Default.Add, null)
+                Text("Grup oluştur", Modifier.padding(start = 8.dp))
             }
         }
     ) { padding ->
         Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.TopCenter) {
-            LazyColumn(Modifier.widthIn(max = 680.dp).fillMaxWidth().testTag("groups-list"),
-                contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 24.dp, bottom = 24.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                item(key = "header") {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("PAY SNAP / BİRLİKTE", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-                        Text("Gruplar", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold,
-                            modifier = Modifier.semantics { heading() })
-                        Text("Birlikte hesap paylaştığın grupları yönet.", style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                }
+            LazyColumn(
+                Modifier.widthIn(max = 680.dp).fillMaxWidth().testTag("groups-list"),
+                contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 112.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
                 if (busy) item(key = "saving") {
                     Column(Modifier.semantics { liveRegion = LiveRegionMode.Polite }) {
                         LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -123,12 +119,23 @@ fun GroupManagementScreen(
                     }
                     else -> {
                         item(key = "summary") {
-                            Surface(color = MaterialTheme.colorScheme.primaryContainer, shape = RoundedCornerShape(20.dp)) {
-                                Column(Modifier.fillMaxWidth().padding(18.dp)) {
-                                    Text("${groups.size} grup", style = MaterialTheme.typography.titleMedium,
-                                        color = MaterialTheme.colorScheme.onPrimaryContainer)
-                                    Text("Paylaşacağın insanlar, bir arada.", style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onPrimaryContainer)
+                            Surface(
+                                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                                shape = RoundedCornerShape(16.dp)
+                            ) {
+                                Row(
+                                    Modifier.fillMaxWidth().padding(16.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                ) {
+                                    Icon(Icons.Default.Group, null, tint = MaterialTheme.colorScheme.primary)
+                                    Column {
+                                        Text("${groups.size} grup", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold,
+                                            color = MaterialTheme.colorScheme.onSurface)
+                                        Text("Paylaşacağın insanlar, bir arada.", style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
                                 }
                             }
                         }

@@ -1,7 +1,10 @@
 package com.example.paysnap.ui.verification.components
 
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -56,6 +59,8 @@ fun SetDetectedTotalDialog(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
 
+                Spacer(modifier = Modifier.height(12.dp))
+
                 OutlinedTextField(
                     value = totalText,
                     onValueChange = { totalText = it },
@@ -85,7 +90,8 @@ fun SetDetectedTotalDialog(
                     onDismissRequest()
                 },
                 enabled = isSaveEnabled,
-                shape = RoundedCornerShape(10.dp)
+                modifier = Modifier.heightIn(min = 48.dp),
+                shape = RoundedCornerShape(12.dp)
             ) {
                 Text("Kaydet")
             }
@@ -93,7 +99,8 @@ fun SetDetectedTotalDialog(
         dismissButton = {
             OutlinedButton(
                 onClick = onDismissRequest,
-                shape = RoundedCornerShape(10.dp)
+                modifier = Modifier.heightIn(min = 48.dp),
+                shape = RoundedCornerShape(12.dp)
             ) {
                 Text("İptal")
             }

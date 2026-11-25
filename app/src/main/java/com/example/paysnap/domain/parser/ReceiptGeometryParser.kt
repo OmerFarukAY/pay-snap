@@ -2,12 +2,18 @@ package com.example.paysnap.domain.parser
 
 import com.example.paysnap.domain.model.OcrBox
 import com.example.paysnap.domain.model.OcrLine
+import com.example.paysnap.domain.model.OcrPoint
 import com.example.paysnap.domain.model.OcrResult
 import com.example.paysnap.domain.model.ParsedReceipt
 import com.example.paysnap.domain.model.ReceiptItem
 import kotlin.math.abs
+import kotlin.math.atan2
+import kotlin.math.cos
+import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.roundToInt
+import kotlin.math.sin
 
 /**
  * Satır kümeleme sırasında aynı yatay hizada birleştirilen satır modeli.
@@ -23,116 +29,87 @@ data class ClusteredRow(
 object ReceiptGeometryParser {
 
     private const val MAX_REASONABLE_PRICE_KURUS = 100_000_00L // 100.000 TL üzeri şüpheli
+    private const val LOW_MLKIT_CONFIDENCE_THRESHOLD = 0.55f
+    private const val MAX_DE_ROTATE_SKEW_DEGREES = 45.0f
+    private const val MIN_ACTIVE_SKEW_DEGREES = 0.5f
+
+    private val SPLIT_DECIMAL_REGEX = Regex("""(\d+)\s*([.,])\s*(\d{2})(?=\s|$|(?i:TL|TI|T1)|₺|\*)""")
+    private val DISCOUNT_MINUS_SPACE_REGEX = Regex("""([*\s]|^)-\s+(\d)""")
+    private val DATE_TOKEN_REGEX = Regex("""^\d{2}[./]\d{2}[./]\d{2,4}$""")
+    private val KDV_COLUMN_REGEX = Regex("""^(?:%?\s*(?:0|1|8|10|18|20)|[xX]\s*(?:0|1|8|10|18|20))$""")
+    private val CURRENCY_EDGE_REGEX = Regex("""^(?:[*\s₺\-]|(?i:TL|TI|T1))+|(?:[*\s₺\-]|(?i:TL|TI|T1))+$""")
+
+    private data class SkewSample(
+        val angleDeg: Float,
+        val weight: Float
+    )
+
+    private data class DerotatedGeometry(
+        val left: Float,
+        val top: Float,
+        val right: Float,
+        val bottom: Float,
+        val centerX: Float,
+        val centerY: Float,
+        val height: Float
+    )
+
+    private data class TotalCandidate(
+        val rowIndex: Int,
+        val price: ExtractedPrice
+    )
 
     /**
-     * Ham OCR kutularını Y-ekseni kümeleme ve Regex tokenizer ile analiz ederek [ParsedReceipt] üretir.
+     * Ham OCR kutularını eğiklik-bağımsız 2D kümeleme ve Regex tokenizer ile analiz ederek [ParsedReceipt] üretir.
      * Pure Kotlin sınıfıdır; Android framework bağımlılığı içermez.
-     *
-     * Önemli Kısıt (Skew Limitation):
-     * 15 dereceden fazla eğik açıyla çekilen fişlerde sol ve sağ sütunların Y-merkezleri kayabilir.
-     * Fişlerin dik veya makul eğiklikte (0-15 derece) çekildiği varsayılır.
      */
     fun parse(ocrResult: OcrResult): ParsedReceipt {
         if (ocrResult.lines.isEmpty()) {
             return ParsedReceipt()
         }
 
-        // 1. Aşama: Y-Ekseni Satır Kümeleme (Vertical Centroid Clustering)
-        val clusteredRows = clusterLinesIntoRows(ocrResult.lines)
-
-        // 2. Aşama: Resmi Toplamın Tespiti (En alttaki TOPLAM satırı)
-        var detectedTotalKurus: Long? = null
-        var totalRowIndex = -1
-
-        for (i in clusteredRows.indices.reversed()) {
-            val row = clusteredRows[i]
-            if (ReceiptTextTokenizer.isTotalLine(row.rowText)) {
-                val price = extractPriceFromRow(row.rowText)
-                if (price != null) {
-                    detectedTotalKurus = price.kurus
-                    totalRowIndex = i
-                    break
-                }
-            }
+        val validLines = ocrResult.lines.filter { it.box != null && it.text.isNotBlank() }
+        if (validLines.isEmpty()) {
+            return ParsedReceipt(rawOcrText = ocrResult.fullText.ifBlank { null })
         }
 
-        // 3. Aşama: Başlık (Merchant Name) Sezgisel Çıkarımı
+        val thetaDeg = estimateSkewAngleDegrees(validLines)
+        val (pivotX, pivotY) = resolveRotationPivot(validLines, ocrResult.imageWidth, ocrResult.imageHeight)
+
+        // 1. Aşama: Eğiklik-Bağımsız Y-Ekseni Satır Kümeleme
+        val clusteredRows = clusterLinesIntoRows(
+            lines = ocrResult.lines,
+            imageWidth = ocrResult.imageWidth,
+            imageHeight = ocrResult.imageHeight
+        )
+        if (clusteredRows.isEmpty()) {
+            return ParsedReceipt(rawOcrText = ocrResult.fullText.ifBlank { null })
+        }
+
+        // 2. Aşama: Başlık (Merchant Name) Sezgisel Çıkarımı
         val merchantName = extractMerchantName(clusteredRows)
 
+        // 3. Aşama: POS/Sadakat Alt Bilgi Sınırı ve Aritmetik Puanlamalı TOPLAM Tespiti
+        val footerCutoff = findFooterCutoffIndex(clusteredRows)
+        val (detectedTotalKurus, totalRowIndex) = selectBestTotalCandidate(
+            clusteredRows = clusteredRows,
+            footerCutoff = footerCutoff,
+            merchantName = merchantName,
+            thetaDeg = thetaDeg,
+            pivotX = pivotX,
+            pivotY = pivotY
+        )
+
         // 4. Aşama: Ürün Satırlarının Ayrıştırılması ve Multi-line Birleştirme
-        val items = mutableListOf<ReceiptItem>()
-        var i = 0
-        val upperLimit = if (totalRowIndex != -1) totalRowIndex else clusteredRows.size
-
-        while (i < upperLimit) {
-            val currentRow = clusteredRows[i]
-            val rowText = currentRow.rowText.trim()
-
-            // Çöp ve başlık satırlarını atla
-            if (ReceiptTextTokenizer.isBlacklistedHeaderOrFooter(rowText)) {
-                i++
-                continue
-            }
-
-            // Restoran adı olarak seçilen başlık satırını ürün olarak işleme
-            if (merchantName != null && rowText.equals(merchantName, ignoreCase = true)) {
-                i++
-                continue
-            }
-
-            val priceResult = extractPriceFromRow(rowText)
-
-            if (priceResult != null) {
-                // Fiyat bu satırda var
-                val nameAndQtyPart = removePriceFromRow(rowText, priceResult.rawToken)
-                val qtyName = ReceiptTextTokenizer.extractQuantityAndName(nameAndQtyPart)
-
-                if (qtyName.name.length >= 2) {
-                    val finalPrice = qtyName.explicitTotalKurus ?: priceResult.kurus
-                    val isZeroOrHuge = finalPrice <= 0L || finalPrice > MAX_REASONABLE_PRICE_KURUS
-
-                    items.add(
-                        ReceiptItem(
-                            name = qtyName.name,
-                            quantity = qtyName.quantity,
-                            totalPriceKurus = finalPrice,
-                            confidenceWarning = priceResult.correctionApplied || isZeroOrHuge
-                        )
-                    )
-                }
-                i++
-            } else {
-                // Fiyat bu satırda YOK. Çok satırlı ürün (multi-line item) kontrolü:
-                // Bir sonraki satırda fiyat var mı ve ikinci satır sadece adet/fiyat devamı mı?
-                if (i + 1 < upperLimit) {
-                    val nextRow = clusteredRows[i + 1]
-                    val nextPriceResult = extractPriceFromRow(nextRow.rowText)
-
-                    if (nextPriceResult != null) {
-                        val nextNamePart = removePriceFromRow(nextRow.rowText, nextPriceResult.rawToken)
-                        val nextQtyName = ReceiptTextTokenizer.extractQuantityAndName(nextNamePart)
-
-                        // Devam satırı olması için ikinci satırın kendi müstakil ürün adı olmamalıdır
-                        if (nextQtyName.name.isBlank() || nextQtyName.name.length <= 2) {
-                            val combinedName = ReceiptTextTokenizer.cleanItemName(rowText)
-                            if (combinedName.length >= 2) {
-                                items.add(
-                                    ReceiptItem(
-                                        name = combinedName,
-                                        quantity = nextQtyName.quantity,
-                                        totalPriceKurus = nextPriceResult.kurus,
-                                        confidenceWarning = true // Multi-line birleştirme uyarısı
-                                    )
-                                )
-                                i += 2
-                                continue
-                            }
-                        }
-                    }
-                }
-                i++
-            }
-        }
+        val upperLimit = if (totalRowIndex != -1) totalRowIndex else footerCutoff
+        val items = extractItems(
+            clusteredRows = clusteredRows,
+            upperLimit = upperLimit,
+            merchantName = merchantName,
+            thetaDeg = thetaDeg,
+            pivotX = pivotX,
+            pivotY = pivotY
+        )
 
         return ParsedReceipt(
             merchantName = merchantName,
@@ -143,52 +120,293 @@ object ReceiptGeometryParser {
         )
     }
 
-    /**
-     * Kutuları dikey merkezlerine (centerY) göre sıralar ve her kutuyu mevcut satırın
-     * ağırlıklı dikey span ve meanCenterY değerine göre kümeleyerek dikey kaymayı (drift) önler.
-     */
-    fun clusterLinesIntoRows(lines: List<OcrLine>): List<ClusteredRow> {
-        val validLines = lines.filter { it.box != null && it.text.isNotBlank() }
-            .sortedBy { it.box!!.centerY }
+    private fun extractItems(
+        clusteredRows: List<ClusteredRow>,
+        upperLimit: Int,
+        merchantName: String?,
+        thetaDeg: Float,
+        pivotX: Float,
+        pivotY: Float
+    ): List<ReceiptItem> {
+        val items = mutableListOf<ReceiptItem>()
+        var i = 0
+        val safeUpper = upperLimit.coerceIn(0, clusteredRows.size)
 
+        while (i < safeUpper) {
+            val currentRow = clusteredRows[i]
+            val rawRowText = currentRow.rowText.trim()
+
+            // Çöp, başlık ve resmi toplam satırlarını atla
+            if (ReceiptTextTokenizer.isBlacklistedHeaderOrFooter(rawRowText) ||
+                ReceiptTextTokenizer.isTotalLine(rawRowText)
+            ) {
+                i++
+                continue
+            }
+
+            // İşletme adı olarak seçilen başlık satırını ürün olarak işleme
+            if (merchantName != null && rawRowText.equals(merchantName, ignoreCase = true)) {
+                i++
+                continue
+            }
+
+            val rowText = buildRowTextForItemExtraction(currentRow, thetaDeg, pivotX, pivotY)
+            val priceResult = extractPriceFromRow(rowText)
+
+            if (priceResult != null) {
+                val nameAndQtyPart = removePriceFromRow(rowText, priceResult.rawToken)
+                val qtyName = ReceiptTextTokenizer.extractQuantityAndName(nameAndQtyPart)
+
+                val hasEnoughLetters = qtyName.name.count { it.isLetter() } >= 2 ||
+                    ReceiptTextTokenizer.isKnownShortItemName(qtyName.name)
+                if (qtyName.name.length >= 2 && hasEnoughLetters) {
+                    val finalPrice = qtyName.explicitTotalKurus ?: priceResult.kurus
+                    val isDiscount = ReceiptTextTokenizer.isDiscountLine(qtyName.name) ||
+                        ReceiptTextTokenizer.isDiscountLine(rowText)
+
+                    val isInvalidZeroOrHuge = finalPrice == 0L || abs(finalPrice) > MAX_REASONABLE_PRICE_KURUS
+                    val isUnexplainedNegative = finalPrice < 0L && !isDiscount
+                    val isLowOcrConfidence = currentRow.boxes.any {
+                        it.confidence != null && it.confidence > 0f && it.confidence < LOW_MLKIT_CONFIDENCE_THRESHOLD
+                    }
+                    val isShortAmbiguousName = qtyName.name.length <= 2 &&
+                        !ReceiptTextTokenizer.isKnownShortItemName(qtyName.name)
+
+                    val hasUncertainty = priceResult.correctionApplied ||
+                        isInvalidZeroOrHuge ||
+                        isUnexplainedNegative ||
+                        isLowOcrConfidence ||
+                        isShortAmbiguousName
+
+                    items.add(
+                        ReceiptItem(
+                            name = qtyName.name,
+                            quantity = qtyName.quantity,
+                            totalPriceKurus = finalPrice,
+                            confidenceWarning = hasUncertainty
+                        )
+                    )
+                }
+                i++
+            } else {
+                // Fiyat bu satırda YOK. Çok satırlı ürün (multi-line item) kontrolü:
+                if (i + 1 < safeUpper) {
+                    val nextRow = clusteredRows[i + 1]
+                    val nextRawText = nextRow.rowText.trim()
+                    if (!ReceiptTextTokenizer.isTotalLine(nextRawText) &&
+                        !ReceiptTextTokenizer.isBlacklistedHeaderOrFooter(nextRawText)
+                    ) {
+                        val nextText = buildRowTextForItemExtraction(nextRow, thetaDeg, pivotX, pivotY)
+                        val nextPriceResult = extractPriceFromRow(nextText)
+
+                        if (nextPriceResult != null) {
+                            val nextNamePart = removePriceFromRow(nextText, nextPriceResult.rawToken)
+                            val nextQtyName = ReceiptTextTokenizer.extractQuantityAndName(nextNamePart)
+
+                            // Devam satırı olması için ikinci satırın kendi müstakil ürün adı olmamalıdır
+                            if (nextQtyName.name.isBlank() || nextQtyName.name.length <= 2) {
+                                val combinedName = ReceiptTextTokenizer.cleanItemName(rowText)
+                                val hasCombinedLetters = combinedName.count { it.isLetter() } >= 2 ||
+                                    ReceiptTextTokenizer.isKnownShortItemName(combinedName)
+                                if (combinedName.length >= 2 && hasCombinedLetters) {
+                                    val mergedPrice = nextQtyName.explicitTotalKurus ?: nextPriceResult.kurus
+                                    items.add(
+                                        ReceiptItem(
+                                            name = combinedName,
+                                            quantity = nextQtyName.quantity,
+                                            totalPriceKurus = mergedPrice,
+                                            confidenceWarning = true // Multi-line birleştirme uyarısı
+                                        )
+                                    )
+                                    i += 2
+                                    continue
+                                }
+                            }
+                        }
+                    }
+                }
+                i++
+            }
+        }
+        return items
+    }
+
+    private fun findFooterCutoffIndex(clusteredRows: List<ClusteredRow>): Int {
+        var seenBodyContent = false
+        for (i in clusteredRows.indices) {
+            val rowText = clusteredRows[i].rowText.trim()
+            if (seenBodyContent && ReceiptTextTokenizer.isPosOrLoyaltyFooterCutoff(rowText)) {
+                return i
+            }
+            val normalized = ReceiptTextTokenizer.normalizeForComparison(rowText)
+            if ((!ReceiptTextTokenizer.isBlacklistedHeaderOrFooter(rowText) && extractPriceFromRow(rowText) != null) ||
+                ReceiptTextTokenizer.isTotalLine(rowText) ||
+                normalized.contains("ARA TOPLAM")
+            ) {
+                seenBodyContent = true
+            }
+        }
+        return clusteredRows.size
+    }
+
+    private fun selectBestTotalCandidate(
+        clusteredRows: List<ClusteredRow>,
+        footerCutoff: Int,
+        merchantName: String?,
+        thetaDeg: Float,
+        pivotX: Float,
+        pivotY: Float
+    ): Pair<Long?, Int> {
+        val primaryCandidates = mutableListOf<TotalCandidate>()
+        for (i in 0 until footerCutoff) {
+            val row = clusteredRows[i]
+            if (ReceiptTextTokenizer.isTotalLine(row.rowText)) {
+                val price = extractPriceFromRow(row.rowText)
+                if (price != null && price.kurus > 0L) {
+                    primaryCandidates.add(TotalCandidate(i, price))
+                }
+            }
+        }
+
+        val candidates = if (primaryCandidates.isNotEmpty()) {
+            primaryCandidates
+        } else {
+            val fallbackCandidates = mutableListOf<TotalCandidate>()
+            for (i in footerCutoff until clusteredRows.size) {
+                val row = clusteredRows[i]
+                if (ReceiptTextTokenizer.isTotalLine(row.rowText) && !hasLoyaltyContext(clusteredRows, i)) {
+                    val price = extractPriceFromRow(row.rowText)
+                    if (price != null && price.kurus > 0L) {
+                        fallbackCandidates.add(TotalCandidate(i, price))
+                    }
+                }
+            }
+            fallbackCandidates
+        }
+
+        if (candidates.isEmpty()) return null to -1
+        if (candidates.size == 1) return candidates[0].price.kurus to candidates[0].rowIndex
+
+        var bestCandidate = candidates[0]
+        var bestScore = Int.MIN_VALUE
+
+        for (candidate in candidates) {
+            val idx = candidate.rowIndex
+            val priceKurus = candidate.price.kurus
+            val tentativeItems = extractItems(
+                clusteredRows = clusteredRows,
+                upperLimit = idx,
+                merchantName = merchantName,
+                thetaDeg = thetaDeg,
+                pivotX = pivotX,
+                pivotY = pivotY
+            )
+            val tentativeSum = tentativeItems.sumOf { it.totalPriceKurus }
+
+            var score = idx // Eşitlik halinde en alttaki toplam tercih edilir
+            if (tentativeItems.isNotEmpty()) {
+                val tolerance = max(100L, priceKurus / 20L)
+                if (tentativeSum == priceKurus) {
+                    score += 1000
+                } else if (abs(tentativeSum - priceKurus) <= tolerance) {
+                    score += 300
+                }
+            }
+
+            if (hasLoyaltyContext(clusteredRows, idx)) {
+                score -= 500
+            }
+
+            val normRow = ReceiptTextTokenizer.normalizeForComparison(clusteredRows[idx].rowText)
+            if (normRow.contains("GENEL TOPLAM") || normRow.contains("ODENECEK")) {
+                score += 100
+            }
+
+            if (score > bestScore) {
+                bestScore = score
+                bestCandidate = candidate
+            }
+        }
+
+        return bestCandidate.price.kurus to bestCandidate.rowIndex
+    }
+
+    private fun hasLoyaltyContext(clusteredRows: List<ClusteredRow>, idx: Int): Boolean {
+        val start = max(0, idx - 1)
+        val end = min(clusteredRows.lastIndex, idx + 1)
+        for (j in start..end) {
+            val norm = ReceiptTextTokenizer.normalizeForComparison(clusteredRows[j].rowText)
+            if (norm.contains("PUAN") ||
+                norm.contains("KAZANILAN") ||
+                norm.contains("MAXI") ||
+                norm.contains("CHIPPARA") ||
+                norm.contains("KART")
+            ) {
+                return true
+            }
+        }
+        return false
+    }
+
+    /**
+     * Kutuları eğiklik açısına göre ters döndürülmüş dikey merkezlerine göre sıralar ve
+     * dinamik satır yüksekliği toleransıyla yatay satırlara kümeler.
+     */
+    fun clusterLinesIntoRows(
+        lines: List<OcrLine>,
+        imageWidth: Int = 0,
+        imageHeight: Int = 0
+    ): List<ClusteredRow> {
+        val validLines = lines.filter { it.box != null && it.text.isNotBlank() }
         if (validLines.isEmpty()) return emptyList()
 
-        class MutableRowCluster(
-            val rowLines: MutableList<OcrLine>,
-            var minTop: Int,
-            var maxBottom: Int,
-            var totalCenterY: Float
-        ) {
-            val meanCenterY: Float get() = totalCenterY / rowLines.size
-            val height: Int get() = max(1, maxBottom - minTop)
+        val thetaDeg = estimateSkewAngleDegrees(validLines)
+        val (pivotX, pivotY) = resolveRotationPivot(validLines, imageWidth, imageHeight)
 
-            fun addLine(line: OcrLine) {
-                val box = line.box!!
-                rowLines.add(line)
-                minTop = min(minTop, box.top)
-                maxBottom = max(maxBottom, box.bottom)
-                totalCenterY += box.centerY
+        val entries = validLines.map { line ->
+            line to derotateLineGeometry(line, thetaDeg, pivotX, pivotY)
+        }.sortedBy { it.second.centerY }
+
+        val medianLineHeight = computeMedian(entries.map { it.second.height }).coerceAtLeast(8f)
+
+        class MutableRowCluster(
+            val items: MutableList<Pair<OcrLine, DerotatedGeometry>>,
+            var minTopD: Float,
+            var maxBottomD: Float,
+            var totalCenterY: Float,
+            var minTopRaw: Int,
+            var maxBottomRaw: Int
+        ) {
+            val meanCenterY: Float get() = totalCenterY / items.size
+            val heightD: Float get() = max(1f, maxBottomD - minTopD)
+
+            fun addLine(pair: Pair<OcrLine, DerotatedGeometry>) {
+                val (line, geom) = pair
+                val rawBox = line.box!!
+                items.add(pair)
+                minTopD = min(minTopD, geom.top)
+                maxBottomD = max(maxBottomD, geom.bottom)
+                totalCenterY += geom.centerY
+                minTopRaw = min(minTopRaw, rawBox.top)
+                maxBottomRaw = max(maxBottomRaw, rawBox.bottom)
             }
         }
 
         val clusters = mutableListOf<MutableRowCluster>()
 
-        for (line in validLines) {
-            val box = line.box!!
+        for (pair in entries) {
+            val geom = pair.second
             var matchedCluster: MutableRowCluster? = null
             var bestCenterDiff = Float.MAX_VALUE
 
             for (cluster in clusters) {
-                val meanH = cluster.height
-                val boxH = box.height
-                val centerDiff = abs(box.centerY - cluster.meanCenterY)
+                val clusterRefH = min(cluster.heightD, medianLineHeight * 1.8f)
+                val centerDiff = abs(geom.centerY - cluster.meanCenterY)
+                val verticalOverlap = max(0f, min(cluster.maxBottomD, geom.bottom) - max(cluster.minTopD, geom.top))
+                val minH = min(clusterRefH, geom.height)
 
-                // Dikey örtüşme hesabı
-                val verticalOverlap = max(0, min(cluster.maxBottom, box.bottom) - max(cluster.minTop, box.top))
-                val minH = min(meanH, boxH)
-
-                val isCenterClose = centerDiff <= (0.55f * max(meanH, boxH))
-                val isOverlapSignificant = minH > 0 && (verticalOverlap.toFloat() / minH) >= 0.40f
+                val isCenterClose = centerDiff <= max(0.55f * max(clusterRefH, geom.height), 0.45f * medianLineHeight)
+                val isOverlapSignificant = minH > 0f && (verticalOverlap / minH) >= 0.40f
 
                 if ((isCenterClose || isOverlapSignificant) && centerDiff < bestCenterDiff) {
                     matchedCluster = cluster
@@ -197,30 +415,273 @@ object ReceiptGeometryParser {
             }
 
             if (matchedCluster != null) {
-                matchedCluster.addLine(line)
+                matchedCluster.addLine(pair)
             } else {
+                val rawBox = pair.first.box!!
                 clusters.add(
                     MutableRowCluster(
-                        rowLines = mutableListOf(line),
-                        minTop = box.top,
-                        maxBottom = box.bottom,
-                        totalCenterY = box.centerY
+                        items = mutableListOf(pair),
+                        minTopD = geom.top,
+                        maxBottomD = geom.bottom,
+                        totalCenterY = geom.centerY,
+                        minTopRaw = rawBox.top,
+                        maxBottomRaw = rawBox.bottom
                     )
                 )
             }
         }
 
-        // Her küme içindeki kutuları soldan sağa (left) sırala ve birleştir
-        return clusters.map { cluster ->
-            val sortedBoxes = cluster.rowLines.sortedBy { it.box!!.left }
-            val combinedText = sortedBoxes.joinToString(" ") { it.text.trim() }
-            ClusteredRow(
-                boxes = sortedBoxes,
-                rowText = combinedText,
-                meanCenterY = cluster.meanCenterY,
-                minTop = cluster.minTop,
-                maxBottom = cluster.maxBottom
+        return clusters
+            .sortedBy { it.meanCenterY }
+            .map { cluster ->
+                val sortedPairs = cluster.items.sortedBy { it.second.left }
+                val sortedLines = sortedPairs.map { it.first }
+                val combinedText = sortedLines.joinToString(" ") { it.text.trim() }
+                ClusteredRow(
+                    boxes = sortedLines,
+                    rowText = combinedText,
+                    meanCenterY = cluster.meanCenterY,
+                    minTop = cluster.minTopRaw,
+                    maxBottom = cluster.maxBottomRaw
+                )
+            }
+    }
+
+    private fun buildRowTextForItemExtraction(
+        row: ClusteredRow,
+        thetaDeg: Float,
+        pivotX: Float,
+        pivotY: Float
+    ): String {
+        val segments = extractColumnSegments(row, thetaDeg, pivotX, pivotY)
+        if (segments.size < 3 || ReceiptTextTokenizer.isDiscountLine(row.rowText)) {
+            return if (segments.size >= 2) segments.joinToString(" ") else row.rowText.trim()
+        }
+
+        val filtered = mutableListOf<String>()
+        for (idx in segments.indices) {
+            val seg = segments[idx].trim()
+            val isMiddle = idx in 1 until segments.lastIndex
+            if (isMiddle && KDV_COLUMN_REGEX.matches(seg)) {
+                continue
+            }
+            filtered.add(seg)
+        }
+        return filtered.joinToString(" ")
+    }
+
+    internal fun extractColumnSegments(
+        row: ClusteredRow,
+        thetaDeg: Float = 0f,
+        pivotX: Float = 0f,
+        pivotY: Float = 0f
+    ): List<String> {
+        data class ElementGeom(
+            val text: String,
+            val geom: DerotatedGeometry
+        )
+
+        val elementGeoms = mutableListOf<ElementGeom>()
+        for (line in row.boxes) {
+            if (line.elements.isNotEmpty()) {
+                for (el in line.elements) {
+                    val elBox = el.box ?: continue
+                    if (el.text.isBlank()) continue
+                    elementGeoms.add(
+                        ElementGeom(
+                            text = el.text.trim(),
+                            geom = derotateBoxOrCorners(elBox, el.cornerPoints, thetaDeg, pivotX, pivotY)
+                        )
+                    )
+                }
+            } else {
+                val lineBox = line.box ?: continue
+                if (line.text.isBlank()) continue
+                elementGeoms.add(
+                    ElementGeom(
+                        text = line.text.trim(),
+                        geom = derotateBoxOrCorners(lineBox, line.cornerPoints, thetaDeg, pivotX, pivotY)
+                    )
+                )
+            }
+        }
+
+        if (elementGeoms.size <= 1) {
+            return listOf(row.rowText.trim())
+        }
+
+        val sorted = elementGeoms.sortedBy { it.geom.left }
+        val hMed = computeMedian(sorted.map { it.geom.height }).coerceAtLeast(8f)
+        val charWidth = 0.55f * hMed
+        val gapThreshold = max(1.6f * hMed, 2.8f * charWidth)
+
+        val segments = mutableListOf<String>()
+        val currentTokens = mutableListOf(sorted[0].text)
+        var prevRight = sorted[0].geom.right
+
+        for (i in 1 until sorted.size) {
+            val current = sorted[i]
+            val gap = current.geom.left - prevRight
+            if (gap > gapThreshold) {
+                segments.add(currentTokens.joinToString(" "))
+                currentTokens.clear()
+            }
+            currentTokens.add(current.text)
+            prevRight = max(prevRight, current.geom.right)
+        }
+        if (currentTokens.isNotEmpty()) {
+            segments.add(currentTokens.joinToString(" "))
+        }
+        return segments
+    }
+
+    private fun estimateSkewAngleDegrees(lines: List<OcrLine>): Float {
+        val samples = lines.mapNotNull { line ->
+            val box = line.box ?: return@mapNotNull null
+            val angle = line.angleDegrees?.takeIf { it.isFinite() && abs(it) <= MAX_DE_ROTATE_SKEW_DEGREES }
+                ?: deriveAngleFromCorners(line.cornerPoints)?.takeIf { abs(it) <= MAX_DE_ROTATE_SKEW_DEGREES }
+                ?: return@mapNotNull null
+            SkewSample(angleDeg = angle, weight = max(1f, box.width.toFloat()))
+        }
+
+        if (samples.isEmpty()) return 0f
+
+        val sorted = samples.sortedBy { it.angleDeg }
+        val totalWeight = sorted.sumOf { it.weight.toDouble() }
+        if (totalWeight <= 0.0) return 0f
+
+        val target = totalWeight / 2.0
+        var cumulative = 0.0
+        var medianAngle = sorted.last().angleDeg
+        for (sample in sorted) {
+            cumulative += sample.weight.toDouble()
+            if (cumulative >= target) {
+                medianAngle = sample.angleDeg
+                break
+            }
+        }
+
+        return if (abs(medianAngle) < MIN_ACTIVE_SKEW_DEGREES) 0f else medianAngle
+    }
+
+    private fun deriveAngleFromCorners(cornerPoints: List<OcrPoint>): Float? {
+        if (cornerPoints.size < 4) return null
+        val dx = (cornerPoints[1].x - cornerPoints[0].x).toFloat()
+        val dy = (cornerPoints[1].y - cornerPoints[0].y).toFloat()
+        if (hypot(dx.toDouble(), dy.toDouble()) < 20.0 || abs(dx) < 10f) return null
+        return Math.toDegrees(atan2(dy.toDouble(), dx.toDouble())).toFloat()
+    }
+
+    private fun resolveRotationPivot(
+        lines: List<OcrLine>,
+        imageWidth: Int,
+        imageHeight: Int
+    ): Pair<Float, Float> {
+        if (imageWidth > 0 && imageHeight > 0) {
+            return (imageWidth / 2f) to (imageHeight / 2f)
+        }
+        var minL = Int.MAX_VALUE
+        var minT = Int.MAX_VALUE
+        var maxR = Int.MIN_VALUE
+        var maxB = Int.MIN_VALUE
+        for (line in lines) {
+            val box = line.box ?: continue
+            minL = min(minL, box.left)
+            minT = min(minT, box.top)
+            maxR = max(maxR, box.right)
+            maxB = max(maxB, box.bottom)
+        }
+        return if (minL <= maxR && minT <= maxB) {
+            ((minL + maxR) / 2f) to ((minT + maxB) / 2f)
+        } else {
+            0f to 0f
+        }
+    }
+
+    private fun derotateLineGeometry(
+        line: OcrLine,
+        thetaDeg: Float,
+        pivotX: Float,
+        pivotY: Float
+    ): DerotatedGeometry {
+        return derotateBoxOrCorners(line.box!!, line.cornerPoints, thetaDeg, pivotX, pivotY)
+    }
+
+    private fun derotateBoxOrCorners(
+        box: OcrBox,
+        cornerPoints: List<OcrPoint>,
+        thetaDeg: Float,
+        pivotX: Float,
+        pivotY: Float
+    ): DerotatedGeometry {
+        if (abs(thetaDeg) < MIN_ACTIVE_SKEW_DEGREES) {
+            return DerotatedGeometry(
+                left = box.left.toFloat(),
+                top = box.top.toFloat(),
+                right = box.right.toFloat(),
+                bottom = box.bottom.toFloat(),
+                centerX = box.centerX,
+                centerY = box.centerY,
+                height = max(1f, box.height.toFloat())
             )
+        }
+
+        val thetaRad = Math.toRadians(thetaDeg.toDouble())
+        val cosT = cos(thetaRad).toFloat()
+        val sinT = sin(thetaRad).toFloat()
+
+        if (cornerPoints.size >= 4) {
+            var minX = Float.MAX_VALUE
+            var minY = Float.MAX_VALUE
+            var maxX = -Float.MAX_VALUE
+            var maxY = -Float.MAX_VALUE
+            for (pt in cornerPoints) {
+                val dx = pt.x - pivotX
+                val dy = pt.y - pivotY
+                val rx = pivotX + dx * cosT + dy * sinT
+                val ry = pivotY - dx * sinT + dy * cosT
+                minX = min(minX, rx)
+                minY = min(minY, ry)
+                maxX = max(maxX, rx)
+                maxY = max(maxY, ry)
+            }
+            val height = max(1f, maxY - minY)
+            return DerotatedGeometry(
+                left = minX,
+                top = minY,
+                right = maxX,
+                bottom = maxY,
+                centerX = (minX + maxX) / 2f,
+                centerY = (minY + maxY) / 2f,
+                height = height
+            )
+        }
+
+        val dx = box.centerX - pivotX
+        val dy = box.centerY - pivotY
+        val dcx = pivotX + dx * cosT + dy * sinT
+        val dcy = pivotY - dx * sinT + dy * cosT
+        val halfW = box.width / 2f
+        val halfH = max(0.5f, box.height / 2f)
+        return DerotatedGeometry(
+            left = dcx - halfW,
+            top = dcy - halfH,
+            right = dcx + halfW,
+            bottom = dcy + halfH,
+            centerX = dcx,
+            centerY = dcy,
+            height = max(1f, box.height.toFloat())
+        )
+    }
+
+    private fun computeMedian(values: List<Float>): Float {
+        if (values.isEmpty()) return 0f
+        val sorted = values.sorted()
+        val mid = sorted.size / 2
+        return if (sorted.size % 2 == 1) {
+            sorted[mid]
+        } else {
+            (sorted[mid - 1] + sorted[mid]) / 2f
         }
     }
 
@@ -230,23 +691,53 @@ object ReceiptGeometryParser {
         val correctionApplied: Boolean
     )
 
+    private fun normalizeRowForPriceExtraction(rowText: String): String {
+        var normalizedRow = rowText.trim()
+            .replace(SPLIT_DECIMAL_REGEX, "$1$2$3")
+        if (ReceiptTextTokenizer.isDiscountLine(normalizedRow)) {
+            normalizedRow = normalizedRow.replace(DISCOUNT_MINUS_SPACE_REGEX, "$1-$2")
+        }
+        return normalizedRow
+    }
+
     private fun extractPriceFromRow(rowText: String): ExtractedPrice? {
-        // ML Kit'in "335. 10" veya "335, 10" gibi böldüğü ondalık fiyatları birleştir
-        val normalizedRow = rowText.trim()
-            .replace(Regex("""(\d+[.,])\s+(\d{2})(?=\s|$)"""), "$1$2")
-        val tokens = normalizedRow.split(Regex("""\s+"""))
+        val normalizedRow = normalizeRowForPriceExtraction(rowText)
+        val tokens = normalizedRow.split(Regex("""\s+""")).filter { it.isNotBlank() }
+
         // Fiyat fişlerde her zaman sağ taraftadır, sondan başa doğru tara
-        for (token in tokens.reversed()) {
-            // Tarih (25.11.2026) veya saat (19:42) desenlerini fiyat sanma
-            if (token.contains(":") || Regex("""^\d{2}[./]\d{2}[./]\d{2,4}$""").matches(token)) {
+        for (idx in tokens.indices.reversed()) {
+            val token = tokens[idx]
+            // "% 30" gibi yüzde oranındaki sayıyı fiyat sanma
+            if (idx > 0 && tokens[idx - 1] == "%") {
                 continue
             }
-            val hasSeparator = token.contains(',') || token.contains('.')
-            val digitCount = token.count { it.isDigit() }
+            // Tarih (25.11.2026), saat (19:42) veya seri no (1761/004/312) desenlerini fiyat sanma
+            if (token.contains(":") || token.contains("/") || token.contains("#") ||
+                DATE_TOKEN_REGEX.matches(token)
+            ) {
+                continue
+            }
+
+            val core = token.replace(CURRENCY_EDGE_REGEX, "").trim()
+            val digitCount = core.count { it.isDigit() }
+            val sepCount = core.count { it == ',' || it == '.' }
+
             // Ayırıcısız 5+ haneli tamsayılar (seri no, telefon, işyeri no, kasiyer id) fiyat değildir
-            if (!hasSeparator && digitCount >= 5) {
+            if (sepCount == 0 && digitCount >= 5) {
                 continue
             }
+            if (digitCount > 8) {
+                continue
+            }
+            // "192.707.404" gibi birden fazla ayırıcı olup sonunda 2 ondalık bulunmayan seri numaralarını reddet
+            if (sepCount >= 2) {
+                val lastSepIdx = max(core.lastIndexOf(','), core.lastIndexOf('.'))
+                val trailingDecimals = if (lastSepIdx != -1) core.substring(lastSepIdx + 1) else ""
+                if (trailingDecimals.length != 2) {
+                    continue
+                }
+            }
+
             val parsed = ReceiptTextTokenizer.parsePriceKurus(token)
             if (parsed != null) {
                 return ExtractedPrice(parsed.kurus, token, parsed.correctionApplied)
@@ -256,8 +747,7 @@ object ReceiptGeometryParser {
     }
 
     private fun removePriceFromRow(rowText: String, priceToken: String): String {
-        val normalizedRow = rowText.trim()
-            .replace(Regex("""(\d+[.,])\s+(\d{2})(?=\s|$)"""), "$1$2")
+        val normalizedRow = normalizeRowForPriceExtraction(rowText)
         val lastIdx = normalizedRow.lastIndexOf(priceToken)
         return if (lastIdx != -1) {
             normalizedRow.substring(0, lastIdx).trim()
@@ -272,7 +762,8 @@ object ReceiptGeometryParser {
             if (!ReceiptTextTokenizer.isBlacklistedHeaderOrFooter(text) &&
                 !ReceiptTextTokenizer.isTotalLine(text) &&
                 extractPriceFromRow(text) == null &&
-                text.length >= 3
+                text.length >= 3 &&
+                text.count { it.isLetter() } >= 3
             ) {
                 // Eğer bir sonraki satır sadece adet/fiyat ise, bu satır bir yemektir (multi-line item), restoran adı değildir!
                 if (i + 1 < rows.size) {

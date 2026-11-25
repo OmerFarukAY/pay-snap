@@ -1,6 +1,7 @@
 package com.example.paysnap.ui.split.history
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -13,16 +14,23 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 
 @Composable
-internal fun BillHistorySaveAction(request: BillHistorySaveRequest?, saver: BillHistorySaver?, tag: String) {
+internal fun BillHistorySaveAction(
+    request: BillHistorySaveRequest?,
+    saver: BillHistorySaver?,
+    tag: String,
+    isSecondary: Boolean = false
+) {
     val flow = remember(request?.calculation, saver) { request?.let { saver?.stateFor(it) } }
     val status = flow?.collectAsState()?.value ?: BillHistorySaveStatus.Idle
     val keyboard = LocalSoftwareKeyboardController.current
     val focus = LocalFocusManager.current
-    Button(onClick = {
+    val onClick = {
         keyboard?.hide(); focus.clearFocus()
         if (request != null) saver?.save(request)
-    }, enabled = request != null && saver != null && status != BillHistorySaveStatus.Saving && status !is BillHistorySaveStatus.Saved,
-        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag(tag)) {
+    }
+    val enabled = request != null && saver != null && status != BillHistorySaveStatus.Saving && status !is BillHistorySaveStatus.Saved
+    val buttonModifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag(tag)
+    val buttonContent: @Composable RowScope.() -> Unit = {
         if (status == BillHistorySaveStatus.Saving) {
             CircularProgressIndicator(Modifier.size(20.dp).testTag("$tag-loading"), strokeWidth = 2.dp)
             Spacer(Modifier.width(8.dp))
@@ -33,6 +41,23 @@ internal fun BillHistorySaveAction(request: BillHistorySaveRequest?, saver: Bill
             is BillHistorySaveStatus.Failed -> "Kaydetmeyi yeniden dene"
             else -> "Hesabı Kaydet"
         })
+    }
+    if (isSecondary) {
+        FilledTonalButton(
+            onClick = onClick,
+            enabled = enabled,
+            shape = RoundedCornerShape(14.dp),
+            modifier = buttonModifier,
+            content = buttonContent
+        )
+    } else {
+        Button(
+            onClick = onClick,
+            enabled = enabled,
+            shape = RoundedCornerShape(14.dp),
+            modifier = buttonModifier,
+            content = buttonContent
+        )
     }
     when (status) {
         is BillHistorySaveStatus.Saved -> Text("Hesap kaydedildi", Modifier.testTag("$tag-success")

@@ -39,8 +39,12 @@ internal fun ItemProductDialog(item: SplitLineItem?, onSave: (String, String, St
                     modifier = Modifier.fillMaxWidth().testTag("item-quantity"), singleLine = true)
                 error?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.testTag("item-dialog-error")) }
             }
-        }, confirmButton = { TextButton({ error = onSave(id, name, price, count) }, Modifier.testTag("item-save")) { Text("Kaydet") } },
-        dismissButton = { TextButton(onDismiss) { Text("Vazgeç") } })
+        }, confirmButton = {
+            TextButton({ error = onSave(id, name, price, count) }, Modifier.heightIn(min = 48.dp).testTag("item-save")) { Text("Kaydet") }
+        },
+        dismissButton = {
+            TextButton(onDismiss, Modifier.heightIn(min = 48.dp)) { Text("Vazgeç") }
+        })
 }
 
 @Composable
@@ -52,9 +56,9 @@ internal fun ItemParticipantDialog(directory: PeopleManagementState, initial: Bi
             Text("Seçim değişince eski sonuç kaldırılır. Eski ürün atamalarını yeniden kontrol et.")
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilterChip(selection.mode == SplitSelectionMode.PEOPLE, { selection = selection.withMode(SplitSelectionMode.PEOPLE) },
-                    label = { Text("Kişiler") }, modifier = Modifier.testTag("item-mode-people"))
+                    label = { Text("Kişiler") }, modifier = Modifier.heightIn(min = 48.dp).testTag("item-mode-people"))
                 FilterChip(selection.mode == SplitSelectionMode.GROUP, { selection = selection.withMode(SplitSelectionMode.GROUP) },
-                    label = { Text("Gruplar") }, modifier = Modifier.testTag("item-mode-group"))
+                    label = { Text("Gruplar") }, modifier = Modifier.heightIn(min = 48.dp).testTag("item-mode-group"))
             }
             if (selection.mode == SplitSelectionMode.PEOPLE) {
                 OutlinedTextField(selection.query, { selection = selection.withQuery(it) }, label = { Text("Kişi ara") }, singleLine = true,
@@ -78,12 +82,17 @@ internal fun ItemParticipantDialog(directory: PeopleManagementState, initial: Bi
             }
             selection.selectionError(directory)?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         }
-    }, confirmButton = { TextButton({ onSave(selection) }, Modifier.testTag("item-selection-save")) { Text("Seçimi uygula") } },
-        dismissButton = { TextButton(onDismiss) { Text("Vazgeç") } })
+    }, confirmButton = {
+        TextButton({ onSave(selection) }, Modifier.heightIn(min = 48.dp).testTag("item-selection-save")) { Text("Seçimi uygula") }
+    },
+        dismissButton = {
+            TextButton(onDismiss, Modifier.heightIn(min = 48.dp)) { Text("Vazgeç") }
+        })
 }
 
 private enum class AllocationMode(val label: String) { WHOLE("Tek kişi"), SHARED("Ortak eşit"), QUANTITIES("Adet dağıt") }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun ItemAllocationDialog(directory: PeopleManagementState, draft: ItemSplitUiState, id: String,
                                   onSave: (ItemAllocation) -> String?, onDismiss: () -> Unit) {
@@ -106,10 +115,24 @@ internal fun ItemAllocationDialog(directory: PeopleManagementState, draft: ItemS
     AlertDialog(onDismissRequest = onDismiss, title = { Text(draft.items.single { it.id == id }.name) }, text = {
         Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Uygula, bu ürünün önceki atamasının tamamını değiştirir. Ortak eşit tüm satır tutarını; adet dağıtımı tam sayı adetleri paylaşır.")
-            AllocationMode.entries.forEach { option -> FilterChip(mode == option, {
-                mode = option; selected = emptyList(); quantities = emptyMap(); error = null
-            }, label = { Text(option.label) }, modifier = Modifier.testTag("item-allocation-${option.name}")) }
-            invalid.forEach { personId -> TextButton({ selected = selected - personId; quantities = quantities - personId }) {
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                AllocationMode.entries.forEach { option ->
+                    FilterChip(
+                        selected = mode == option,
+                        onClick = { mode = option; selected = emptyList(); quantities = emptyMap(); error = null },
+                        label = { Text(option.label) },
+                        modifier = Modifier.heightIn(min = 48.dp).testTag("item-allocation-${option.name}")
+                    )
+                }
+            }
+            invalid.forEach { personId -> TextButton(
+                { selected = selected - personId; quantities = quantities - personId },
+                modifier = Modifier.heightIn(min = 48.dp)
+            ) {
                 Text("Geçersiz eski katılımcıyı kaldır: $personId")
             } }
             people.forEach { person ->
@@ -147,6 +170,6 @@ internal fun ItemAllocationDialog(directory: PeopleManagementState, draft: ItemS
             }
         }
         error = if (allocation == null) "En az bir kişi ve geçerli pozitif adet seç." else onSave(allocation)
-    }, Modifier.testTag("item-allocation-save")) { Text("Atamayı uygula") } },
-        dismissButton = { TextButton(onDismiss) { Text("Vazgeç") } })
+    }, Modifier.heightIn(min = 48.dp).testTag("item-allocation-save")) { Text("Atamayı uygula") } },
+        dismissButton = { TextButton(onDismiss, Modifier.heightIn(min = 48.dp)) { Text("Vazgeç") } })
 }

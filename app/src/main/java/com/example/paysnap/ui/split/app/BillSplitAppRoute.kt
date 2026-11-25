@@ -3,8 +3,7 @@ package com.example.paysnap.ui.split.app
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Group
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -38,40 +37,12 @@ import com.example.paysnap.ui.split.history.BillHistoryDetailScreen
 import com.example.paysnap.ui.split.receipt.*
 import kotlinx.coroutines.launch
 
-/** Both existing scanner actions stay outside the receipt/verification handoff. */
-@Composable
-fun BillSplitHomeEntries(onPeopleGroups: () -> Unit, onBillSplit: () -> Unit) {
-    val fontScale = LocalDensity.current.fontScale
-    Surface {
-        BoxWithConstraints(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 20.dp, vertical = 8.dp)) {
-            // Keep the same one-row footprint at 320 dp / large text. The group icon retains
-            // its spoken label; the new equal-split entry always has its full visible text.
-            val compact = maxWidth < 320.dp || fontScale > 1.3f
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically) {
-                OutlinedButton(
-                    onClick = onPeopleGroups,
-                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
-                    modifier = (if (compact) Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp) else
-                        Modifier.weight(1f).heightIn(min = 48.dp)).testTag("app-people-groups-entry")
-                ) {
-                    if (compact) Icon(Icons.Default.Group, contentDescription = "Kişiler ve Gruplar")
-                    else Text("Kişiler ve Gruplar", textAlign = TextAlign.Center)
-                }
-                FilledTonalButton(
-                    onClick = onBillSplit, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
-                    modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("app-bill-split-entry")
-                ) { Text("Hesabı Bölüştür", textAlign = TextAlign.Center) }
-            }
-        }
-    }
-}
-
 /**
  * The existing when/Scaffold has the Activity as LocalViewModelStoreOwner. The same model
  * class/default key as PeopleGroupsAppRoute reuses its owner, DB and coordinator. Creating
  * a factory here does not create another model or database when that key already exists.
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun BillSplitAppRoute(
     onBack: () -> Unit,
@@ -164,42 +135,62 @@ fun BillSplitAppRoute(
         return
     }
     Column(modifier.fillMaxSize().testTag("app-bill-split-route")) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onBack, modifier = Modifier.size(48.dp).testTag("app-bill-split-back")) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Ana ekrana dön")
-            }
-            Text("Hesabı Bölüştür", style = MaterialTheme.typography.titleLarge,
-                modifier = Modifier.weight(1f).padding(vertical = 12.dp).semantics { heading() })
-            TextButton(onClick = {
-                keyboard?.hide(); focus.clearFocus()
-                ready?.historyList?.refresh() // Clear stale pages before the history screen becomes visible.
-                uiScope.launch { historyScroll.scrollToItem(0) }
-                historyNotice = null
-                historyOpen = true
-            }, enabled = ready != null, modifier = Modifier.heightIn(min = 48.dp).testTag("app-bill-history-entry")) {
-                Text("Geçmiş")
-            }
-        }
+        TopAppBar(
+            title = {
+                Text(
+                    "Hesabı Bölüştür",
+                    style = MaterialTheme.typography.titleLarge,
+                    modifier = Modifier.semantics { heading() }
+                )
+            },
+            actions = {
+                TextButton(
+                    onClick = {
+                        keyboard?.hide(); focus.clearFocus()
+                        ready?.historyList?.refresh() // Clear stale pages before the history screen becomes visible.
+                        uiScope.launch { historyScroll.scrollToItem(0) }
+                        historyNotice = null
+                        historyOpen = true
+                    },
+                    enabled = ready != null,
+                    modifier = Modifier.heightIn(min = 48.dp).testTag("app-bill-history-entry")
+                ) {
+                    Icon(Icons.Default.History, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Geçmiş")
+                }
+            },
+            colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface)
+        )
         when (val current = state) {
-            PeopleGroupsAppState.Opening -> Box(Modifier.fillMaxWidth().weight(1f).testTag("app-bill-split-opening"),
-                contentAlignment = Alignment.Center) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    CircularProgressIndicator()
-                    Text("Kişi ve gruplar açılıyor…", Modifier.padding(16.dp))
+            PeopleGroupsAppState.Opening -> {
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                Box(Modifier.fillMaxWidth().weight(1f).testTag("app-bill-split-opening"),
+                    contentAlignment = Alignment.Center) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        CircularProgressIndicator()
+                        Text("Kişi ve gruplar açılıyor…", Modifier.padding(16.dp))
+                    }
                 }
             }
-            PeopleGroupsAppState.Unavailable -> Column(
-                Modifier.fillMaxWidth().padding(20.dp).testTag("app-bill-split-unavailable"),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Text("Kayıtlı kişi ve gruplar açılamadı. Kayıtlarını silmeden yeniden dene.",
-                    color = MaterialTheme.colorScheme.error)
-                Button(model::retryOpening, Modifier.heightIn(min = 48.dp).testTag("app-bill-split-retry")) {
-                    Text("Yeniden dene")
+            PeopleGroupsAppState.Unavailable -> {
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                Column(
+                    Modifier.fillMaxWidth().padding(20.dp).testTag("app-bill-split-unavailable"),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Text("Kayıtlı kişi ve gruplar açılamadı. Kayıtlarını silmeden yeniden dene.",
+                        color = MaterialTheme.colorScheme.error)
+                    Button(model::retryOpening, Modifier.heightIn(min = 48.dp).testTag("app-bill-split-retry")) {
+                        Text("Yeniden dene")
+                    }
                 }
             }
             is PeopleGroupsAppState.Ready -> {
-                PrimaryTabRow(selectedTabIndex = mode.ordinal) {
+                PrimaryTabRow(
+                    selectedTabIndex = mode.ordinal,
+                    containerColor = MaterialTheme.colorScheme.surface
+                ) {
                     Tab(selected = mode == SplitMode.EQUAL, onClick = { mode = SplitMode.EQUAL },
                         text = { Text("Eşit Bölüştür", textAlign = TextAlign.Center) },
                         modifier = Modifier.heightIn(min = 48.dp).testTag("app-split-mode-equal"))
@@ -207,8 +198,6 @@ fun BillSplitAppRoute(
                         text = { Text("Ürün Bazlı Bölüştür", textAlign = TextAlign.Center) },
                         modifier = Modifier.heightIn(min = 48.dp).testTag("app-split-mode-items"))
                 }
-                Text("Geçerli sonuçlar bu oturumda korunur; bilgiler değişirse yeniden hesapla.",
-                    style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
                 Box(Modifier.weight(1f).fillMaxWidth()) {
                     // Preserve each tab's local scroll state; calculations are owned above.
                     drafts.SaveableStateProvider(mode.name) {

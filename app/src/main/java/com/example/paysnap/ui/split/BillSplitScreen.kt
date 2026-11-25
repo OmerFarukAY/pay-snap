@@ -1,8 +1,10 @@
 package com.example.paysnap.ui.split
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
@@ -23,6 +25,7 @@ import com.example.paysnap.ui.people.integration.PeopleGroupsCoordinator
 import com.example.paysnap.ui.split.history.BillHistorySaveAction
 import com.example.paysnap.ui.split.history.BillHistorySaveRequest
 import com.example.paysnap.ui.split.history.BillHistorySaver
+import com.example.paysnap.ui.theme.tabularNumbers
 import java.util.Locale
 
 private val DraftSaver = listSaver<BillSplitUiState, Any>(
@@ -94,31 +97,38 @@ fun BillSplitScreen(
     val hideKeyboard = { keyboard?.hide(); focus.clearFocus(); Unit }
     val imeVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
     val actions: @Composable () -> Unit = {
-        Surface(tonalElevation = 3.dp) {
-            Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(16.dp)) {
-                Button(
-                    onClick = {
-                        hideKeyboard()
-                        if (available) onStateChange(state.calculate(requireNotNull(directory)))
-                    }, enabled = canCalculate,
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("split-calculate")
-                ) { Text("Hesabı bölüştür") }
-                Spacer(Modifier.height(12.dp))
-                BillHistorySaveAction(if (result != null) BillHistorySaveRequest.equal(state, requireNotNull(directory)) else null,
-                    history, "split-save")
-                Text(if (result != null) "Yeni hesaplama için tutarı veya seçimini değiştir." else
-                    "Kaydetmek için önce güncel hesabı bölüştür.", style = MaterialTheme.typography.bodySmall,
-                    modifier = Modifier.padding(top = 8.dp))
+        Surface(tonalElevation = 2.dp, color = MaterialTheme.colorScheme.surface) {
+            Column(Modifier.fillMaxWidth()) {
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 20.dp, vertical = 14.dp)) {
+                    Button(
+                        onClick = {
+                            hideKeyboard()
+                            if (available) onStateChange(state.calculate(requireNotNull(directory)))
+                        },
+                        enabled = canCalculate,
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("split-calculate")
+                    ) { Text("Hesabı bölüştür") }
+                    Spacer(Modifier.height(12.dp))
+                    BillHistorySaveAction(
+                        if (result != null) BillHistorySaveRequest.equal(state, requireNotNull(directory)) else null,
+                        history,
+                        "split-save",
+                        isSecondary = true
+                    )
+                }
             }
         }
     }
     Scaffold(
         modifier = modifier.fillMaxSize().testTag("split-screen"),
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
         bottomBar = { if (!imeVisible) actions() }
     ) { padding ->
         LazyColumn(
             Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).imePadding().testTag("split-list"),
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = if (imeVisible) 0.dp else 16.dp),
+            contentPadding = PaddingValues(horizontal = 20.dp, vertical = if (imeVisible) 8.dp else 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             item("header") {
@@ -183,13 +193,30 @@ fun BillSplitScreen(
                 } }
                 if (result != null) {
                     item("result-summary") {
-                        Card(Modifier.fillMaxWidth().testTag("split-totals")) {
+                        OutlinedCard(
+                            modifier = Modifier.fillMaxWidth().testTag("split-totals"),
+                            shape = RoundedCornerShape(16.dp),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                            colors = CardDefaults.outlinedCardColors(
+                                containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+                            )
+                        ) {
                             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Text("Herkesin payı hazır", style = MaterialTheme.typography.titleLarge)
-                                Text("Toplam hesap: ${TurkishMoney.format(result.totalKurus)}")
-                                Text("Toplam dağıtılan: ${TurkishMoney.format(result.distributedKurus)}",
-                                    modifier = Modifier.testTag("split-distributed"))
-                                Text("Artan kuruşlar varsa seçim sırasıyla dağıtılır.", style = MaterialTheme.typography.bodySmall)
+                                Text(
+                                    "Toplam hesap: ${TurkishMoney.format(result.totalKurus)}",
+                                    style = MaterialTheme.typography.bodyMedium.tabularNumbers()
+                                )
+                                Text(
+                                    "Toplam dağıtılan: ${TurkishMoney.format(result.distributedKurus)}",
+                                    style = MaterialTheme.typography.titleMedium.tabularNumbers(),
+                                    modifier = Modifier.testTag("split-distributed")
+                                )
+                                Text(
+                                    "Artan kuruşlar varsa seçim sırasıyla dağıtılır.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
                             }
                         }
                     }

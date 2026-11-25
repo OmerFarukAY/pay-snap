@@ -3,20 +3,105 @@ package com.example.paysnap.util
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import android.graphics.Canvas
-import android.graphics.ColorMatrix
-import android.graphics.ColorMatrixColorFilter
 import android.graphics.Matrix
-import android.graphics.Paint
 import android.media.ExifInterface
 import android.net.Uri
 import androidx.core.content.FileProvider
 import com.google.mlkit.vision.common.InputImage
 import java.io.File
 import java.io.IOException
+import kotlin.math.abs
 import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.roundToInt
+import kotlin.math.sqrt
+
+internal const val RECEIPT_MIN_SHORT_EDGE = 1280
+internal const val RECEIPT_MAX_SHORT_EDGE = 1600
+internal const val RECEIPT_MAX_LONG_EDGE = 3600
+internal const val RECEIPT_MAX_TOTAL_PIXELS = 6_000_000L
+internal const val RECEIPT_MAX_UPSCALE_FACTOR = 2.0f
+
+data class TargetDimensions(val width: Int, val height: Int)
+
+data class ExifTransform(
+    val rotationDegrees: Float,
+    val flipHorizontal: Boolean = false
+)
 
 object ImageUtils {
+
+    /**
+     * Uzun ve dar termal fişlerde harf yüksekliğini (>=16-24px) korumak için
+     * kısa kenarı [1280..1600] px bandında hedefleyen, uzun kenarı <= 3600px ve
+     * toplam piksel sayısını <= 6 MP ile sınırlayan saf Kotlin hedef boyut hesabı.
+     */
+    fun computeReceiptTargetDimensions(origWidth: Int, origHeight: Int): TargetDimensions {
+        if (origWidth <= 0 || origHeight <= 0) return TargetDimensions(0, 0)
+
+        val shortEdge = min(origWidth, origHeight)
+        val longEdge = max(origWidth, origHeight)
+
+        var scale = when {
+            shortEdge > RECEIPT_MAX_SHORT_EDGE -> RECEIPT_MAX_SHORT_EDGE.toFloat() / shortEdge.toFloat()
+            shortEdge < RECEIPT_MIN_SHORT_EDGE -> min(
+                RECEIPT_MIN_SHORT_EDGE.toFloat() / shortEdge.toFloat(),
+                RECEIPT_MAX_UPSCALE_FACTOR
+            )
+            else -> 1.0f
+        }
+
+        if (longEdge * scale > RECEIPT_MAX_LONG_EDGE) {
+            scale = RECEIPT_MAX_LONG_EDGE.toFloat() / longEdge.toFloat()
+        }
+
+        val scaledPixels = (origWidth.toDouble() * scale) * (origHeight.toDouble() * scale)
+        if (scaledPixels > RECEIPT_MAX_TOTAL_PIXELS) {
+            scale *= sqrt(RECEIPT_MAX_TOTAL_PIXELS.toDouble() / scaledPixels).toFloat()
+        }
+
+        return TargetDimensions(
+            width = max(1, (origWidth * scale).roundToInt()),
+            height = max(1, (origHeight * scale).roundToInt())
+        )
+    }
+
+    /**
+     * Hedef boyutların altına düşmeyecek en büyük 2'nin kuvveti inSampleSize değerini hesaplar.
+     */
+    fun computeInSampleSize(
+        origWidth: Int,
+        origHeight: Int,
+        targetWidth: Int,
+        targetHeight: Int
+    ): Int {
+        if (origWidth <= 0 || origHeight <= 0 || targetWidth <= 0 || targetHeight <= 0) {
+            return 1
+        }
+        var sample = 1
+        while ((origWidth / (sample * 2)) >= targetWidth &&
+            (origHeight / (sample * 2)) >= targetHeight
+        ) {
+            sample *= 2
+        }
+        return sample
+    }
+
+    /**
+     * 8 standart EXIF yönelim değerini döndürme ve yatay çevirme dönüşümüne eşler.
+     */
+    fun exifOrientationToTransform(orientation: Int): ExifTransform {
+        return when (orientation) {
+            ExifInterface.ORIENTATION_ROTATE_90 -> ExifTransform(90f, false)
+            ExifInterface.ORIENTATION_ROTATE_180 -> ExifTransform(180f, false)
+            ExifInterface.ORIENTATION_ROTATE_270 -> ExifTransform(270f, false)
+            ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> ExifTransform(0f, true)
+            ExifInterface.ORIENTATION_FLIP_VERTICAL -> ExifTransform(180f, true)
+            ExifInterface.ORIENTATION_TRANSPOSE -> ExifTransform(90f, true)
+            ExifInterface.ORIENTATION_TRANSVERSE -> ExifTransform(270f, true)
+            else -> ExifTransform(0f, false)
+        }
+    }
 
     /**
      * Kamera çekiminde full-res fotoğrafı kaydetmek için cache dizininde geçici bir dosya ve
@@ -43,20 +128,24 @@ object ImageUtils {
     }
 
     /**
-     * Fiş OCR doğruluğunu artırmak için görseli EXIF yönelimine göre döndürür,
-     * en fazla 2048px'e ölçekler, gri tonlama + kontrast artırımı uygular.
+     * Fiş OCR doğruluğunu artırmak için görseli EXIF yönelimine göre döndürür ve
+     * kısa kenarı fiş-güvenli hedef çözünürlüğe ([1280..1600] px, maks uzun kenar 3600px)
+     * doğal RGB renk uzayında ölçekler.
      * Ön işleme başarısız olursa güvenli biçimde ham [getInputImageFromUri] sonucuna düşer.
      */
     @Throws(IOException::class)
     fun getPreprocessedInputImageFromUri(context: Context, uri: Uri): InputImage {
-        val preparedBitmap = prepareOcrBitmap(context, uri) ?: return getInputImageFromUri(context, uri)
+        val preparedBitmap = prepareNaturalOcrBitmap(context, uri) ?: return getInputImageFromUri(context, uri)
         return InputImage.fromBitmap(preparedBitmap, 0)
     }
 
-    private fun prepareOcrBitmap(context: Context, uri: Uri): Bitmap? {
+    /**
+     * Pass-1 doğal RGB OCR bitmap'i üretir. Gri tonlama veya agresif kontrast kaybı uygulamaz;
+     * böylece ML Kit'in kendi nöral metin algılayıcısı anti-aliased kenar gradyanlarını korur.
+     */
+    fun prepareNaturalOcrBitmap(context: Context, uri: Uri): Bitmap? {
         return try {
             val resolver = context.contentResolver
-            val maxDimension = 2048
 
             val orientation = resolver.openInputStream(uri)?.use { stream ->
                 ExifInterface(stream).getAttributeInt(
@@ -65,75 +154,70 @@ object ImageUtils {
                 )
             } ?: ExifInterface.ORIENTATION_NORMAL
 
-            val rotationDegrees = when (orientation) {
-                ExifInterface.ORIENTATION_ROTATE_90 -> 90f
-                ExifInterface.ORIENTATION_ROTATE_180 -> 180f
-                ExifInterface.ORIENTATION_ROTATE_270 -> 270f
-                else -> 0f
-            }
+            val exifTransform = exifOrientationToTransform(orientation)
 
             val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
             resolver.openInputStream(uri)?.use { stream ->
                 BitmapFactory.decodeStream(stream, null, bounds)
             }
-            val maxOriginalDim = max(bounds.outWidth, bounds.outHeight)
-            if (maxOriginalDim <= 0) return null
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
 
-            var sampleSize = 1
-            while (maxOriginalDim / (sampleSize * 2) >= maxDimension) {
-                sampleSize *= 2
+            val target = computeReceiptTargetDimensions(bounds.outWidth, bounds.outHeight)
+            if (target.width <= 0 || target.height <= 0) return null
+
+            val sampleSize = computeInSampleSize(
+                origWidth = bounds.outWidth,
+                origHeight = bounds.outHeight,
+                targetWidth = target.width,
+                targetHeight = target.height
+            )
+
+            val decodeOptions = BitmapFactory.Options().apply {
+                inSampleSize = sampleSize
+                inPreferredConfig = Bitmap.Config.ARGB_8888
             }
-
-            val decodeOptions = BitmapFactory.Options().apply { inSampleSize = sampleSize }
             val decoded = resolver.openInputStream(uri)?.use { stream ->
                 BitmapFactory.decodeStream(stream, null, decodeOptions)
             } ?: return null
 
-            val currentMax = max(decoded.width, decoded.height)
-            val scaled = if (currentMax > maxDimension) {
-                val scale = maxDimension.toFloat() / currentMax.toFloat()
-                val targetW = (decoded.width * scale).toInt().coerceAtLeast(1)
-                val targetH = (decoded.height * scale).toInt().coerceAtLeast(1)
-                Bitmap.createScaledBitmap(decoded, targetW, targetH, true).also {
-                    if (it != decoded) decoded.recycle()
+            val scaled = if (decoded.width != target.width || decoded.height != target.height) {
+                Bitmap.createScaledBitmap(decoded, target.width, target.height, true).also {
+                    if (it !== decoded) decoded.recycle()
                 }
             } else {
                 decoded
             }
 
-            val oriented = if (rotationDegrees != 0f) {
-                val matrix = Matrix().apply { postRotate(rotationDegrees) }
+            if (exifTransform.flipHorizontal || exifTransform.rotationDegrees != 0f) {
+                val matrix = Matrix().apply {
+                    if (exifTransform.flipHorizontal) {
+                        postScale(-1f, 1f)
+                    }
+                    if (exifTransform.rotationDegrees != 0f) {
+                        postRotate(exifTransform.rotationDegrees)
+                    }
+                }
                 Bitmap.createBitmap(scaled, 0, 0, scaled.width, scaled.height, matrix, true).also {
-                    if (it != scaled) scaled.recycle()
+                    if (it !== scaled) scaled.recycle()
                 }
             } else {
                 scaled
             }
-
-            // Silik termal fiş yazıları için gri tonlama + hafif kontrast artırımı
-            val enhanced = Bitmap.createBitmap(oriented.width, oriented.height, Bitmap.Config.ARGB_8888)
-            val canvas = Canvas(enhanced)
-            val contrast = 1.35f
-            val translate = (-0.5f * contrast + 0.5f) * 255f
-            val grayMatrix = ColorMatrix().apply { setSaturation(0f) }
-            val contrastMatrix = ColorMatrix(
-                floatArrayOf(
-                    contrast, 0f, 0f, 0f, translate,
-                    0f, contrast, 0f, 0f, translate,
-                    0f, 0f, contrast, 0f, translate,
-                    0f, 0f, 0f, 1f, 0f
-                )
-            )
-            grayMatrix.postConcat(contrastMatrix)
-            val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                colorFilter = ColorMatrixColorFilter(grayMatrix)
-            }
-            canvas.drawBitmap(oriented, 0f, 0f, paint)
-            oriented.recycle()
-            enhanced
         } catch (_: Exception) {
             null
         }
+    }
+
+    /**
+     * Bitmap'i verilen açı kadar döndürür. Açı ihmal edilebilir düzeydeyse orijinal referansı döndürür;
+     * çağıran taraf yalnızca `result !== source` durumunda [source]'u recycle etmelidir.
+     */
+    fun rotateBitmap(source: Bitmap, degrees: Float): Bitmap {
+        if (!degrees.isFinite() || abs(degrees) < 0.01f) {
+            return source
+        }
+        val matrix = Matrix().apply { postRotate(degrees) }
+        return Bitmap.createBitmap(source, 0, 0, source.width, source.height, matrix, true)
     }
 
     /**

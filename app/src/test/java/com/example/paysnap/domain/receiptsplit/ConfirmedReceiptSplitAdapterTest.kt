@@ -1,6 +1,8 @@
 package com.example.paysnap.domain.receiptsplit
 
+import com.example.paysnap.domain.calculator.BillAdjustment
 import com.example.paysnap.domain.calculator.BillAdjustmentCalculator
+import com.example.paysnap.domain.calculator.DiscountPolicy
 import com.example.paysnap.domain.calculator.ItemAssignmentCalculator
 import com.example.paysnap.domain.calculator.ItemAssignmentState
 import com.example.paysnap.domain.calculator.SplitLineItem
@@ -241,6 +243,173 @@ class ConfirmedReceiptSplitAdapterTest {
         assertEquals(first.confidenceWarningItemIds, second.confidenceWarningItemIds)
         assertEquals(listOf("b", "a"), source.items.map { it.id })
         assertEquals(250L, source.detectedTotalKurus)
+    }
+
+    @Test fun migrosDiscountedReceiptPartitionsPositiveItemsAndDiscountCleanly() {
+        val migros = ConfirmedReceipt(
+            items = listOf(
+                item("1", "CALVE IKILI SET", price = 14995L, quantity = 1),
+                item("2", "DUDOMI KORILI NOODLE", price = 8450L, quantity = 1),
+                item("3", "% 30 % INDIRIM", price = -2535L, quantity = 1),
+                item("4", "MIGROS PLASTIK POSET", price = 100L, quantity = 1),
+                item("5", "PARLIAMENT MIDNIGHT", price = 12500L, quantity = 1)
+            ),
+            merchantName = "MIGROS",
+            calculatedTotalKurus = 33510L,
+            detectedTotalKurus = 33510L,
+            isTotalMatched = true
+        )
+        val snapshot = ConfirmedReceiptSplitAdapter.adapt(migros)
+        assertEquals(listOf("1", "2", "4", "5"), snapshot.lineItems.map { it.id })
+        assertEquals(36045L, snapshot.grossTotalKurus)
+        assertEquals(2535L, snapshot.discountKurus)
+        assertEquals("% 30 % INDIRIM", snapshot.discountLabel)
+        assertEquals(33510L, snapshot.totalKurus)
+        assertEquals(36045L, snapshot.toUnassignedState().totalKurus)
+        assertTrue(snapshot.totalWarnings.isEmpty())
+        assertTrue(snapshot.confidenceWarningItemIds.isEmpty())
+
+        val selected = ItemAssignmentState(listOf(SplitParticipant("person")), snapshot.lineItems)
+        var assigned = selected
+        for (line in snapshot.lineItems) {
+            assigned = ItemAssignmentCalculator.assign(assigned, line.id, "person")
+        }
+        val summary = BillAdjustmentCalculator.calculate(
+            assigned,
+            DiscountPolicy(BillAdjustment.Fixed("ui-discount", snapshot.discountKurus))
+        )
+        assertEquals(36045L, summary.totals.grossKurus)
+        assertEquals(2535L, summary.totals.discountKurus)
+        assertEquals(33510L, summary.totals.netKurus)
+    }
+
+    @Test fun multipleDiscountLinesAreSummedAndLabelsJoined() {
+        val snapshot = ConfirmedReceiptSplitAdapter.adapt(
+            receipt(
+                items = listOf(
+                    item("a", "Kahve", price = 5000L),
+                    item("d1", "% 10 İndirim", price = -500L),
+                    item("b", "Pasta", price = 5000L),
+                    item("d2", "Kupon", price = -1000L)
+                ),
+                calculated = 8500L,
+                detected = 8500L,
+                matched = true
+            )
+        )
+        assertEquals(listOf("a", "b"), snapshot.lineItems.map { it.id })
+        assertEquals(10000L, snapshot.grossTotalKurus)
+        assertEquals(1500L, snapshot.discountKurus)
+        assertEquals("% 10 İndirim, Kupon", snapshot.discountLabel)
+        assertEquals(8500L, snapshot.totalKurus)
+        assertTrue(snapshot.totalWarnings.isEmpty())
+    }
+
+    @Test fun fullHundredPercentDiscountProducesZeroNetTotal() {
+        val snapshot = ConfirmedReceiptSplitAdapter.adapt(
+            receipt(
+                items = listOf(item("a", "Kahve", price = 1000L), item("d", "Tam İndirim", price = -1000L)),
+                calculated = 0L,
+                detected = 0L,
+                matched = true
+            )
+        )
+        assertEquals(1000L, snapshot.grossTotalKurus)
+        assertEquals(1000L, snapshot.discountKurus)
+        assertEquals(0L, snapshot.totalKurus)
+        assertTrue(snapshot.totalWarnings.isEmpty())
+    }
+
+    @Test fun discountExceedingGrossProductTotalIsRejected() {
+        assertThrows(IllegalArgumentException::class.java) {
+            ConfirmedReceiptSplitAdapter.adapt(
+                receipt(listOf(item("a", price = 100L), item("d", "İndirim", price = -101L)), calculated = -1L)
+            )
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            ConfirmedReceiptSplitAdapter.adapt(
+                receipt(listOf(item("a", price = 100L), item("d", "İndirim", price = Long.MIN_VALUE)), calculated = 0L)
+            )
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            ConfirmedReceiptSplitAdapter.adapt(
+                receipt(
+                    listOf(
+                        item("a", price = 1000L),
+                        item("d1", "İndirim 1", price = Long.MIN_VALUE + 1L),
+                        item("d2", "İndirim 2", price = -2000L)
+                    ),
+                    calculated = 0L
+                )
+            )
+        }
+    }
+
+    @Test fun negativeOnlyReceiptsAreRejectedWithIllegalArgumentException() {
+        assertThrows(IllegalArgumentException::class.java) {
+            ConfirmedReceiptSplitAdapter.adapt(
+                receipt(listOf(item("d1", "İndirim 1", price = -50L), item("d2", "İndirim 2", price = -50L)), calculated = -100L)
+            )
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            ConfirmedReceiptSplitAdapter.adapt(
+                receipt(listOf(item("d", "İndirim", price = Long.MIN_VALUE)), calculated = Long.MIN_VALUE)
+            )
+        }
+    }
+
+    @Test fun discountLineMetadataIsValidatedAndConfidenceWarningDoesNotLeakIntoLineItemIds() {
+        assertThrows(IllegalArgumentException::class.java) {
+            ConfirmedReceiptSplitAdapter.adapt(
+                receipt(listOf(item("dup", price = 500L), item("dup", "İndirim", price = -100L)), calculated = 400L)
+            )
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            ConfirmedReceiptSplitAdapter.adapt(
+                receipt(listOf(item("a", price = 500L), item(" ", "İndirim", price = -100L)), calculated = 400L)
+            )
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            ConfirmedReceiptSplitAdapter.adapt(
+                receipt(listOf(item("a", price = 500L), item("d", " İndirim", price = -100L)), calculated = 400L)
+            )
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            ConfirmedReceiptSplitAdapter.adapt(
+                receipt(listOf(item("a", price = 500L), item("d", "ç".repeat(161), price = -100L)), calculated = 400L)
+            )
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            ConfirmedReceiptSplitAdapter.adapt(
+                receipt(listOf(item("a", price = 500L), item("d", "İndirim", price = -100L, quantity = 0)), calculated = 400L)
+            )
+        }
+
+        val flaggedDiscount = ConfirmedReceiptSplitAdapter.adapt(
+            receipt(
+                listOf(item("a", price = 500L, warning = true), item("d", "İndirim", price = -100L, warning = true)),
+                calculated = 400L,
+                detected = 400L,
+                matched = true
+            )
+        )
+        assertEquals(listOf("a"), flaggedDiscount.confidenceWarningItemIds)
+        assertEquals(400L, flaggedDiscount.totalKurus)
+    }
+
+    @Test fun detectedTotalWarningComparesAgainstNetTotalNotGrossTotal() {
+        val snapshot = ConfirmedReceiptSplitAdapter.adapt(
+            receipt(
+                items = listOf(item("a", price = 1000L), item("d", "İndirim", price = -200L)),
+                calculated = 800L,
+                detected = 1000L,
+                matched = false
+            )
+        )
+        assertEquals(1000L, snapshot.grossTotalKurus)
+        assertEquals(200L, snapshot.discountKurus)
+        assertEquals(800L, snapshot.totalKurus)
+        assertEquals(listOf(ReceiptTotalWarning.DETECTED_TOTAL_MISMATCH), snapshot.totalWarnings)
     }
 
     private fun item(id: String = "i", name: String = "Ürün", price: Long = 100,
