@@ -8,9 +8,18 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ReceiptLong
+import androidx.compose.material.icons.filled.DocumentScanner
+import androidx.compose.material.icons.filled.Group
+import androidx.compose.material3.Icon
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -23,7 +32,6 @@ import com.example.paysnap.ui.split.app.rememberBillSplitWorkspace
 import com.example.paysnap.ui.split.receipt.ReceiptHandoffViewModel
 import com.example.paysnap.ui.split.receipt.ReceiptHandoffFeedback
 import java.util.UUID
-import com.example.paysnap.ui.split.app.BillSplitHomeEntries
 import com.example.paysnap.ui.theme.PaySnapTheme
 import com.example.paysnap.ui.verification.ReceiptVerificationScreen
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -79,19 +87,43 @@ class MainActivity : ComponentActivity() {
                     snackbarHost = { ReceiptHandoffFeedback(handoffState,
                         onRetry = { if (handoff.retry()) navViewModel.navigateToBillSplit() },
                         onDismiss = handoff::dismissNotice) },
-                    topBar = {
-                        if (currentScreen == AppScreen.Scanner) {
-                            BillSplitHomeEntries(
-                                onPeopleGroups = navViewModel::navigateToPeopleGroups,
-                                onBillSplit = { splitWorkspace.startIndependent(); navViewModel.navigateToBillSplit() }
-                            )
+                    bottomBar = {
+                        if (currentScreen !is AppScreen.Verification) {
+                            NavigationBar {
+                                NavigationBarItem(
+                                    selected = currentScreen is AppScreen.Scanner,
+                                    onClick = navViewModel::navigateToScanner,
+                                    icon = { Icon(Icons.Default.DocumentScanner, contentDescription = null) },
+                                    label = { Text("Tara") },
+                                    modifier = Modifier.testTag("app-scanner-entry")
+                                )
+                                NavigationBarItem(
+                                    selected = currentScreen is AppScreen.BillSplit,
+                                    onClick = {
+                                        if (currentScreen !is AppScreen.BillSplit) {
+                                            splitWorkspace.startIndependent()
+                                            navViewModel.navigateToBillSplit()
+                                        }
+                                    },
+                                    icon = { Icon(Icons.AutoMirrored.Filled.ReceiptLong, contentDescription = null) },
+                                    label = { Text("Bölüştür") },
+                                    modifier = Modifier.testTag("app-bill-split-entry")
+                                )
+                                NavigationBarItem(
+                                    selected = currentScreen is AppScreen.PeopleGroups,
+                                    onClick = navViewModel::navigateToPeopleGroups,
+                                    icon = { Icon(Icons.Default.Group, contentDescription = null) },
+                                    label = { Text("Kişiler") },
+                                    modifier = Modifier.testTag("app-people-groups-entry")
+                                )
+                            }
                         }
                     }
                 ) { innerPadding ->
                     when (val screen = currentScreen) {
                         is AppScreen.Scanner -> {
                             ReceiptScannerScreen(
-                                modifier = Modifier.padding(innerPadding),
+                                modifier = Modifier.padding(innerPadding).consumeWindowInsets(innerPadding).consumeWindowInsets(innerPadding),
                                 onProceedToStep4 = { receipt, uriString ->
                                     navViewModel.navigateToVerification(receipt, uriString)
                                 }
@@ -131,7 +163,7 @@ class MainActivity : ComponentActivity() {
                                         navViewModel.navigateToBillSplit()
                                     }
                                 },
-                                modifier = Modifier.padding(innerPadding)
+                                modifier = Modifier.padding(innerPadding).consumeWindowInsets(innerPadding)
                             )
                         }
                     }
