@@ -5,7 +5,7 @@ package com.example.paysnap.data.ai
  * Kural: Model adı resmi dokümantasyona uygun olarak tek bir sabitte tanımlanır.
  */
 object GeminiConfig {
-    const val MODEL_NAME = "gemini-2.5-flash"
+    const val MODEL_NAME = "gemini-3.8-flash"
     const val BASE_URL = "https://generativelanguage.googleapis.com/v1beta/models"
 
     val generateContentEndpoint: String

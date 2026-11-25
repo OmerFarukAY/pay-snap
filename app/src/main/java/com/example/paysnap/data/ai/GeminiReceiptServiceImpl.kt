@@ -155,6 +155,7 @@ class GeminiReceiptServiceImpl(
                             val errorMessage = when (code) {
                                 400 -> "İstek biçimi hatalı (400)."
                                 401, 403 -> "Geçersiz veya yetkisiz API anahtarı. local.properties dosyanızı kontrol edin."
+                                404 -> "Seçilen Gemini modeli bulunamadı veya erişime kapalı (404)."
                                 429 -> "Gemini API kullanım kotası aşıldı (429). Lütfen bir süre sonra tekrar deneyin."
                                 in 500..599 -> "Google AI sunucu hatası ($code). Lütfen tekrar deneyin."
                                 else -> "Sunucu hatası ($code)."
