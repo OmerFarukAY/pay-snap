@@ -20,7 +20,9 @@ object ReceiptTextTokenizer {
 
     private val BLACKLISTED_TOKENS = setOf(
         "MERSIS", "VERGI", "VKN", "TCKN", "KASIYER", "TOPKDV",
-        "KDV", "EKU", "ZNO", "TARIH", "TARIK", "SAAT", "KREDIKARTI"
+        "KDV", "EKU", "ZNO", "TARIH", "TARIK", "SAAT", "KREDIKARTI",
+        "MASA", "ADISYON", "GARSON", "POS", "ONAY", "BANKA",
+        "MATRAH", "PARA", "USTU", "EARSIV", "ETTN", "TEL"
     )
 
     private val FOOD_OR_ITEM_KEYWORDS = listOf(
@@ -53,6 +55,11 @@ object ReceiptTextTokenizer {
         if (text.isEmpty()) return null
 
         var correctionApplied = false
+
+        // "SOS", "IL", "SOLO" gibi tamamen harf olan kelimelerin yanlışlıkla fiyata dönüşmesini engelle:
+        // En az bir gerçek rakam içermiyorsa OCR harf->rakam düzeltmesi uygulama
+        val hasDigit = text.any { it.isDigit() }
+        if (!hasDigit) return null
 
         // OCR karakter düzeltmesi (YALNIZCA fiyat token'ı içinde!)
         val correctedBuilder = StringBuilder()
@@ -233,8 +240,15 @@ object ReceiptTextTokenizer {
     fun isTotalLine(lineText: String): Boolean {
         val normalized = normalizeForComparison(lineText)
 
-        // Ara toplam veya Toplam KDV kesinlikle resmi toplam değildir
-        if (normalized.contains("ARA TOPLAM") || normalized.contains("TOPKDV") || normalized.contains("TOP KDV")) {
+        // Ara toplam, KDV, indirim veya ödeme türü toplamları resmi genel toplam değildir
+        if (normalized.contains("ARA TOPLAM") ||
+            normalized.contains("TOPKDV") ||
+            normalized.contains("TOP KDV") ||
+            normalized.contains("TOPLAM KDV") ||
+            normalized.contains("TOPLAM INDIRIM") ||
+            normalized.contains("TOPLAM ADET") ||
+            normalized.contains("KREDI KARTI")
+        ) {
             return false
         }
 
@@ -242,6 +256,8 @@ object ReceiptTextTokenizer {
 
         return noSpaces.contains("TOPLAM") ||
                 noSpaces.contains("GENELTOPLAM") ||
+                noSpaces.contains("GENELTOP") ||
+                noSpaces.contains("G.TOP") ||
                 normalized.contains("ODENECEK")
     }
 

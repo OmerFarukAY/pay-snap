@@ -32,7 +32,7 @@ class ReceiptOcrService : Closeable {
      */
     suspend fun processImage(context: Context, uri: Uri): Result<OcrResult> = withContext(Dispatchers.IO) {
         try {
-            val inputImage = ImageUtils.getInputImageFromUri(context, uri)
+            val inputImage = ImageUtils.getPreprocessedInputImageFromUri(context, uri)
             val visionText = recognizer.process(inputImage).awaitCancellable()
 
             val ocrResult = mapVisionTextToOcrResult(visionText, inputImage.width, inputImage.height)

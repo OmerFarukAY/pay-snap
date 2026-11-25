@@ -138,7 +138,8 @@ object ReceiptGeometryParser {
             merchantName = merchantName,
             receiptDate = null,
             items = items,
-            detectedTotalKurus = detectedTotalKurus
+            detectedTotalKurus = detectedTotalKurus,
+            rawOcrText = ocrResult.fullText.ifBlank { null }
         )
     }
 
@@ -175,6 +176,7 @@ object ReceiptGeometryParser {
         for (line in validLines) {
             val box = line.box!!
             var matchedCluster: MutableRowCluster? = null
+            var bestCenterDiff = Float.MAX_VALUE
 
             for (cluster in clusters) {
                 val meanH = cluster.height
@@ -188,9 +190,9 @@ object ReceiptGeometryParser {
                 val isCenterClose = centerDiff <= (0.55f * max(meanH, boxH))
                 val isOverlapSignificant = minH > 0 && (verticalOverlap.toFloat() / minH) >= 0.40f
 
-                if (isCenterClose || isOverlapSignificant) {
+                if ((isCenterClose || isOverlapSignificant) && centerDiff < bestCenterDiff) {
                     matchedCluster = cluster
-                    break
+                    bestCenterDiff = centerDiff
                 }
             }
 
