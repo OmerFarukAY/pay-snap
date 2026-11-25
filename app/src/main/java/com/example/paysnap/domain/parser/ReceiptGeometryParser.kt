@@ -231,9 +231,22 @@ object ReceiptGeometryParser {
     )
 
     private fun extractPriceFromRow(rowText: String): ExtractedPrice? {
-        val tokens = rowText.trim().split(Regex("""\s+"""))
+        // ML Kit'in "335. 10" veya "335, 10" gibi böldüğü ondalık fiyatları birleştir
+        val normalizedRow = rowText.trim()
+            .replace(Regex("""(\d+[.,])\s+(\d{2})(?=\s|$)"""), "$1$2")
+        val tokens = normalizedRow.split(Regex("""\s+"""))
         // Fiyat fişlerde her zaman sağ taraftadır, sondan başa doğru tara
         for (token in tokens.reversed()) {
+            // Tarih (25.11.2026) veya saat (19:42) desenlerini fiyat sanma
+            if (token.contains(":") || Regex("""^\d{2}[./]\d{2}[./]\d{2,4}$""").matches(token)) {
+                continue
+            }
+            val hasSeparator = token.contains(',') || token.contains('.')
+            val digitCount = token.count { it.isDigit() }
+            // Ayırıcısız 5+ haneli tamsayılar (seri no, telefon, işyeri no, kasiyer id) fiyat değildir
+            if (!hasSeparator && digitCount >= 5) {
+                continue
+            }
             val parsed = ReceiptTextTokenizer.parsePriceKurus(token)
             if (parsed != null) {
                 return ExtractedPrice(parsed.kurus, token, parsed.correctionApplied)
@@ -243,11 +256,13 @@ object ReceiptGeometryParser {
     }
 
     private fun removePriceFromRow(rowText: String, priceToken: String): String {
-        val lastIdx = rowText.lastIndexOf(priceToken)
+        val normalizedRow = rowText.trim()
+            .replace(Regex("""(\d+[.,])\s+(\d{2})(?=\s|$)"""), "$1$2")
+        val lastIdx = normalizedRow.lastIndexOf(priceToken)
         return if (lastIdx != -1) {
-            rowText.substring(0, lastIdx).trim()
+            normalizedRow.substring(0, lastIdx).trim()
         } else {
-            rowText.replace(priceToken, "").trim()
+            normalizedRow.replace(priceToken, "").trim()
         }
     }
 

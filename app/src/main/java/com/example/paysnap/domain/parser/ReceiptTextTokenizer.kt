@@ -22,7 +22,11 @@ object ReceiptTextTokenizer {
         "MERSIS", "VERGI", "VKN", "TCKN", "KASIYER", "TOPKDV",
         "KDV", "EKU", "ZNO", "TARIH", "TARIK", "SAAT", "KREDIKARTI",
         "MASA", "ADISYON", "GARSON", "POS", "ONAY", "BANKA",
-        "MATRAH", "PARA", "USTU", "EARSIV", "ETTN", "TEL"
+        "MATRAH", "PARA", "USTU", "EARSIV", "ETTN", "TEL",
+        "FATURA", "IRSALIYE", "SERI", "SIRA", "MUSTERI", "ISYERI",
+        "BOLUM", "SATIS", "MAXIPUAN", "KAZANILAN", "REFERANS", "REF",
+        "KAREKOD", "BELGEYI", "SAKLAYINIZ", "MONEY", "INDIRIMLI",
+        "ALISVERIS", "FISINIZDE", "TEBRIKLER", "BILGI", "IBAN"
     )
 
     private val FOOD_OR_ITEM_KEYWORDS = listOf(
@@ -208,11 +212,15 @@ object ReceiptTextTokenizer {
             }
         }
 
-        // "ARA TOPLAM", "KREDİ KARTI", "FİŞ NO" gibi çok kelimeli başlıklar
+        // "ARA TOPLAM", "KREDİ KARTI", "FİŞ NO" gibi çok kelimeli başlıklar veya maskeli kart / tarih satırları
         if (normalized.contains("ARA TOPLAM") ||
             normalized.contains("KREDI KARTI") ||
             normalized.contains("FIS NO") ||
-            normalized.contains("VERGI DAIRESI")
+            normalized.contains("VERGI DAIRESI") ||
+            normalized.contains("BILGI FISI") ||
+            lineText.contains("****") ||
+            lineText.contains("XXXX", ignoreCase = true) ||
+            Regex("""^\d{2}[./]\d{2}[./]\d{2,4}""").containsMatchIn(lineText.trim())
         ) {
             return true
         }
@@ -240,14 +248,19 @@ object ReceiptTextTokenizer {
     fun isTotalLine(lineText: String): Boolean {
         val normalized = normalizeForComparison(lineText)
 
-        // Ara toplam, KDV, indirim veya ödeme türü toplamları resmi genel toplam değildir
+        // Ara toplam, KDV, indirim, puan veya ödeme türü toplamları resmi genel toplam değildir
         if (normalized.contains("ARA TOPLAM") ||
             normalized.contains("TOPKDV") ||
             normalized.contains("TOP KDV") ||
             normalized.contains("TOPLAM KDV") ||
             normalized.contains("TOPLAM INDIRIM") ||
             normalized.contains("TOPLAM ADET") ||
-            normalized.contains("KREDI KARTI")
+            normalized.contains("KREDI KARTI") ||
+            normalized.contains("MAXIPUAN") ||
+            normalized.contains("PARAPUAN") ||
+            normalized.contains("WORLDPUAN") ||
+            normalized.contains("BONUS") ||
+            normalized.contains("PUAN")
         ) {
             return false
         }
