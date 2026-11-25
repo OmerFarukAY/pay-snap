@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -222,110 +223,116 @@ fun ReceiptVerificationScreen(
             }
         }
     ) { innerPadding ->
-        Column(
+        LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
-                .padding(horizontal = 18.dp)
+                .consumeWindowInsets(innerPadding)
+                .padding(horizontal = 18.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Spacer(modifier = Modifier.height(8.dp))
+            item(key = "header-spacer") {
+                Spacer(modifier = Modifier.height(4.dp))
+            }
 
             // 1. Üç Durumlu Canlı Sağlama Kartı (Total Banner)
-            TotalValidationBanner(
-                isMatched = editorState.isTotalMatched,
-                detectedTotal = editorState.formattedDetectedTotal,
-                calculatedTotal = editorState.formattedCalculatedTotal,
-                difference = editorState.formattedDifference,
-                onEditTotalClick = { isEditingTotal = true }
-            )
-
-            Spacer(modifier = Modifier.height(8.dp))
+            item(key = "total-validation-banner") {
+                TotalValidationBanner(
+                    isMatched = editorState.isTotalMatched,
+                    detectedTotal = editorState.formattedDetectedTotal,
+                    calculatedTotal = editorState.formattedCalculatedTotal,
+                    difference = editorState.formattedDifference,
+                    onEditTotalClick = { isEditingTotal = true }
+                )
+            }
 
             // 2. Yapay Zeka Onarım ve Durum Alanı (Gemini Fallback)
-            if (isAiLoading) {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(12.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f))
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
+            item(key = "ai-repair-controls") {
+                if (isAiLoading) {
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(12.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f))
                     ) {
                         Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(12.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.weight(1f)
+                            horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(20.dp),
-                                strokeWidth = 2.dp,
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                            Spacer(modifier = Modifier.width(10.dp))
-                            Text(
-                                text = "Gemini fişi onarıyor...",
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.Medium
-                            )
-                        }
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(20.dp),
+                                    strokeWidth = 2.dp,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                                Spacer(modifier = Modifier.width(10.dp))
+                                Text(
+                                    text = "Gemini fişi onarıyor...",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.Medium
+                                )
+                            }
 
-                        OutlinedButton(
-                            onClick = { viewModel.cancelAiRepair() },
-                            shape = RoundedCornerShape(8.dp)
-                        ) {
-                            Text("İptal Et")
+                            OutlinedButton(
+                                onClick = { viewModel.cancelAiRepair() },
+                                shape = RoundedCornerShape(8.dp)
+                            ) {
+                                Text("İptal Et")
+                            }
                         }
                     }
-                }
-            } else {
-                val shouldHighlightAi = !editorState.isTotalMatched ||
-                        editorState.detectedTotalKurus == null ||
-                        editorState.items.isEmpty() ||
-                        editorState.items.any { it.confidenceWarning }
+                } else {
+                    val shouldHighlightAi = !editorState.isTotalMatched ||
+                            editorState.detectedTotalKurus == null ||
+                            editorState.items.isEmpty() ||
+                            editorState.items.any { it.confidenceWarning }
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Button(
-                        onClick = { viewModel.requestAiRepair(currentImageUri, rawOcrText) },
-                        enabled = viewModel.isApiKeyAvailable,
-                        modifier = Modifier.weight(1f),
-                        colors = if (shouldHighlightAi && viewModel.isApiKeyAvailable) {
-                            ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.tertiary)
-                        } else {
-                            ButtonDefaults.buttonColors()
-                        },
-                        shape = RoundedCornerShape(10.dp)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(
-                            imageVector = Icons.Default.AutoAwesome,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = if (viewModel.isApiKeyAvailable) "✨ Gemini ile Onar" else "AI için API anahtarı yok",
-                            style = MaterialTheme.typography.labelLarge
-                        )
-                    }
-
-                    if (editorState.canUndoAi) {
-                        OutlinedButton(
-                            onClick = { viewModel.onUndoAiRequested() },
+                        Button(
+                            onClick = { viewModel.requestAiRepair(currentImageUri, rawOcrText) },
+                            enabled = viewModel.isApiKeyAvailable,
+                            modifier = Modifier.weight(1f),
+                            colors = if (shouldHighlightAi && viewModel.isApiKeyAvailable) {
+                                ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.tertiary)
+                            } else {
+                                ButtonDefaults.buttonColors()
+                            },
                             shape = RoundedCornerShape(10.dp)
                         ) {
                             Icon(
-                                imageVector = Icons.AutoMirrored.Filled.Undo,
+                                imageVector = Icons.Default.AutoAwesome,
                                 contentDescription = null,
-                                modifier = Modifier.size(16.dp)
+                                modifier = Modifier.size(18.dp)
                             )
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("AI Geri Al")
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = if (viewModel.isApiKeyAvailable) "✨ Gemini ile Onar" else "AI için API anahtarı yok",
+                                style = MaterialTheme.typography.labelLarge
+                            )
+                        }
+
+                        if (editorState.canUndoAi) {
+                            OutlinedButton(
+                                onClick = { viewModel.onUndoAiRequested() },
+                                shape = RoundedCornerShape(10.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.Undo,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text("AI Geri Al")
+                            }
                         }
                     }
                 }
@@ -333,111 +340,108 @@ fun ReceiptVerificationScreen(
 
             // 3. Deterministik / AI Harcama İçgörü Kartı
             if (editorState.aiInsightNote != null) {
-                Spacer(modifier = Modifier.height(8.dp))
-                AiInsightCard(
-                    insightNote = editorState.aiInsightNote!!,
-                    onClear = { viewModel.clearInsightNote() }
-                )
+                item(key = "ai-insight-card") {
+                    AiInsightCard(
+                        insightNote = editorState.aiInsightNote!!,
+                        onClear = { viewModel.clearInsightNote() }
+                    )
+                }
             }
-
-            Spacer(modifier = Modifier.height(10.dp))
 
             // 4. Fiş Küçük Önizleme Kartı (Tıklanınca büyütür)
             if (currentImageUri != null) {
-                Card(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { showFullScreenImageDialog = true },
-                    shape = RoundedCornerShape(12.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
-                ) {
-                    Row(
+                item(key = "receipt-thumbnail") {
+                    Card(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(10.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                            .clickable { showFullScreenImageDialog = true },
+                        shape = RoundedCornerShape(12.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
                     ) {
-                        AsyncImage(
-                            model = currentImageUri,
-                            contentDescription = "Fiş Küçük Önizleme",
+                        Row(
                             modifier = Modifier
-                                .size(48.dp)
-                                .clip(RoundedCornerShape(8.dp)),
-                            contentScale = ContentScale.Crop
-                        )
-                        Spacer(modifier = Modifier.width(12.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "Orijinal Fiş Görseli",
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.SemiBold
+                                .fillMaxWidth()
+                                .padding(10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            AsyncImage(
+                                model = currentImageUri,
+                                contentDescription = "Fiş Küçük Önizleme",
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .clip(RoundedCornerShape(8.dp)),
+                                contentScale = ContentScale.Crop
                             )
-                            Text(
-                                text = "Kağıt fişle karşılaştırmak için dokunun",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Orijinal Fiş Görseli",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                Text(
+                                    text = "Kağıt fişle karşılaştırmak için dokunun",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
                         }
                     }
                 }
-                Spacer(modifier = Modifier.height(10.dp))
             }
 
             // 5. Kalem Listesi Başlığı ve "+ Yeni Kalem Ekle" butonu
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = "Ayrıştırılan Kalemler (${editorState.items.size})",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold
-                )
-
-                TextButton(onClick = { isAddingNewItem = true }) {
-                    Icon(
-                        imageVector = Icons.Default.Add,
-                        contentDescription = "Yeni Kalem Ekle",
-                        modifier = Modifier.size(18.dp)
+            item(key = "items-section-header") {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Ayrıştırılan Kalemler (${editorState.items.size})",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold
                     )
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text("Yeni Kalem")
+
+                    TextButton(onClick = { isAddingNewItem = true }) {
+                        Icon(
+                            imageVector = Icons.Default.Add,
+                            contentDescription = "Yeni Kalem Ekle",
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("Yeni Kalem")
+                    }
                 }
             }
 
-            Spacer(modifier = Modifier.height(6.dp))
-
             // 6. Kalemler Listesi (LazyColumn, key = id)
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                items(
-                    items = editorState.items,
-                    key = { it.id }
-                ) { item ->
-                    VerificationItemCard(
-                        item = item,
-                        onClick = { editingItem = item },
-                        onDelete = {
-                            val deletedItemName = item.name
-                            viewModel.deleteItem(item.id)
-                            coroutineScope.launch {
-                                val result = snackbarHostState.showSnackbar(
-                                    message = "\"$deletedItemName\" silindi",
-                                    actionLabel = "Geri Al",
-                                    duration = SnackbarDuration.Short
-                                )
-                                if (result == SnackbarResult.ActionPerformed) {
-                                    viewModel.undoDelete()
-                                }
+            items(
+                items = editorState.items,
+                key = { it.id }
+            ) { item ->
+                VerificationItemCard(
+                    item = item,
+                    onClick = { editingItem = item },
+                    onDelete = {
+                        val deletedItemName = item.name
+                        viewModel.deleteItem(item.id)
+                        coroutineScope.launch {
+                            val result = snackbarHostState.showSnackbar(
+                                message = "\"$deletedItemName\" silindi",
+                                actionLabel = "Geri Al",
+                                duration = SnackbarDuration.Short
+                            )
+                            if (result == SnackbarResult.ActionPerformed) {
+                                viewModel.undoDelete()
                             }
                         }
-                    )
-                }
+                    }
+                )
+            }
+
+            item(key = "bottom-spacer") {
+                Spacer(modifier = Modifier.height(8.dp))
             }
         }
 

@@ -102,9 +102,9 @@ fun ItemSplitScreen(directory: PeopleManagementState?, draft: ItemSplitUiState,
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = if (imeVisible) 0.dp else 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
             item("header") {
-                Text("Ürün bazlı bölüştürme", style = MaterialTheme.typography.headlineMedium)
-                Text("Ortak ürünleri paylaş, her kuruşu takip et.", style = MaterialTheme.typography.bodyMedium)
-                Text("Tamamlanan hesabı Hesabı Kaydet ile saklayabilirsin.", style = MaterialTheme.typography.bodySmall)
+                Text("Ortak ürünleri paylaş, her kuruşu takip et.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             draft.receiptInfo?.let { info -> item("receipt-origin") {
                 ReceiptImportSummary(info, preview?.unassignedItems?.size ?: draft.items.size)
@@ -195,7 +195,6 @@ fun ItemSplitScreen(directory: PeopleManagementState?, draft: ItemSplitUiState,
                     Card(Modifier.fillMaxWidth()) {
                         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text(name, style = MaterialTheme.typography.titleMedium)
-                            Text("Kimlik: $id", style = MaterialTheme.typography.bodySmall)
                             FinancialPersonDetails(financial.personShares.single { it.participant.id == id },
                                 Modifier.testTag("item-share-$id"))
                             result.lineDistributions.forEach { line ->
@@ -233,7 +232,7 @@ fun ItemSplitScreen(directory: PeopleManagementState?, draft: ItemSplitUiState,
 }
 
 private fun assignmentLabel(draft: ItemSplitUiState, id: String, directory: PeopleManagementState?): String {
-    fun name(personId: String) = (directory?.findPerson(personId)?.person?.displayName ?: "Bulunamayan kişi") + " ($personId)"
+    fun name(personId: String) = directory?.findPerson(personId)?.person?.displayName ?: "Bulunamayan kişi"
     return when (val allocation = draft.allocations[id]) {
         null -> "Henüz atanmadı"
         is com.example.paysnap.domain.calculator.ItemAllocation.Whole -> "Tek kişi: ${name(allocation.participantId)}"

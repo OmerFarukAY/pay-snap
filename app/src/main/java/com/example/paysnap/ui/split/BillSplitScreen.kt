@@ -122,9 +122,9 @@ fun BillSplitScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             item("header") {
-                Text("Hesabı Bölüştür", style = MaterialTheme.typography.headlineMedium)
                 Text("Hesabı seçtiğin kişiler arasında kuruşu kuruşuna eşit paylaş.",
-                    style = MaterialTheme.typography.bodyMedium)
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             if (isLoading) item("loading") {
                 LinearProgressIndicator(Modifier.fillMaxWidth().testTag("split-loading"))
