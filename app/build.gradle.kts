@@ -61,8 +61,9 @@ android {
 }
 
 ksp {
-    val schemaDirectory = layout.projectDirectory.dir("schemas")
-    arg(RoomSchemaArguments(schemaDirectory.asFile))
+    val schemaDirectory = layout.projectDirectory.dir("schemas").asFile
+    val relativeSchemaPath = schemaDirectory.relativeTo(rootProject.projectDir).invariantSeparatorsPath
+    arg(RoomSchemaArguments(schemaDirectory, relativeSchemaPath))
 }
 
 dependencies {
@@ -95,7 +96,9 @@ dependencies {
 class RoomSchemaArguments(
     @get:InputDirectory
     @get:PathSensitive(PathSensitivity.RELATIVE)
-    val schemaDirectory: java.io.File
+    val schemaDirectory: java.io.File,
+    @get:org.gradle.api.tasks.Input
+    val relativeSchemaPath: String
 ) : CommandLineArgumentProvider {
-    override fun asArguments(): Iterable<String> = listOf("room.schemaLocation=${schemaDirectory.path}")
+    override fun asArguments(): Iterable<String> = listOf("room.schemaLocation=$relativeSchemaPath")
 }
