@@ -45,6 +45,7 @@ sealed interface AppScreen {
     data class Verification(
         val receipt: ParsedReceipt,
         val imageUriString: String?,
+        val autoTriggerAi: Boolean = false,
         val handoffEventId: String = UUID.randomUUID().toString()
     ) : AppScreen
 }
@@ -53,8 +54,8 @@ class MainNavigationViewModel : ViewModel() {
     private val _currentScreen = MutableStateFlow<AppScreen>(AppScreen.Scanner)
     val currentScreen: StateFlow<AppScreen> = _currentScreen.asStateFlow()
 
-    fun navigateToVerification(receipt: ParsedReceipt, imageUriString: String?) {
-        _currentScreen.value = AppScreen.Verification(receipt, imageUriString)
+    fun navigateToVerification(receipt: ParsedReceipt, imageUriString: String?, autoTriggerAi: Boolean = false) {
+        _currentScreen.value = AppScreen.Verification(receipt, imageUriString, autoTriggerAi)
     }
 
     fun navigateToScanner() {
@@ -124,8 +125,8 @@ class MainActivity : ComponentActivity() {
                         is AppScreen.Scanner -> {
                             ReceiptScannerScreen(
                                 modifier = Modifier.padding(innerPadding).consumeWindowInsets(innerPadding).consumeWindowInsets(innerPadding),
-                                onProceedToStep4 = { receipt, uriString ->
-                                    navViewModel.navigateToVerification(receipt, uriString)
+                                onProceedToStep4 = { receipt, uriString, autoTriggerAi ->
+                                    navViewModel.navigateToVerification(receipt, uriString, autoTriggerAi)
                                 }
                             )
                         }
@@ -153,6 +154,7 @@ class MainActivity : ComponentActivity() {
                                 viewModel = viewModel(key = "receipt-verification:${screen.handoffEventId}"),
                                 initialReceipt = screen.receipt,
                                 imageUriString = screen.imageUriString,
+                                autoTriggerAi = screen.autoTriggerAi,
                                 onNavigateBack = {
                                     navViewModel.navigateToScanner()
                                 },

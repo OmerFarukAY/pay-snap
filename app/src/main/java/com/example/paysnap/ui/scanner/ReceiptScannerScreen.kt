@@ -78,7 +78,7 @@ import com.example.paysnap.util.ImageUtils
 fun ReceiptScannerScreen(
     modifier: Modifier = Modifier,
     viewModel: ReceiptScannerViewModel = viewModel(),
-    onProceedToStep4: (ParsedReceipt, String?) -> Unit = { _, _ -> }
+    onProceedToStep4: (ParsedReceipt, String?, Boolean) -> Unit = { _, _, _ -> }
 ) {
     val context = LocalContext.current
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -547,7 +547,7 @@ fun ReceiptScannerScreen(
                                 )
                             }
                             FilledTonalButton(
-                                onClick = { onProceedToStep4(ParsedReceipt(), activeUri.toString()) },
+                                onClick = { onProceedToStep4(ParsedReceipt(), activeUri.toString(), true) },
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .height(48.dp),
@@ -672,7 +672,8 @@ fun ReceiptScannerScreen(
             ReceiptSummarySheet(
                 parsedReceipt = parsedReceipt!!,
                 onDismissRequest = { viewModel.onShowSummarySheet(false) },
-                onProceedToSplit = { onProceedToStep4(it, activeUri?.toString()) }
+                onProceedToSplit = { onProceedToStep4(it, activeUri?.toString(), false) },
+                onRepairWithAi = { onProceedToStep4(it, activeUri?.toString(), true) }
             )
         }
     }

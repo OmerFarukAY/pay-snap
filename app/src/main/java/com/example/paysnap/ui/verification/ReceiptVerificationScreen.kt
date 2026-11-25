@@ -60,6 +60,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -88,10 +89,29 @@ fun ReceiptVerificationScreen(
     onNavigateBack: () -> Unit,
     onConfirmHandoff: (ConfirmedReceipt) -> Unit,
     modifier: Modifier = Modifier,
+    autoTriggerAi: Boolean = false,
     viewModel: ReceiptVerificationViewModel = viewModel()
 ) {
+    val rawOcrText = remember(initialReceipt) {
+        initialReceipt.rawOcrText?.takeIf { it.isNotBlank() } ?: buildString {
+            appendLine("Mekan: ${initialReceipt.merchantName ?: "Bilinmiyor"}")
+            initialReceipt.items.forEach { item ->
+                appendLine("${item.quantity}x ${item.name} ${item.formattedTotalPrice}")
+            }
+            if (initialReceipt.detectedTotalKurus != null) {
+                appendLine("Toplam: ${initialReceipt.formattedDetectedTotal}")
+            }
+        }
+    }
+
+    var hasAutoTriggeredAi by rememberSaveable { mutableStateOf(false) }
+
     LaunchedEffect(initialReceipt, imageUriString) {
         viewModel.initialize(initialReceipt, imageUriString)
+        if (autoTriggerAi && !hasAutoTriggeredAi && viewModel.isApiKeyAvailable) {
+            hasAutoTriggeredAi = true
+            viewModel.requestAiRepair(imageUriString, rawOcrText)
+        }
     }
 
     val editorState by viewModel.editorState.collectAsStateWithLifecycle()
@@ -110,18 +130,6 @@ fun ReceiptVerificationScreen(
     LaunchedEffect(Unit) {
         viewModel.aiErrorEvent.collect { errorMsg ->
             snackbarHostState.showSnackbar(message = errorMsg)
-        }
-    }
-
-    val rawOcrText = remember(initialReceipt) {
-        initialReceipt.rawOcrText?.takeIf { it.isNotBlank() } ?: buildString {
-            appendLine("Mekan: ${initialReceipt.merchantName ?: "Bilinmiyor"}")
-            initialReceipt.items.forEach { item ->
-                appendLine("${item.quantity}x ${item.name} ${item.formattedTotalPrice}")
-            }
-            if (initialReceipt.detectedTotalKurus != null) {
-                appendLine("Toplam: ${initialReceipt.formattedDetectedTotal}")
-            }
         }
     }
 
