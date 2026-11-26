@@ -695,7 +695,9 @@ object ReceiptGeometryParser {
         var normalizedRow = rowText.trim()
             .replace(SPLIT_DECIMAL_REGEX, "$1$2$3")
         if (ReceiptTextTokenizer.isDiscountLine(normalizedRow)) {
-            normalizedRow = normalizedRow.replace(DISCOUNT_MINUS_SPACE_REGEX, "$1-$2")
+            normalizedRow = normalizedRow
+                .replace(DISCOUNT_MINUS_SPACE_REGEX, "$1-$2")
+                .replace(Regex("""(\d+[.,]\d{2})\s+-(\s|$)"""), "-$1$2")
         }
         return normalizedRow
     }
@@ -722,9 +724,17 @@ object ReceiptGeometryParser {
             val digitCount = core.count { it.isDigit() }
             val sepCount = core.count { it == ',' || it == '.' }
 
-            // Ayırıcısız 5+ haneli tamsayılar (seri no, telefon, işyeri no, kasiyer id) fiyat değildir
-            if (sepCount == 0 && digitCount >= 5) {
-                continue
+            // Ayırıcısız tamsayı (örn: "500 ML SU" veya "CALVE 2 LI SET") ürün adının ortasında ise fiyat değildir;
+            // yalnızca satırın en sağında (veya sadece para birimi sembolü öncesi) ise fiyat kabul edilir.
+            if (sepCount == 0) {
+                if (digitCount >= 5) continue
+                val trailingTokens = tokens.subList(idx + 1, tokens.size)
+                val allTrailingAreCurrency = trailingTokens.all { trailing ->
+                    trailing.replace(CURRENCY_EDGE_REGEX, "").isBlank()
+                }
+                if (!allTrailingAreCurrency) {
+                    continue
+                }
             }
             if (digitCount > 8) {
                 continue

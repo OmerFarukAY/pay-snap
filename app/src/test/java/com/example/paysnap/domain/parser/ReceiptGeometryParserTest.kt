@@ -335,5 +335,55 @@ class ReceiptGeometryParserTest {
         assertTrue("low ML Kit confidence (0.35f) should warn", parsed.items[3].confidenceWarning)
         assertTrue("unexplained negative price should warn", parsed.items[4].confidenceWarning)
     }
+
+    @Test
+    fun parse_multiLineItemWithEmbeddedNumber_doesNotMisparsedAsPrice() {
+        val lines = listOf(
+            OcrLine("TEST MARKET", OcrBox(40, 20, 300, 48)),
+            OcrLine("500 ML SU", OcrBox(40, 80, 260, 108)),
+            OcrLine("1 ADET 15,00", OcrBox(40, 118, 450, 146)),
+            OcrLine("TOPLAM 15,00", OcrBox(40, 180, 450, 208))
+        )
+
+        val parsed = ReceiptGeometryParser.parse(OcrResult("", emptyList(), lines, 500, 300))
+        assertEquals(1, parsed.items.size)
+        assertEquals("500 ML SU", parsed.items[0].name)
+        assertEquals(1500L, parsed.items[0].totalPriceKurus)
+        assertTrue(parsed.isTotalMatched)
+    }
+
+    @Test
+    fun parse_trailingSpaceMinusDiscountAndZeroQty_handledSafely() {
+        val lines = listOf(
+            OcrLine("TEST MARKET", OcrBox(40, 20, 300, 48)),
+            OcrLine("0 AD LAHMACUN 100,00", OcrBox(40, 80, 450, 108)),
+            OcrLine("% 30 % INDIRIM 25,35 -", OcrBox(40, 120, 450, 148)),
+            OcrLine("TOPLAM 74,65", OcrBox(40, 180, 450, 208))
+        )
+
+        val parsed = ReceiptGeometryParser.parse(OcrResult("", emptyList(), lines, 500, 300))
+        assertEquals(2, parsed.items.size)
+        assertEquals(1, parsed.items[0].quantity)
+        assertEquals(-2535L, parsed.items[1].totalPriceKurus)
+        assertTrue(parsed.isTotalMatched)
+    }
+
+    @Test
+    fun parse_foodKeywordWithMetadataOrGarbledPosFooter_excluded() {
+        val lines = listOf(
+            OcrLine("KAHVE DUNYASI 25/11/2026", OcrBox(40, 20, 450, 48)),
+            OcrLine("ET KEBAP VERGI DAIRESI 123", OcrBox(40, 60, 450, 88)),
+            OcrLine("LATTE 90,00", OcrBox(40, 110, 450, 138)),
+            OcrLine("TOPLAM 90,00", OcrBox(40, 160, 450, 188)),
+            OcrLine("0NAY K0DU 135794", OcrBox(40, 210, 450, 238)),
+            OcrLine("M0NEY 1LE 15,00", OcrBox(40, 250, 450, 278))
+        )
+
+        val parsed = ReceiptGeometryParser.parse(OcrResult("", emptyList(), lines, 500, 340))
+        assertEquals(1, parsed.items.size)
+        assertEquals("LATTE", parsed.items[0].name)
+        assertEquals(9000L, parsed.detectedTotalKurus)
+        assertTrue(parsed.isTotalMatched)
+    }
 }
 

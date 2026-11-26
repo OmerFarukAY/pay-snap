@@ -69,9 +69,14 @@ object AiResultParser {
             for (i in 0 until itemsArray.length()) {
                 val itemObj = itemsArray.optJSONObject(i) ?: continue
 
-                val rawName = itemObj.optString("name", "").trim()
+                val rawName = itemObj.optString("name", "")
+                    .map { ch -> if (Character.isISOControl(ch)) ' ' else ch }
+                    .joinToString("")
+                    .replace(Regex("""\s+"""), " ")
+                    .trim()
                 if (rawName.isBlank()) continue
-                val name = rawName.take(MAX_STRING_LENGTH)
+                val name = rawName.take(MAX_STRING_LENGTH).trim()
+                if (name.isBlank()) continue
 
                 val quantity = itemObj.optInt("quantity", -1)
                 // Kural: Geçersiz adetler sessizce yuvarlanmaz, doğrudan reddedilir
@@ -121,6 +126,7 @@ object AiResultParser {
 
             val calculatedTotalKurus = candidates.sumOf { it.priceKurus }
             val positiveSum = candidates.filter { it.priceKurus > 0L }.sumOf { it.priceKurus }
+            val totalNegativeAbs = candidates.filter { it.priceKurus < 0L }.sumOf { abs(it.priceKurus) }
             val hasKnownTotalMismatch = detectedTotalKurus != null && detectedTotalKurus != calculatedTotalKurus
 
             val parsedItems = candidates.map { candidate ->
@@ -129,7 +135,7 @@ object AiResultParser {
                     (candidate.name.length <= 2 && !ReceiptTextTokenizer.isKnownShortItemName(candidate.name)) ||
                     isUncertaintyPlaceholder(candidate.name)
                 val isSuspiciousPrice = abs(candidate.priceKurus) > MAX_REASONABLE_ITEM_PRICE_KURUS ||
-                    (candidate.priceKurus < 0L && abs(candidate.priceKurus) > positiveSum)
+                    (candidate.priceKurus < 0L && (abs(candidate.priceKurus) > positiveSum || totalNegativeAbs > positiveSum))
 
                 val confidenceWarning = hasKnownTotalMismatch ||
                     candidate.correctionApplied ||

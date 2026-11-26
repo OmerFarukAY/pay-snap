@@ -299,5 +299,45 @@ class AiResultParserTest {
         assertFalse(excessRes.items[0].confidenceWarning)
         assertTrue(excessRes.items[1].confidenceWarning)
     }
+
+    @Test
+    fun parse_controlCharsAndBoundaryWhitespaceTruncation_sanitizedForTransfer() {
+        val boundarySpaceLongName = "A".repeat(99) + " " + "B".repeat(20)
+        val json = """
+            {
+                "merchantName": "Test",
+                "detectedTotalText": "90,00",
+                "items": [
+                    { "name": "$boundarySpaceLongName", "quantity": 1, "priceText": "100,00" },
+                    { "name": "Kupon\nİndirimi", "quantity": 1, "priceText": "-10,00" }
+                ]
+            }
+        """.trimIndent()
+
+        val result = AiResultParser.parse(json).getOrThrow()
+        assertEquals(2, result.items.size)
+        assertEquals("A".repeat(99), result.items[0].name)
+        assertEquals("Kupon İndirimi", result.items[1].name)
+        assertEquals(-1000L, result.items[1].totalPriceKurus)
+        assertFalse(result.items[1].confidenceWarning)
+    }
+
+    @Test
+    fun parse_multipleDiscountsExceedingGross_flagsBothDiscounts() {
+        val json = """
+            {
+                "items": [
+                    { "name": "Kahve", "quantity": 1, "priceText": "100,00" },
+                    { "name": "Kupon 1", "quantity": 1, "priceText": "-60,00" },
+                    { "name": "İndirim 2", "quantity": 1, "priceText": "-60,00" }
+                ]
+            }
+        """.trimIndent()
+
+        val result = AiResultParser.parse(json).getOrThrow()
+        assertFalse(result.items[0].confidenceWarning)
+        assertTrue(result.items[1].confidenceWarning)
+        assertTrue(result.items[2].confidenceWarning)
+    }
 }
 

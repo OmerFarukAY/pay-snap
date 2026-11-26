@@ -40,7 +40,7 @@ object ReceiptTextTokenizer {
     )
 
     private val DISCOUNT_KEYWORDS = setOf(
-        "INDIRIM", "DISCOUNT", "IADE", "KAMPANYA", "ISKONTO", "TENZILAT", "PROMOSYON"
+        "INDIRIM", "DISCOUNT", "IADE", "KAMPANYA", "ISKONTO", "TENZILAT", "PROMOSYON", "KUPON", "IKRAM"
     )
 
     private val LOYALTY_PUAN_REGEX = Regex("""(?:MAX[I1L|]?|PARA|WORLD|CHIP|BONUS)?PUA[NM]""")
@@ -171,9 +171,11 @@ object ReceiptTextTokenizer {
 
         if (qtyMultiplicationMatch != null) {
             val (qtyStr, totalStr, restName) = qtyMultiplicationMatch.destructured
-            val qty = qtyStr.toIntOrNull() ?: 1
-            val explicitTotal = parsePriceKurus(totalStr)?.kurus
-            return QuantityNameResult(qty, cleanItemName(restName), explicitTotal)
+            val qty = qtyStr.toIntOrNull()
+            if (qty != null && qty in 1..99) {
+                val explicitTotal = parsePriceKurus(totalStr)?.kurus
+                return QuantityNameResult(qty, cleanItemName(restName), explicitTotal)
+            }
         }
 
         // 2. Durum: Açık adet belirteçleri: "2 AD LAHMACUN", "1 ADET", "2x", "2 *"
@@ -185,8 +187,10 @@ object ReceiptTextTokenizer {
         if (explicitQtyMatch != null) {
             val qtyStr = explicitQtyMatch.groupValues[1]
             val restName = explicitQtyMatch.groupValues.getOrNull(2) ?: ""
-            val qty = qtyStr.toIntOrNull() ?: 1
-            return QuantityNameResult(qty, cleanItemName(restName))
+            val qty = qtyStr.toIntOrNull()
+            if (qty != null && qty in 1..99) {
+                return QuantityNameResult(qty, cleanItemName(restName))
+            }
         }
 
         // 3. Durum: Sadece sayı ile başlayan satırlar (Örn: "2 LAHMACUN" veya "7 UP")
@@ -263,12 +267,8 @@ object ReceiptTextTokenizer {
         val normalized = normalizeForComparison(lineText)
         val tokens = normalized.split(Regex("""[^A-Z0-9]+""")).filter { it.isNotBlank() }
 
-        // Kelime sınırında meşru yemek veya ürün kelimesi varsa çöp değildir
-        if (tokens.any { it in FOOD_OR_ITEM_KEYWORDS }) {
-            return false
-        }
-
-        // Çok kelimeli başlık/alt bilgi, maskeli kart, tarih veya tekrarlayan OCR gürültüsü
+        // Çok kelimeli kesin başlık/alt bilgi, maskeli kart, tarih veya tekrarlayan OCR gürültüsü
+        // (yemek/ürün koruması öncesinde kontrol edilir; örn. "ET KEBAP VERGI DAIRESI", "KAHVE DUNYASI 25/11/2026")
         if (normalized.contains("ARA TOPLAM") ||
             normalized.contains("KREDI KARTI") ||
             normalized.contains("FIS NO") ||
@@ -285,6 +285,7 @@ object ReceiptTextTokenizer {
             normalized.contains("ISYERI NO") ||
             normalized.contains("TERM NO") ||
             normalized.contains("PARA USTU") ||
+            tokens.any { it == "MERSIS" || it == "VKN" || it == "TCKN" || it == "ETTN" } ||
             lineText.contains("****") ||
             lineText.contains("XXXX", ignoreCase = true) ||
             Regex("""[*xX#]{3,}""").containsMatchIn(lineText) ||
@@ -293,6 +294,11 @@ object ReceiptTextTokenizer {
             (normalized.count { it.isLetter() } < 2 && !Regex("""^[A-Z]\d{2,4}$""").matches(normalized))
         ) {
             return true
+        }
+
+        // Kelime sınırında meşru yemek veya ürün kelimesi varsa (örn. "POSET", "NAKİT ÇORBA", "500 ML SU") çöp değildir
+        if (tokens.any { it in FOOD_OR_ITEM_KEYWORDS }) {
+            return false
         }
 
         for (token in tokens) {
@@ -315,20 +321,16 @@ object ReceiptTextTokenizer {
      */
     fun isPosOrLoyaltyFooterCutoff(lineText: String): Boolean {
         val normalized = normalizeForComparison(lineText)
-        return normalized.contains("MAXIPUAN") ||
-            normalized.contains("MAX1PUAN") ||
-            normalized.contains("MAXIPUAM") ||
-            normalized.contains("PARAPUAN") ||
-            normalized.contains("WORLDPUAN") ||
-            normalized.contains("KAZANILAN") ||
-            normalized.contains("CHIPPARA") ||
-            normalized.contains("ONAY KODU") ||
-            normalized.contains("ORTAK POS") ||
-            normalized.contains("ISLETME NO") ||
-            normalized.contains("ISYERI NO") ||
-            normalized.contains("TERM NO") ||
-            normalized.contains("TERMINAL") ||
-            normalized.contains("MONEY ILE") ||
+        return LOYALTY_PUAN_REGEX.containsMatchIn(normalized) ||
+            KAZANILAN_REGEX.containsMatchIn(normalized) ||
+            ONAY_KODU_REGEX.containsMatchIn(normalized) ||
+            ORTAK_POS_REGEX.containsMatchIn(normalized) ||
+            BOLUM_REGEX.containsMatchIn(normalized) ||
+            CHIPPARA_REGEX.containsMatchIn(normalized) ||
+            MONEY_ILE_REGEX.containsMatchIn(normalized) ||
+            ISLETME_NO_REGEX.containsMatchIn(normalized) ||
+            ISYERI_NO_REGEX.containsMatchIn(normalized) ||
+            TERM_NO_REGEX.containsMatchIn(normalized) ||
             normalized.contains("PROVIZYON") ||
             normalized.contains("KREDI KARTI") ||
             normalized.contains("PARA USTU") ||

@@ -59,7 +59,9 @@ class ReceiptEditor(
      */
     fun updateItem(updatedItem: ReceiptItem): ReceiptEditor {
         val clampedQuantity = updatedItem.quantity.coerceIn(1, 99)
+        val sanitizedName = sanitizeName(updatedItem.name)
         val cleanItem = updatedItem.copy(
+            name = sanitizedName,
             quantity = clampedQuantity,
             confidenceWarning = false
         )
@@ -129,7 +131,7 @@ class ReceiptEditor(
         val clampedQty = quantity.coerceIn(1, 99)
         val newItem = ReceiptItem(
             id = idProvider(),
-            name = name.trim(),
+            name = sanitizeName(name),
             quantity = clampedQty,
             totalPriceKurus = priceKurus,
             confidenceWarning = false
@@ -143,6 +145,13 @@ class ReceiptEditor(
             preAiState = preAiState,
             idProvider = idProvider
         )
+    }
+
+    private fun sanitizeName(raw: String): String {
+        return raw.map { ch -> if (Character.isISOControl(ch)) ' ' else ch }
+            .joinToString("")
+            .replace(Regex("""\s+"""), " ")
+            .trim()
     }
 
     fun setDetectedTotal(kurus: Long?): ReceiptEditor {
