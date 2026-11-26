@@ -133,13 +133,16 @@ internal fun ItemAllocationDialog(directory: PeopleManagementState, draft: ItemS
                 { selected = selected - personId; quantities = quantities - personId },
                 modifier = Modifier.heightIn(min = 48.dp)
             ) {
-                Text("Geçersiz eski katılımcıyı kaldır: $personId")
+                val invalidName = directory.findPerson(personId)?.person?.displayName ?: "Kayıtsız katılımcı"
+                Text("Geçersiz eski katılımcıyı kaldır: $invalidName")
             } }
             people.forEach { person ->
                 val personId = person.participant.id
+                val hasDuplicateName = people.count { it.name == person.name } > 1
+                val displayLabel = if (hasDuplicateName) "${person.name} (${personId.takeLast(4)})" else person.name
                 if (mode == AllocationMode.QUANTITIES) OutlinedTextField(quantities[personId].orEmpty(), {
                     quantities = quantities + (personId to it); error = null
-                }, label = { Text("${person.name} · $personId · Adet") }, singleLine = true,
+                }, label = { Text("$displayLabel · Adet") }, singleLine = true,
                     supportingText = { Text("Atanmıyorsa boş bırak; pozitif tam sayı gir.") },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     modifier = Modifier.fillMaxWidth().testTag("item-count-$personId"))
@@ -151,9 +154,9 @@ internal fun ItemAllocationDialog(directory: PeopleManagementState, draft: ItemS
                     RadioButton(personId in selected, onClick = null)
                     Column(Modifier.weight(1f).padding(start = 8.dp)) {
                         Text(person.name)
-                        if (people.count { it.name == person.name } > 1) Text("Kimlik: $personId", style = MaterialTheme.typography.bodySmall)
+                        if (hasDuplicateName) Text("#${personId.takeLast(4)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                } else SplitPersonChoice(personId, person.name, personId in selected, people.count { it.name == person.name } > 1) { checked ->
+                } else SplitPersonChoice(personId, person.name, personId in selected, hasDuplicateName) { checked ->
                     selected = if (checked) selected + personId else selected - personId; error = null
                 }
             }

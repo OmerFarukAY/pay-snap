@@ -38,6 +38,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import com.example.paysnap.ui.theme.tabularNumbers
 import com.example.paysnap.domain.editor.PriceInputValidator
 import com.example.paysnap.domain.model.ReceiptItem
 
@@ -130,7 +131,7 @@ fun EditReceiptItemDialog(
                         ) {
                             Text(
                                 text = "$quantity",
-                                style = MaterialTheme.typography.titleMedium,
+                                style = MaterialTheme.typography.titleMedium.tabularNumbers(),
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onPrimaryContainer
                             )

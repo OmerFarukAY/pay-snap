@@ -20,6 +20,7 @@ data class PaySnapSemanticColors(
     val warningContainer: Color,
     val onWarningContainer: Color,
     val aiAccent: Color,
+    val onAiAccent: Color,
     val aiContainer: Color,
     val onAiContainer: Color
 )
@@ -32,6 +33,7 @@ private val LightPaySnapColors = PaySnapSemanticColors(
     warningContainer = Amber50,
     onWarningContainer = Amber700,
     aiAccent = Violet700,
+    onAiAccent = Color.White,
     aiContainer = Violet50,
     onAiContainer = Violet700
 )
@@ -44,6 +46,7 @@ private val DarkPaySnapColors = PaySnapSemanticColors(
     warningContainer = Amber950,
     onWarningContainer = Amber300,
     aiAccent = Violet400,
+    onAiAccent = Slate900,
     aiContainer = Violet950,
     onAiContainer = Violet200
 )

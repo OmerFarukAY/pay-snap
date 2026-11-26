@@ -151,14 +151,14 @@ internal fun BillHistoryDetailScreen(
                                 Text("İndirim politikası", style = MaterialTheme.typography.titleSmall)
                                 Text(
                                     historyPolicyDescription(record.discountPolicy.adjustment, record.discountPolicy.distribution, record.discountPolicy.base),
-                                    style = MaterialTheme.typography.bodyMedium,
+                                    style = MaterialTheme.typography.bodyMedium.tabularNumbers(),
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.testTag("history-detail-discount-policy")
                                 )
                                 Text("Bahşiş politikası", style = MaterialTheme.typography.titleSmall)
                                 Text(
                                     historyPolicyDescription(record.tipPolicy.adjustment, record.tipPolicy.distribution, record.tipPolicy.base),
-                                    style = MaterialTheme.typography.bodyMedium,
+                                    style = MaterialTheme.typography.bodyMedium.tabularNumbers(),
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.testTag("history-detail-tip-policy")
                                 )

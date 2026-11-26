@@ -6,6 +6,8 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.padding
@@ -92,6 +94,7 @@ class MainActivity : ComponentActivity() {
 
                 Scaffold(
                     modifier = Modifier.fillMaxSize(),
+                    contentWindowInsets = WindowInsets(0, 0, 0, 0),
                     snackbarHost = { ReceiptHandoffFeedback(handoffState,
                         onRetry = { if (handoff.retry()) navViewModel.navigateToBillSplit() },
                         onDismiss = handoff::dismissNotice) },
@@ -155,10 +158,11 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                 ) { innerPadding ->
+                    val bottomBarPadding = PaddingValues(bottom = innerPadding.calculateBottomPadding())
                     when (val screen = currentScreen) {
                         is AppScreen.Scanner -> {
                             ReceiptScannerScreen(
-                                modifier = Modifier.padding(innerPadding).consumeWindowInsets(innerPadding),
+                                modifier = Modifier.padding(bottomBarPadding).consumeWindowInsets(bottomBarPadding),
                                 onProceedToStep4 = { receipt, uriString, autoTriggerAi ->
                                     navViewModel.navigateToVerification(receipt, uriString, autoTriggerAi)
                                 }
@@ -167,7 +171,7 @@ class MainActivity : ComponentActivity() {
 
                         is AppScreen.PeopleGroups -> PeopleGroupsAppRoute(
                             onBack = navViewModel::navigateToScanner,
-                            modifier = Modifier.padding(innerPadding).consumeWindowInsets(innerPadding)
+                            modifier = Modifier.padding(bottomBarPadding).consumeWindowInsets(bottomBarPadding)
                         )
 
                         is AppScreen.BillSplit -> BillSplitAppRoute(
@@ -175,7 +179,7 @@ class MainActivity : ComponentActivity() {
                             workspace = splitWorkspace,
                             receiptDelivery = handoffState.pending,
                             onReceiptDeliveryHandled = handoff::handled,
-                            modifier = Modifier.padding(innerPadding).consumeWindowInsets(innerPadding)
+                            modifier = Modifier.padding(bottomBarPadding).consumeWindowInsets(bottomBarPadding)
                         )
 
                         is AppScreen.Verification -> {
@@ -198,8 +202,7 @@ class MainActivity : ComponentActivity() {
                                         handoff.confirm(screen.handoffEventId, confirmedReceipt)) {
                                         navViewModel.navigateToBillSplit()
                                     }
-                                },
-                                modifier = Modifier.padding(innerPadding).consumeWindowInsets(innerPadding)
+                                }
                             )
                         }
                     }

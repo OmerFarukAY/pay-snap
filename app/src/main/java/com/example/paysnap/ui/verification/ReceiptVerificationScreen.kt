@@ -216,6 +216,7 @@ fun ReceiptVerificationScreen(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .navigationBarsPadding()
                         .padding(horizontal = 20.dp, vertical = 14.dp)
                 ) {
                     Button(
@@ -341,7 +342,7 @@ fun ReceiptVerificationScreen(
                                         .heightIn(min = 48.dp),
                                     colors = ButtonDefaults.buttonColors(
                                         containerColor = paySnapColors.aiAccent,
-                                        contentColor = Color.White
+                                        contentColor = paySnapColors.onAiAccent
                                     ),
                                     shape = RoundedCornerShape(14.dp)
                                 ) {
@@ -494,7 +495,7 @@ fun ReceiptVerificationScreen(
                         ) {
                             Icon(
                                 imageVector = Icons.Default.Add,
-                                contentDescription = "Yeni Kalem Ekle",
+                                contentDescription = null,
                                 modifier = Modifier.size(18.dp)
                             )
                             Spacer(modifier = Modifier.width(4.dp))
