@@ -180,28 +180,31 @@ object ImageUtils {
                 BitmapFactory.decodeStream(stream, null, decodeOptions)
             } ?: return null
 
-            val scaled = if (decoded.width != target.width || decoded.height != target.height) {
-                Bitmap.createScaledBitmap(decoded, target.width, target.height, true).also {
-                    if (it !== decoded) decoded.recycle()
+            var current: Bitmap = decoded
+            try {
+                if (current.width != target.width || current.height != target.height) {
+                    val resized = Bitmap.createScaledBitmap(current, target.width, target.height, true)
+                    if (resized !== current) current.recycle()
+                    current = resized
                 }
-            } else {
-                decoded
-            }
 
-            if (exifTransform.flipHorizontal || exifTransform.rotationDegrees != 0f) {
-                val matrix = Matrix().apply {
-                    if (exifTransform.flipHorizontal) {
-                        postScale(-1f, 1f)
+                if (exifTransform.flipHorizontal || exifTransform.rotationDegrees != 0f) {
+                    val matrix = Matrix().apply {
+                        if (exifTransform.flipHorizontal) {
+                            postScale(-1f, 1f)
+                        }
+                        if (exifTransform.rotationDegrees != 0f) {
+                            postRotate(exifTransform.rotationDegrees)
+                        }
                     }
-                    if (exifTransform.rotationDegrees != 0f) {
-                        postRotate(exifTransform.rotationDegrees)
-                    }
+                    val rotated = Bitmap.createBitmap(current, 0, 0, current.width, current.height, matrix, true)
+                    if (rotated !== current) current.recycle()
+                    current = rotated
                 }
-                Bitmap.createBitmap(scaled, 0, 0, scaled.width, scaled.height, matrix, true).also {
-                    if (it !== scaled) scaled.recycle()
-                }
-            } else {
-                scaled
+                current
+            } catch (e: Exception) {
+                if (!current.isRecycled) current.recycle()
+                throw e
             }
         } catch (_: Exception) {
             null
@@ -344,8 +347,12 @@ object ImageUtils {
         centerPaint.textSize = 22f
         canvas.drawText("KDV DAHİLDİR - AFİYET OLSUN", (width / 2).toFloat(), y, centerPaint)
 
-        outputFile.outputStream().use { out ->
-            bitmap.compress(android.graphics.Bitmap.CompressFormat.JPEG, 92, out)
+        try {
+            outputFile.outputStream().use { out ->
+                bitmap.compress(android.graphics.Bitmap.CompressFormat.JPEG, 92, out)
+            }
+        } finally {
+            if (!bitmap.isRecycled) bitmap.recycle()
         }
     }
 }

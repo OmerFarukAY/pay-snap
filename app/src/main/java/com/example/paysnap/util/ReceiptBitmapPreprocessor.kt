@@ -465,33 +465,66 @@ object ReceiptBitmapPreprocessor {
         return lumaToArgbPixels(finalLuma)
     }
 
+    private const val MAX_DESKEW_DEGREES = 35f
+    private const val MAX_ENHANCE_TOTAL_PIXELS = 6_000_000L
+
+    /**
+     * Pass-2 deskew rotasyonu için güvenli açıyı belirler (3°..35° dışı ise 0f).
+     */
+    fun resolveAppliedDeskewDegrees(skewAngleDegrees: Float): Float {
+        if (!skewAngleDegrees.isFinite()) return 0f
+        val magnitude = abs(skewAngleDegrees)
+        return if (magnitude > DEFAULT_DESKEW_MIN_DEGREES && magnitude <= MAX_DESKEW_DEGREES) {
+            skewAngleDegrees
+        } else {
+            0f
+        }
+    }
+
     /**
      * Android Bitmap sarmalayıcısı: gerekirse -skewAngleDegrees kadar düzeltir (deskew),
-     * saf-Kotlin DSP çekirdeğini uygular ve ara bitmap'i güvenle recycle eder.
+     * bellek sınırını korur, saf-Kotlin DSP çekirdeğini uygular ve ara bitmap'i güvenle recycle eder.
      */
     fun enhanceBitmapForOcr(source: Bitmap, skewAngleDegrees: Float = 0f): Bitmap {
-        val working = if (skewAngleDegrees.isFinite() && abs(skewAngleDegrees) > DEFAULT_DESKEW_MIN_DEGREES) {
-            ImageUtils.rotateBitmap(source, -skewAngleDegrees)
+        val appliedDeskew = resolveAppliedDeskewDegrees(skewAngleDegrees)
+        var working: Bitmap = if (appliedDeskew != 0f) {
+            ImageUtils.rotateBitmap(source, -appliedDeskew)
         } else {
             source
         }
 
-        val w = working.width
-        val h = working.height
-        if (w <= 0 || h <= 0) {
-            if (working !== source) working.recycle()
-            return source
-        }
+        return try {
+            // Rotasyon sonrası toplam piksel sayısı bellek bütçesini aşarsa ölçekle
+            val pixelCount = working.width.toLong() * working.height.toLong()
+            if (pixelCount > MAX_ENHANCE_TOTAL_PIXELS && working.width > 0 && working.height > 0) {
+                val scale = kotlin.math.sqrt(MAX_ENHANCE_TOTAL_PIXELS.toDouble() / pixelCount.toDouble())
+                val targetW = (working.width * scale).toInt().coerceAtLeast(1)
+                val targetH = (working.height * scale).toInt().coerceAtLeast(1)
+                val resized = Bitmap.createScaledBitmap(working, targetW, targetH, true)
+                if (working !== source && working !== resized && !working.isRecycled) {
+                    working.recycle()
+                }
+                working = resized
+            }
 
-        val pixels = IntArray(w * h)
-        working.getPixels(pixels, 0, w, 0, 0, w, h)
-        val enhancedPixels = enhanceForOcr(pixels, w, h)
-        if (working !== source) {
-            working.recycle()
+            val w = working.width
+            val h = working.height
+            if (w <= 0 || h <= 0) {
+                return source
+            }
+
+            val pixels = IntArray(w * h)
+            working.getPixels(pixels, 0, w, 0, 0, w, h)
+            val enhancedPixels = enhanceForOcr(pixels, w, h)
+            if (enhancedPixels.isEmpty()) {
+                source
+            } else {
+                Bitmap.createBitmap(enhancedPixels, w, h, Bitmap.Config.ARGB_8888)
+            }
+        } finally {
+            if (working !== source && !working.isRecycled) {
+                working.recycle()
+            }
         }
-        if (enhancedPixels.isEmpty()) {
-            return source
-        }
-        return Bitmap.createBitmap(enhancedPixels, w, h, Bitmap.Config.ARGB_8888)
     }
 }

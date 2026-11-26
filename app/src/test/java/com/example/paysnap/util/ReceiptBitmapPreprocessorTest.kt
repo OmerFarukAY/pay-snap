@@ -187,4 +187,13 @@ class ReceiptBitmapPreprocessorTest {
         val strokeSample = out[83 * w + 80] and 0xFF
         assertTrue("Enhanced stroke ($strokeSample) should have strong contrast against bg ($bgSample)", bgSample - strokeSample > 50)
     }
+
+    @Test
+    fun resolveAppliedDeskewDegrees_clampsSmallAndExtremeAngles() {
+        assertEquals(0f, ReceiptBitmapPreprocessor.resolveAppliedDeskewDegrees(2.5f))
+        assertEquals(12f, ReceiptBitmapPreprocessor.resolveAppliedDeskewDegrees(12f))
+        assertEquals(-18f, ReceiptBitmapPreprocessor.resolveAppliedDeskewDegrees(-18f))
+        assertEquals(0f, ReceiptBitmapPreprocessor.resolveAppliedDeskewDegrees(45f))
+        assertEquals(0f, ReceiptBitmapPreprocessor.resolveAppliedDeskewDegrees(Float.NaN))
+    }
 }
