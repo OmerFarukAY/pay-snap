@@ -1,0 +1,1147 @@
+package com.omerfarukay.paysnap.features.groups.presentation
+
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ReceiptLong
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.ArrowForward
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.DocumentScanner
+import androidx.compose.material.icons.rounded.ArrowDownward
+import androidx.compose.material.icons.rounded.ArrowUpward
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.CheckCircleOutline
+import androidx.compose.material.icons.rounded.Clear
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.Insights
+import androidx.compose.material.icons.rounded.Key
+import androidx.compose.material.icons.rounded.PersonOff
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.SearchOff
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.omerfarukay.paysnap.R
+import com.omerfarukay.paysnap.core.errors.localizedErrorMessage
+import com.omerfarukay.paysnap.core.theme.AppColors
+import com.omerfarukay.paysnap.core.theme.AppHaptics
+import com.omerfarukay.paysnap.core.theme.AppTypography
+import com.omerfarukay.paysnap.core.theme.DenkThemeTokens
+import com.omerfarukay.paysnap.core.ui.DenkBalancePill
+import com.omerfarukay.paysnap.core.ui.DenkButton
+import com.omerfarukay.paysnap.core.ui.DenkButtonVariant
+import com.omerfarukay.paysnap.core.ui.DenkCard
+import com.omerfarukay.paysnap.core.ui.DenkCurrencyPicker
+import com.omerfarukay.paysnap.core.ui.DenkDashboardSkeleton
+import com.omerfarukay.paysnap.core.ui.DenkEmptyState
+import com.omerfarukay.paysnap.core.ui.DenkPickerPill
+import com.omerfarukay.paysnap.core.utils.ToastManager
+import com.omerfarukay.paysnap.features.auth.domain.UserProfile
+import com.omerfarukay.paysnap.features.expenses.domain.ExpenseCategory
+import com.omerfarukay.paysnap.features.expenses.domain.ExpenseModel
+import com.omerfarukay.paysnap.features.expenses.domain.GroupBalanceCalculator
+import com.omerfarukay.paysnap.features.expenses.presentation.ExpenseItemTile
+import com.omerfarukay.paysnap.features.expenses.presentation.GroupInsightsSheet
+import com.omerfarukay.paysnap.features.groups.domain.GroupMember
+import com.omerfarukay.paysnap.features.groups.domain.GroupModel
+import com.omerfarukay.paysnap.features.settlements.domain.SettlementEngine
+import com.omerfarukay.paysnap.features.settlements.domain.SettlementRecord
+import com.omerfarukay.paysnap.features.settlements.domain.SettlementTransaction
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import kotlin.math.abs
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun GroupDashboardScreen(
+    group: GroupModel,
+    currentUser: UserProfile,
+    groupsViewModel: GroupsViewModel,
+    onBack: () -> Unit,
+    onOpenSettings: () -> Unit,
+    onOpenAddExpense: (members: List<GroupMember>, currencyCode: String) -> Unit,
+    onOpenScanReceipt: (members: List<GroupMember>, currencyCode: String) -> Unit,
+    onOpenExpenseDetail: (expense: ExpenseModel, members: List<GroupMember>) -> Unit,
+    onRecordSettlement: suspend (SettlementRecord) -> Unit,
+) {
+    val colors = DenkThemeTokens.colors
+    val colorScheme = MaterialTheme.colorScheme
+    val context = LocalContext.current
+    val view = LocalView.current
+    val scope = rememberCoroutineScope()
+
+    val dashboardData by remember(group.id) {
+        groupsViewModel.watchGroupDashboardData(group.id)
+    }.collectAsStateWithLifecycle(initialValue = null)
+
+    val effectiveGroup = dashboardData?.group ?: group
+
+    val pendingRequestsCount by remember(effectiveGroup.id, currentUser.uid) {
+        groupsViewModel.watchPendingRequestsCountForGroup(effectiveGroup, currentUser.uid)
+    }.collectAsStateWithLifecycle(initialValue = 0)
+
+    var selectedTab by rememberSaveable { mutableIntStateOf(0) }
+    var searchQuery by rememberSaveable { mutableStateOf("") }
+    var selectedCategory by remember { mutableStateOf<ExpenseCategory?>(null) }
+    var selectedMemberUid by remember { mutableStateOf<String?>(null) }
+    var selectedViewCurrency by rememberSaveable { mutableStateOf<String?>(null) }
+    var isInviteCodeCopied by remember { mutableStateOf(false) }
+    var isKickedOrLeft by remember { mutableStateOf(false) }
+    var showInsightsSheet by remember { mutableStateOf(false) }
+    var pendingSettlementConfirm by remember { mutableStateOf<Pair<SettlementTransaction, String>?>(null) }
+    val inFlightSettlementKeys = remember { mutableStateListOf<String>() }
+
+    val settlementCompletedToast = stringResource(R.string.settlement_completed)
+    val deletedUserLabel = stringResource(R.string.deleted_user_label)
+    val leftSuffix = " ${stringResource(R.string.member_left_suffix).trim()}"
+    val youLabel = stringResource(R.string.you_label)
+    val youSuffix = " ${stringResource(R.string.member_you_suffix).trim()}"
+
+    LaunchedEffect(isInviteCodeCopied) {
+        if (isInviteCodeCopied) {
+            delay(2000L)
+            isInviteCodeCopied = false
+        }
+    }
+
+    val liveData = dashboardData
+    val isRemovedNow = liveData != null &&
+        currentUser.uid.isNotEmpty() &&
+        liveData.members.isNotEmpty() &&
+        liveData.members.none { it.uid == currentUser.uid && !it.hasLeft }
+
+    if (isRemovedNow && !isKickedOrLeft) {
+        isKickedOrLeft = true
+    }
+
+    if (isKickedOrLeft) {
+        BackHandler { onBack() }
+        Scaffold(
+            containerColor = colors.bg,
+            topBar = {
+                TopAppBar(
+                    title = {
+                        Text(
+                            text = effectiveGroup.name,
+                            style = AppTypography.H3.copy(color = colors.textPrimary),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    },
+                    colors = TopAppBarDefaults.topAppBarColors(containerColor = colors.surface),
+                )
+            },
+        ) { innerPadding ->
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
+                    .padding(horizontal = 24.dp, vertical = 32.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Box(
+                        modifier = Modifier
+                            .size(80.dp)
+                            .clip(CircleShape)
+                            .background(colorScheme.primary.copy(alpha = 0.1f)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.PersonOff,
+                            contentDescription = null,
+                            tint = colorScheme.primary,
+                            modifier = Modifier.size(38.dp),
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(24.dp))
+                    Text(
+                        text = stringResource(R.string.group_left_or_removed_title),
+                        textAlign = TextAlign.Center,
+                        style = AppTypography.H2.copy(
+                            color = colors.textPrimary,
+                            fontWeight = FontWeight.Bold,
+                        ),
+                    )
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Text(
+                        text = stringResource(R.string.group_left_or_removed_subtitle),
+                        textAlign = TextAlign.Center,
+                        style = AppTypography.BodyMedium.copy(
+                            color = colors.textPrimary.copy(alpha = 0.65f),
+                        ),
+                    )
+                    Spacer(modifier = Modifier.height(32.dp))
+                    DenkButton(
+                        label = stringResource(R.string.back_to_home),
+                        icon = Icons.Rounded.Home,
+                        onClick = onBack,
+                    )
+                }
+            }
+        }
+        return
+    }
+
+    val summaries = remember(liveData, effectiveGroup.defaultCurrency, currentUser.preferredCurrency) {
+        if (liveData == null) emptyMap()
+        else GroupBalanceCalculator.calculateAll(
+            expenses = liveData.expenses,
+            members = liveData.members,
+            defaultCurrency = effectiveGroup.defaultCurrency,
+            settlements = liveData.settlements,
+            userPreferredCurrency = currentUser.preferredCurrency,
+        )
+    }
+    val availableCurrencies = remember(summaries) { summaries.keys.sorted() }
+    val activeCurrencyCode = selectedViewCurrency?.takeIf { it in summaries } ?: effectiveGroup.defaultCurrency
+    val activeSummary = summaries[activeCurrencyCode] ?: summaries[effectiveGroup.defaultCurrency]
+
+    Scaffold(
+        containerColor = colors.bg,
+        topBar = {
+            TopAppBar(
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                            contentDescription = stringResource(R.string.common_back),
+                        )
+                    }
+                },
+                title = {
+                    Column {
+                        Text(
+                            text = effectiveGroup.name,
+                            style = AppTypography.H3.copy(color = colors.textPrimary),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        if (liveData != null) {
+                            val activeCount = liveData.members.count { !it.hasLeft }
+                            Text(
+                                text = "$activeCount ${stringResource(R.string.members_label)}",
+                                style = AppTypography.LabelSmall.copy(
+                                    color = colors.textPrimary.copy(alpha = 0.5f),
+                                ),
+                            )
+                        }
+                    }
+                },
+                actions = {
+                    if (liveData != null && activeSummary != null) {
+                        IconButton(onClick = { showInsightsSheet = true }) {
+                            Icon(
+                                imageVector = Icons.Rounded.Insights,
+                                contentDescription = stringResource(R.string.spending_insights),
+                            )
+                        }
+                    }
+
+                    // Invite Code pill
+                    Row(
+                        modifier = Modifier
+                            .padding(end = 4.dp)
+                            .clip(RoundedCornerShape(20.dp))
+                            .background(
+                                if (isInviteCodeCopied) AppColors.Positive.copy(alpha = 0.1f)
+                                else colorScheme.surfaceContainerHighest
+                            )
+                            .border(
+                                1.dp,
+                                if (isInviteCodeCopied) AppColors.Positive.copy(alpha = 0.3f) else colors.border,
+                                RoundedCornerShape(20.dp),
+                            )
+                            .clickable {
+                                val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                cm.setPrimaryClip(ClipData.newPlainText("invite_code", effectiveGroup.inviteCode))
+                                AppHaptics.light(view)
+                                isInviteCodeCopied = true
+                            }
+                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            imageVector = if (isInviteCodeCopied) Icons.Rounded.CheckCircle else Icons.Rounded.Key,
+                            contentDescription = null,
+                            tint = if (isInviteCodeCopied) AppColors.Positive else colorScheme.primary,
+                            modifier = Modifier.size(14.dp),
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = effectiveGroup.inviteCode,
+                            style = AppTypography.monetary(
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (isInviteCodeCopied) AppColors.Positive else colors.textPrimary,
+                            ),
+                        )
+                    }
+
+                    // Settings icon with pending join requests badge
+                    IconButton(onClick = onOpenSettings) {
+                        BadgedBox(
+                            badge = {
+                                if (pendingRequestsCount > 0) {
+                                    Badge(
+                                        containerColor = Color(0xFFFF3B30),
+                                        contentColor = Color.White,
+                                    ) {
+                                        Text(
+                                            text = formatJoinRequestsBadge(pendingRequestsCount),
+                                            fontSize = 10.sp,
+                                            fontWeight = FontWeight.Bold,
+                                        )
+                                    }
+                                }
+                            },
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Settings,
+                                contentDescription = stringResource(R.string.group_settings_title),
+                            )
+                        }
+                    }
+                    Spacer(modifier = Modifier.width(4.dp))
+                },
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = colors.surface),
+            )
+        },
+        floatingActionButton = {
+            if (liveData != null) {
+                val fgColor = if (colors.isDark) Color(0xFF042F2E) else Color.White
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Surface(
+                        onClick = { onOpenScanReceipt(liveData.members, activeCurrencyCode) },
+                        shape = RoundedCornerShape(16.dp),
+                        color = colors.surface,
+                        border = BorderStroke(1.dp, colors.border),
+                        shadowElevation = 4.dp,
+                    ) {
+                        Box(
+                            modifier = Modifier.size(52.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.DocumentScanner,
+                                contentDescription = stringResource(R.string.receipt_scan_title),
+                                tint = colorScheme.primary,
+                                modifier = Modifier.size(22.dp),
+                            )
+                        }
+                    }
+
+                    Surface(
+                        onClick = { onOpenAddExpense(liveData.members, activeCurrencyCode) },
+                        shape = RoundedCornerShape(16.dp),
+                        color = Color.Transparent,
+                        border = BorderStroke(
+                            1.dp,
+                            Color.White.copy(alpha = if (colors.isDark) 0.22f else 0.45f),
+                        ),
+                        shadowElevation = 6.dp,
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .height(52.dp)
+                                .background(
+                                    Brush.linearGradient(
+                                        listOf(
+                                            colorScheme.primary.copy(alpha = if (colors.isDark) 0.90f else 0.94f),
+                                            colorScheme.primary.copy(alpha = if (colors.isDark) 0.75f else 0.82f),
+                                        )
+                                    )
+                                )
+                                .padding(horizontal = 20.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Add,
+                                contentDescription = null,
+                                tint = fgColor,
+                                modifier = Modifier.size(22.dp),
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = stringResource(R.string.add_expense),
+                                style = TextStyle(
+                                    color = fgColor,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 15.sp,
+                                    letterSpacing = (-0.2).sp,
+                                ),
+                            )
+                        }
+                    }
+                }
+            }
+        },
+    ) { innerPadding ->
+        if (liveData == null || activeSummary == null) {
+            DenkDashboardSkeleton(modifier = Modifier.padding(innerPadding))
+        } else {
+            val members = liveData.members
+            val expenses = liveData.expenses
+            val settlements = liveData.settlements
+            val currency = activeSummary.currency
+            val myNetMinor = activeSummary.getUserNetMinor(currentUser.uid)
+            val isCreditor = myNetMinor > 0L
+            val isDebtor = myNetMinor < 0L
+
+            val simplifiedTransactions = remember(members, activeSummary, deletedUserLabel, leftSuffix) {
+                val netBalances = members.associate { m ->
+                    m.uid to (activeSummary.memberBalances[m.uid]?.netBalanceMinor ?: 0L)
+                }
+                val memberNames = members.associate { m ->
+                    val base = if (m.displayName == "Deleted User") deletedUserLabel else m.displayName
+                    m.uid to if (m.hasLeft) "$base$leftSuffix" else base
+                }
+                SettlementEngine.simplifyDebts(
+                    netBalances = netBalances,
+                    memberNames = memberNames,
+                    currency = activeSummary.currencyCode,
+                )
+            }
+
+            val q = searchQuery.trim().lowercase()
+            val filteredExpenses = remember(expenses, selectedCategory, selectedMemberUid, q) {
+                expenses.filter { e ->
+                    if (selectedCategory != null && e.category != selectedCategory) return@filter false
+                    if (selectedMemberUid != null) {
+                        val isPayer = e.payers.containsKey(selectedMemberUid)
+                        val isPart = selectedMemberUid in e.participants
+                        if (!isPayer && !isPart) return@filter false
+                    }
+                    if (q.isNotEmpty()) {
+                        val matchTitle = e.title.lowercase().contains(q)
+                        val matchNotes = e.notes?.lowercase()?.contains(q) == true
+                        if (!matchTitle && !matchNotes) return@filter false
+                    }
+                    true
+                }
+            }
+            val hasActiveFilter = q.isNotEmpty() || selectedCategory != null || selectedMemberUid != null
+
+            val heroBg by animateColorAsState(
+                targetValue = when {
+                    isCreditor -> if (colors.isDark) AppColors.PositiveDark.copy(alpha = 0.5f) else AppColors.PositiveLight.copy(alpha = 0.85f)
+                    isDebtor -> if (colors.isDark) AppColors.NegativeDark.copy(alpha = 0.5f) else AppColors.NegativeLight.copy(alpha = 0.85f)
+                    else -> colors.surface.copy(alpha = 0.85f)
+                },
+                animationSpec = tween(300),
+                label = "heroBgColor",
+            )
+            val heroBorder by animateColorAsState(
+                targetValue = when {
+                    isCreditor -> AppColors.Positive.copy(alpha = 0.25f)
+                    isDebtor -> AppColors.Negative.copy(alpha = 0.25f)
+                    else -> colors.border
+                },
+                animationSpec = tween(300),
+                label = "heroBorderColor",
+            )
+
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding),
+            ) {
+                // Multi-currency selector
+                if (availableCurrencies.size > 1) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 16.dp, end = 16.dp, top = 12.dp),
+                        horizontalArrangement = Arrangement.End,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = stringResource(R.string.currency),
+                            style = AppTypography.LabelSmall.copy(color = colors.textPrimary),
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        DenkPickerPill(
+                            selectedValue = activeCurrencyCode,
+                            items = remember(availableCurrencies) {
+                                DenkCurrencyPicker.buildStringItems(availableCurrencies)
+                            },
+                            title = stringResource(R.string.currency),
+                            isCompact = true,
+                            onChanged = { selectedViewCurrency = it },
+                        )
+                    }
+                }
+
+                // HERO BALANCE CARD
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 8.dp)
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(heroBg)
+                        .border(1.dp, heroBorder, RoundedCornerShape(16.dp))
+                        .padding(20.dp),
+                ) {
+                    val statusColor = when {
+                        isCreditor -> colors.positiveFg
+                        isDebtor -> colors.negativeFg
+                        else -> colors.textPrimary.copy(alpha = 0.6f)
+                    }
+                    Column {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(
+                                    imageVector = when {
+                                        isCreditor -> Icons.Rounded.ArrowUpward
+                                        isDebtor -> Icons.Rounded.ArrowDownward
+                                        else -> Icons.Rounded.CheckCircleOutline
+                                    },
+                                    contentDescription = null,
+                                    tint = if (!isCreditor && !isDebtor) AppColors.Settled else statusColor,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = stringResource(
+                                        when {
+                                            isCreditor -> R.string.you_are_owed
+                                            isDebtor -> R.string.you_owe
+                                            else -> R.string.all_settled
+                                        }
+                                    ),
+                                    style = AppTypography.LabelSmall.copy(
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = statusColor,
+                                    ),
+                                )
+                            }
+                            Text(
+                                text = "${stringResource(R.string.total_spending)}: ${currency.formatMinor(activeSummary.totalGroupSpendingMinor)}",
+                                style = AppTypography.LabelSmall.copy(
+                                    color = colors.textPrimary.copy(alpha = 0.5f),
+                                ),
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = when {
+                                isCreditor -> "+${currency.formatMinor(myNetMinor)}"
+                                isDebtor -> "-${currency.formatMinor(abs(myNetMinor))}"
+                                else -> currency.formatMinor(0L)
+                            },
+                            style = AppTypography.monetary(
+                                fontSize = 32.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = when {
+                                    isCreditor -> colors.positiveFg
+                                    isDebtor -> colors.negativeFg
+                                    else -> colors.textPrimary
+                                },
+                            ),
+                        )
+                    }
+                }
+
+                // 3-TAB SEGMENTED BAR
+                val tabLabels = listOf(
+                    if (expenses.isNotEmpty()) "${stringResource(R.string.expenses_tab)} (${expenses.size})"
+                    else stringResource(R.string.expenses_tab),
+                    stringResource(R.string.balances_tab),
+                    if (simplifiedTransactions.isNotEmpty()) "${stringResource(R.string.settle_tab)} (${simplifiedTransactions.size})"
+                    else stringResource(R.string.settle_tab),
+                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 4.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(colorScheme.surfaceContainerHighest)
+                        .padding(3.dp),
+                ) {
+                    tabLabels.forEachIndexed { idx, label ->
+                        val selected = selectedTab == idx
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(if (selected) colors.surface else Color.Transparent)
+                                .clickable { selectedTab = idx }
+                                .padding(vertical = 10.dp, horizontal = 4.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = label,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                style = AppTypography.LabelMedium.copy(
+                                    color = if (selected) colorScheme.primary
+                                    else colors.textPrimary.copy(alpha = 0.6f),
+                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                ),
+                            )
+                        }
+                    }
+                }
+
+                // TAB CONTENT
+                when (selectedTab) {
+                    0 -> {
+                        // TAB 1: EXPENSES
+                        if (expenses.isEmpty()) {
+                            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                DenkEmptyState(
+                                    icon = Icons.AutoMirrored.Outlined.ReceiptLong,
+                                    title = stringResource(R.string.no_expenses_title),
+                                    subtitle = stringResource(R.string.no_expenses_subtitle),
+                                )
+                            }
+                        } else {
+                            Column(modifier = Modifier.fillMaxSize()) {
+                                // Search Bar
+                                OutlinedTextField(
+                                    value = searchQuery,
+                                    onValueChange = { searchQuery = it },
+                                    singleLine = true,
+                                    textStyle = AppTypography.BodyMedium.copy(color = colors.textPrimary),
+                                    placeholder = {
+                                        Text(
+                                            text = stringResource(R.string.search_hint),
+                                            style = AppTypography.BodyMedium.copy(
+                                                color = colors.textPrimary.copy(alpha = 0.4f),
+                                            ),
+                                        )
+                                    },
+                                    leadingIcon = {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Search,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(20.dp),
+                                        )
+                                    },
+                                    trailingIcon = if (searchQuery.isNotEmpty()) {
+                                        {
+                                            IconButton(onClick = { searchQuery = "" }) {
+                                                Icon(
+                                                    imageVector = Icons.Rounded.Clear,
+                                                    contentDescription = null,
+                                                    modifier = Modifier.size(18.dp),
+                                                )
+                                            }
+                                        }
+                                    } else null,
+                                    shape = RoundedCornerShape(10.dp),
+                                    colors = OutlinedTextFieldDefaults.colors(
+                                        focusedContainerColor = colorScheme.surfaceContainerHighest,
+                                        unfocusedContainerColor = colorScheme.surfaceContainerHighest,
+                                        focusedBorderColor = Color.Transparent,
+                                        unfocusedBorderColor = Color.Transparent,
+                                    ),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 4.dp),
+                                )
+
+                                // Filter Chips
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .horizontalScroll(rememberScrollState())
+                                        .padding(horizontal = 16.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    if (hasActiveFilter) {
+                                        AssistChip(
+                                            onClick = {
+                                                searchQuery = ""
+                                                selectedCategory = null
+                                                selectedMemberUid = null
+                                            },
+                                            leadingIcon = {
+                                                Icon(
+                                                    imageVector = Icons.Rounded.Close,
+                                                    contentDescription = null,
+                                                    modifier = Modifier.size(14.dp),
+                                                )
+                                            },
+                                            label = {
+                                                Text(stringResource(R.string.clear_filters), style = AppTypography.LabelSmall)
+                                            },
+                                        )
+                                    }
+                                    FilterChip(
+                                        selected = selectedCategory == null && selectedMemberUid == null,
+                                        onClick = {
+                                            searchQuery = ""
+                                            selectedCategory = null
+                                            selectedMemberUid = null
+                                        },
+                                        label = { Text(stringResource(R.string.filter_all)) },
+                                    )
+                                    ExpenseCategory.entries.forEach { cat ->
+                                        val selected = selectedCategory == cat
+                                        FilterChip(
+                                            selected = selected,
+                                            onClick = { selectedCategory = if (selected) null else cat },
+                                            leadingIcon = {
+                                                Icon(
+                                                    imageVector = cat.icon,
+                                                    contentDescription = null,
+                                                    tint = if (selected) colorScheme.primary else cat.color,
+                                                    modifier = Modifier.size(14.dp),
+                                                )
+                                            },
+                                            label = {
+                                                Text(stringResource(cat.labelRes), style = AppTypography.LabelSmall)
+                                            },
+                                        )
+                                    }
+                                    members.forEach { m ->
+                                        val selected = selectedMemberUid == m.uid
+                                        val chipLabel = if (m.uid == currentUser.uid) {
+                                            youLabel
+                                        } else {
+                                            val base = if (m.displayName == "Deleted User") deletedUserLabel else m.displayName
+                                            if (m.hasLeft) "$base$leftSuffix" else base
+                                        }
+                                        FilterChip(
+                                            selected = selected,
+                                            onClick = { selectedMemberUid = if (selected) null else m.uid },
+                                            label = { Text(chipLabel, style = AppTypography.LabelSmall) },
+                                        )
+                                    }
+                                }
+
+                                if (filteredExpenses.isEmpty()) {
+                                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                            DenkEmptyState(
+                                                icon = Icons.Rounded.SearchOff,
+                                                title = stringResource(R.string.no_matching_expenses),
+                                                subtitle = stringResource(R.string.try_clearing_search_filter),
+                                            )
+                                            TextButton(
+                                                onClick = {
+                                                    searchQuery = ""
+                                                    selectedCategory = null
+                                                    selectedMemberUid = null
+                                                },
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Rounded.Refresh,
+                                                    contentDescription = null,
+                                                    modifier = Modifier.size(18.dp),
+                                                )
+                                                Spacer(modifier = Modifier.width(6.dp))
+                                                Text(stringResource(R.string.clear_filters))
+                                            }
+                                        }
+                                    }
+                                } else {
+                                    LazyColumn(
+                                        modifier = Modifier.fillMaxSize(),
+                                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 92.dp),
+                                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
+                                        items(filteredExpenses, key = { it.id }) { expense ->
+                                            ExpenseItemTile(
+                                                expense = expense,
+                                                members = members,
+                                                currentUserId = currentUser.uid,
+                                                onClick = { onOpenExpenseDetail(expense, members) },
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    1 -> {
+                        // TAB 2: BALANCES
+                        LazyColumn(
+                            modifier = Modifier.fillMaxSize(),
+                            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 92.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            items(members, key = { it.uid }) { member ->
+                                val bal = activeSummary.memberBalances[member.uid]
+                                val net = bal?.netBalanceMinor ?: 0L
+                                val paid = bal?.totalPaidMinor ?: 0L
+                                val owed = bal?.totalOwedMinor ?: 0L
+                                val baseName = if (member.displayName == "Deleted User") deletedUserLabel else member.displayName
+                                val fullName = buildString {
+                                    append(baseName)
+                                    if (member.uid == currentUser.uid) append(youSuffix)
+                                    if (member.hasLeft) append(leftSuffix)
+                                }
+
+                                DenkCard(
+                                    padding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(40.dp)
+                                                .clip(CircleShape)
+                                                .background(colorScheme.primary.copy(alpha = 0.12f)),
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            Text(
+                                                text = member.displayName.firstOrNull()?.uppercase() ?: "?",
+                                                style = AppTypography.H3.copy(
+                                                    color = colorScheme.primary,
+                                                    fontSize = 15.sp,
+                                                ),
+                                            )
+                                        }
+                                        Spacer(modifier = Modifier.width(14.dp))
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = fullName,
+                                                style = AppTypography.BodyMedium.copy(
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    color = colors.textPrimary,
+                                                ),
+                                            )
+                                            Spacer(modifier = Modifier.height(2.dp))
+                                            Text(
+                                                text = stringResource(
+                                                    R.string.member_paid_and_share,
+                                                    currency.formatMinor(paid),
+                                                    currency.formatMinor(owed),
+                                                ),
+                                                style = AppTypography.BodySmall.copy(
+                                                    color = colors.textPrimary.copy(alpha = 0.5f),
+                                                ),
+                                            )
+                                        }
+                                        DenkBalancePill(balanceMinor = net, currency = currency)
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    else -> {
+                        // TAB 3: SETTLE UP
+                        val currencySettlements = remember(settlements, activeCurrencyCode) {
+                            settlements.filter { it.currency.equals(activeCurrencyCode, ignoreCase = true) }
+                        }
+                        val historyDateFormat = remember { SimpleDateFormat("MMM d, yyyy", Locale.getDefault()) }
+
+                        LazyColumn(
+                            modifier = Modifier.fillMaxSize(),
+                            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 92.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            if (simplifiedTransactions.isEmpty() && currencySettlements.isEmpty()) {
+                                item {
+                                    Spacer(modifier = Modifier.height(40.dp))
+                                    DenkEmptyState(
+                                        icon = Icons.Rounded.CheckCircleOutline,
+                                        title = stringResource(R.string.all_settled),
+                                        subtitle = stringResource(R.string.no_settlements_needed),
+                                    )
+                                }
+                            }
+
+                            if (simplifiedTransactions.isNotEmpty()) {
+                                item {
+                                    Text(
+                                        text = stringResource(R.string.settlement_title),
+                                        style = AppTypography.H3.copy(color = colors.textPrimary),
+                                    )
+                                }
+                                items(simplifiedTransactions) { tx ->
+                                    val isMeDebtor = tx.fromUid == currentUser.uid
+                                    val isMeCreditor = tx.toUid == currentUser.uid
+                                    val txKey = "${tx.fromUid}_${tx.toUid}_${tx.currency}_${tx.amountMinor}"
+                                    val isSettling = txKey in inFlightSettlementKeys
+                                    val activityToken = "${expenses.size}_${settlements.size}_${expenses.firstOrNull()?.id ?: "no_exp"}_${settlements.firstOrNull()?.id ?: "no_stl"}"
+
+                                    DenkCard(
+                                        padding = PaddingValues(16.dp),
+                                        modifier = Modifier.fillMaxWidth(),
+                                    ) {
+                                        Column {
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                verticalAlignment = Alignment.CenterVertically,
+                                            ) {
+                                                Row(
+                                                    modifier = Modifier.weight(1f),
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                ) {
+                                                    Text(
+                                                        text = if (isMeDebtor) youLabel else tx.fromName,
+                                                        style = AppTypography.BodyMedium.copy(
+                                                            fontWeight = FontWeight.SemiBold,
+                                                            color = colors.textPrimary,
+                                                        ),
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis,
+                                                        modifier = Modifier.weight(1f, fill = false),
+                                                    )
+                                                    Icon(
+                                                        imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
+                                                        contentDescription = null,
+                                                        tint = AppColors.Settled,
+                                                        modifier = Modifier
+                                                            .padding(horizontal = 8.dp)
+                                                            .size(16.dp),
+                                                    )
+                                                    Text(
+                                                        text = if (isMeCreditor) youLabel else tx.toName,
+                                                        style = AppTypography.BodyMedium.copy(
+                                                            fontWeight = FontWeight.SemiBold,
+                                                            color = colors.textPrimary,
+                                                        ),
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis,
+                                                        modifier = Modifier.weight(1f, fill = false),
+                                                    )
+                                                }
+                                                Spacer(modifier = Modifier.width(8.dp))
+                                                Text(
+                                                    text = currency.formatMinor(tx.amountMinor),
+                                                    style = AppTypography.monetary(
+                                                        fontSize = 17.sp,
+                                                        fontWeight = FontWeight.Bold,
+                                                        color = colorScheme.primary,
+                                                    ),
+                                                )
+                                            }
+                                            Spacer(modifier = Modifier.height(12.dp))
+                                            DenkButton(
+                                                label = stringResource(R.string.mark_as_settled),
+                                                variant = DenkButtonVariant.SECONDARY,
+                                                height = 40.dp,
+                                                fullWidth = true,
+                                                isLoading = isSettling,
+                                                onClick = if (isSettling) null else ({
+                                                    pendingSettlementConfirm = tx to activityToken
+                                                }),
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+
+                            if (currencySettlements.isNotEmpty()) {
+                                item {
+                                    Spacer(modifier = Modifier.height(10.dp))
+                                    Text(
+                                        text = stringResource(R.string.settlement_history),
+                                        style = AppTypography.H3.copy(color = colors.textPrimary),
+                                    )
+                                }
+                                items(currencySettlements, key = { it.id }) { record ->
+                                    val fromLeft = members.none { it.uid == record.fromUid && !it.hasLeft }
+                                    val toLeft = members.none { it.uid == record.toUid && !it.hasLeft }
+                                    val fromLabel = "${record.fromName}${if (fromLeft) leftSuffix else ""}"
+                                    val toLabel = "${record.toName}${if (toLeft) leftSuffix else ""}"
+                                    val inactive = fromLeft || toLeft
+
+                                    DenkCard(
+                                        padding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+                                        modifier = Modifier.fillMaxWidth(),
+                                    ) {
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.CheckCircle,
+                                                contentDescription = null,
+                                                tint = AppColors.Positive,
+                                                modifier = Modifier.size(20.dp),
+                                            )
+                                            Spacer(modifier = Modifier.width(12.dp))
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(
+                                                    text = stringResource(
+                                                        R.string.settlement_paid_record,
+                                                        fromLabel,
+                                                        toLabel,
+                                                    ),
+                                                    style = AppTypography.BodyMedium.copy(
+                                                        fontWeight = FontWeight.Medium,
+                                                        color = colors.textPrimary.copy(alpha = if (inactive) 0.45f else 1f),
+                                                    ),
+                                                )
+                                                Text(
+                                                    text = historyDateFormat.format(record.settledAt),
+                                                    style = AppTypography.BodySmall.copy(
+                                                        color = colors.textPrimary.copy(alpha = 0.5f),
+                                                    ),
+                                                )
+                                            }
+                                            Text(
+                                                text = currency.formatMinor(record.amountMinor),
+                                                style = AppTypography.monetary(
+                                                    fontSize = 15.sp,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    color = colors.textPrimary,
+                                                ),
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (showInsightsSheet) {
+                GroupInsightsSheet(
+                    group = effectiveGroup,
+                    members = members,
+                    expenses = expenses,
+                    summary = activeSummary,
+                    onDismiss = { showInsightsSheet = false },
+                )
+            }
+        }
+    }
+
+    pendingSettlementConfirm?.let { (tx, activityToken) ->
+        AlertDialog(
+            onDismissRequest = { pendingSettlementConfirm = null },
+            title = { Text(stringResource(R.string.mark_as_settled), style = AppTypography.H3) },
+            text = {
+                Text(
+                    text = stringResource(R.string.confirm_payment_subtitle, tx.fromName, tx.toName),
+                    style = AppTypography.BodyMedium,
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        pendingSettlementConfirm = null
+                        val txKey = "${tx.fromUid}_${tx.toUid}_${tx.currency}_${tx.amountMinor}"
+                        if (txKey in inFlightSettlementKeys) return@Button
+                        inFlightSettlementKeys.add(txKey)
+                        val record = SettlementRecord(
+                            id = SettlementRecord.generateDeterministicId(
+                                groupId = effectiveGroup.id,
+                                fromUid = tx.fromUid,
+                                toUid = tx.toUid,
+                                currency = tx.currency,
+                                amountMinor = tx.amountMinor,
+                                activityToken = activityToken,
+                            ),
+                            groupId = effectiveGroup.id,
+                            fromUid = tx.fromUid,
+                            fromName = tx.fromName,
+                            toUid = tx.toUid,
+                            toName = tx.toName,
+                            amountMinor = tx.amountMinor,
+                            currency = tx.currency,
+                            settledAt = Date(),
+                            createdBy = currentUser.uid,
+                        )
+                        scope.launch {
+                            try {
+                                onRecordSettlement(record)
+                                AppHaptics.medium(view)
+                                ToastManager.showSuccess(settlementCompletedToast)
+                            } catch (e: Throwable) {
+                                ToastManager.showError(context.localizedErrorMessage(e))
+                            } finally {
+                                inFlightSettlementKeys.remove(txKey)
+                            }
+                        }
+                    },
+                ) {
+                    Text(stringResource(R.string.common_confirm))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingSettlementConfirm = null }) {
+                    Text(stringResource(R.string.common_cancel))
+                }
+            },
+        )
+    }
+}

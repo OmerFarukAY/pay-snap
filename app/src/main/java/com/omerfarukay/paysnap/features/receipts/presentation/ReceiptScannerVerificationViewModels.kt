@@ -1,0 +1,305 @@
+package com.omerfarukay.paysnap.features.receipts.presentation
+
+import android.app.Application
+import android.net.Uri
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.viewModelScope
+import com.omerfarukay.paysnap.BuildConfig
+import com.omerfarukay.paysnap.features.receipts.data.ai.CloudAiConsentManager
+import com.omerfarukay.paysnap.features.receipts.data.ai.ReceiptImagePreparer
+import com.omerfarukay.paysnap.features.receipts.domain.ai.ReceiptAiService
+import com.omerfarukay.paysnap.features.receipts.domain.ai.ReceiptInsightCalculator
+import com.omerfarukay.paysnap.features.receipts.domain.ai.model.AiCorrectionResult
+import com.omerfarukay.paysnap.features.receipts.domain.editor.ReceiptEditor
+import com.omerfarukay.paysnap.features.receipts.domain.editor.ReceiptEditorState
+import com.omerfarukay.paysnap.features.receipts.domain.model.ConfirmedReceipt
+import com.omerfarukay.paysnap.features.receipts.domain.model.ParsedReceipt
+import com.omerfarukay.paysnap.features.receipts.domain.model.ReceiptItem
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import org.json.JSONArray
+import org.json.JSONObject
+import javax.inject.Inject
+
+@HiltViewModel
+class ReceiptVerificationViewModel @Inject constructor(
+    application: Application,
+    private val savedStateHandle: SavedStateHandle,
+    private val aiService: ReceiptAiService,
+    private val consentManager: CloudAiConsentManager,
+) : AndroidViewModel(application) {
+
+    private var editor = ReceiptEditor(ReceiptEditorState())
+
+    private val _editorState = MutableStateFlow(editor.state)
+    val editorState: StateFlow<ReceiptEditorState> = _editorState.asStateFlow()
+
+    private val _imageUriString = MutableStateFlow<String?>(savedStateHandle[KEY_IMAGE_URI])
+    val imageUriString: StateFlow<String?> = _imageUriString.asStateFlow()
+
+    private val _isAiLoading = MutableStateFlow(false)
+    val isAiLoading: StateFlow<Boolean> = _isAiLoading.asStateFlow()
+
+    private val _aiPreviewResult = MutableStateFlow<AiCorrectionResult?>(null)
+    val aiPreviewResult: StateFlow<AiCorrectionResult?> = _aiPreviewResult.asStateFlow()
+
+    private val _isConsentGranted = MutableStateFlow(consentManager.isConsented())
+    val isConsentGranted: StateFlow<Boolean> = _isConsentGranted.asStateFlow()
+
+    private val _showConsentDialog = MutableStateFlow(false)
+    val showConsentDialog: StateFlow<Boolean> = _showConsentDialog.asStateFlow()
+
+    private val _showAiUndoConfirmation = MutableStateFlow(false)
+    val showAiUndoConfirmation: StateFlow<Boolean> = _showAiUndoConfirmation.asStateFlow()
+
+    private val _aiErrorEvent = Channel<String>(Channel.BUFFERED)
+    val aiErrorEvent: Flow<String> = _aiErrorEvent.receiveAsFlow()
+
+    private val aiRequestMutex = Mutex()
+    private var inFlightAiJob: Job? = null
+    private var activeSessionId: String? = null
+
+    val isApiKeyAvailable: Boolean
+        get() = BuildConfig.GEMINI_API_KEY.trim().isNotBlank()
+
+    fun initialize(sessionId: String, receipt: ParsedReceipt, imageUri: String?) {
+        if (activeSessionId == sessionId) return
+        activeSessionId = sessionId
+
+        val isSameSavedSession = savedStateHandle.get<String>(KEY_SESSION_ID) == sessionId
+        val savedItemsJson: String? = if (isSameSavedSession) savedStateHandle[KEY_ITEMS] else null
+        val savedMerchantName: String? = if (isSameSavedSession) savedStateHandle[KEY_MERCHANT_NAME] else null
+        val savedDetectedTotal: Long? = if (isSameSavedSession) savedStateHandle[KEY_DETECTED_TOTAL] else null
+        val savedImageUri: String? = if (isSameSavedSession) savedStateHandle[KEY_IMAGE_URI] else null
+        val savedInsightNote: String? = if (isSameSavedSession) savedStateHandle[KEY_AI_INSIGHT_NOTE] else null
+
+        editor = ReceiptEditor(
+            ReceiptEditorState(
+                items = savedItemsJson?.let(::deserializeItems) ?: receipt.items,
+                merchantName = savedMerchantName ?: receipt.merchantName,
+                detectedTotalKurus = savedDetectedTotal ?: receipt.detectedTotalKurus,
+                aiInsightNote = savedInsightNote ?: receipt.aiInsightNote,
+            )
+        )
+        _editorState.value = editor.state
+        _imageUriString.value = savedImageUri ?: imageUri
+        _aiPreviewResult.value = null
+        _showConsentDialog.value = false
+        _showAiUndoConfirmation.value = false
+
+        savedStateHandle[KEY_SESSION_ID] = sessionId
+        savedStateHandle[KEY_IMAGE_URI] = _imageUriString.value
+        persistState()
+    }
+
+    fun updateItem(item: ReceiptItem) {
+        editor = editor.updateItem(item)
+        _editorState.value = editor.state
+        persistState()
+    }
+
+    fun deleteItem(itemId: String) {
+        editor = editor.deleteItem(itemId)
+        _editorState.value = editor.state
+        persistState()
+    }
+
+    fun undoDelete() {
+        editor = editor.undoDelete()
+        _editorState.value = editor.state
+        persistState()
+    }
+
+    fun addItem(name: String, quantity: Int, priceKurus: Long) {
+        editor = editor.addItem(name, quantity, priceKurus)
+        _editorState.value = editor.state
+        persistState()
+    }
+
+    fun setDetectedTotal(kurus: Long?) {
+        editor = editor.setDetectedTotal(kurus)
+        _editorState.value = editor.state
+        persistState()
+    }
+
+    fun setMerchantName(name: String?) {
+        editor = editor.setMerchantName(name)
+        _editorState.value = editor.state
+        persistState()
+    }
+
+    fun getConfirmedReceipt(): ConfirmedReceipt = editor.toConfirmedReceipt()
+
+    fun requestAiRepair(imageUriString: String?, rawOcrText: String) {
+        if (!isApiKeyAvailable) {
+            _aiErrorEvent.trySend("GEMINI_API_KEY is not configured in local.properties.")
+            return
+        }
+        if (!consentManager.isConsented()) {
+            _showConsentDialog.value = true
+            return
+        }
+        if (!aiRequestMutex.tryLock()) return
+
+        _isAiLoading.value = true
+        inFlightAiJob = viewModelScope.launch {
+            try {
+                val imageBytes = imageUriString?.let { uriStr ->
+                    runCatching {
+                        ReceiptImagePreparer.prepareImageBytes(getApplication(), Uri.parse(uriStr))
+                    }.getOrNull()
+                }
+                if (imageBytes == null && rawOcrText.isBlank()) {
+                    _aiErrorEvent.send("Unable to load receipt image or OCR text for AI repair.")
+                    return@launch
+                }
+                aiService.repairReceipt(imageBytes, rawOcrText).fold(
+                    onSuccess = { correction -> _aiPreviewResult.value = correction },
+                    onFailure = { error ->
+                        if (error !is CancellationException) {
+                            _aiErrorEvent.send(error.message ?: "AI repair failed.")
+                        }
+                    },
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _aiErrorEvent.send(e.message ?: "Unexpected AI error.")
+            } finally {
+                _isAiLoading.value = false
+                if (aiRequestMutex.isLocked) aiRequestMutex.unlock()
+            }
+        }
+    }
+
+    fun cancelAiRepair() {
+        inFlightAiJob?.cancel()
+        _isAiLoading.value = false
+    }
+
+    fun grantConsentAndStartRepair(imageUriString: String?, rawOcrText: String) {
+        consentManager.setConsent(true)
+        _isConsentGranted.value = true
+        _showConsentDialog.value = false
+        requestAiRepair(imageUriString, rawOcrText)
+    }
+
+    fun declineConsent() {
+        _showConsentDialog.value = false
+    }
+
+    fun revokeConsent() {
+        consentManager.revokeConsent()
+        _isConsentGranted.value = false
+        cancelAiRepair()
+        _aiPreviewResult.value = null
+    }
+
+    fun acceptAiPreview() {
+        val preview = _aiPreviewResult.value ?: return
+        editor = editor.applyAiCorrection(preview)
+        val insight = ReceiptInsightCalculator.generateSpendingInsight(
+            items = editor.state.items,
+            totalKurus = editor.state.calculatedTotalKurus,
+        )
+        if (insight != null) {
+            editor = editor.setAiInsightNote(insight)
+        }
+        _editorState.value = editor.state
+        persistState()
+        _aiPreviewResult.value = null
+    }
+
+    fun rejectAiPreview() {
+        _aiPreviewResult.value = null
+    }
+
+    fun onUndoAiRequested() {
+        if (editor.state.isPreAiStateDirty) {
+            _showAiUndoConfirmation.value = true
+        } else {
+            executeUndoAi()
+        }
+    }
+
+    fun confirmUndoAi() {
+        _showAiUndoConfirmation.value = false
+        executeUndoAi()
+    }
+
+    fun dismissUndoAiConfirmation() {
+        _showAiUndoConfirmation.value = false
+    }
+
+    private fun executeUndoAi() {
+        editor = editor.undoAiCorrection()
+        _editorState.value = editor.state
+        persistState()
+    }
+
+    fun clearInsightNote() {
+        editor = editor.setAiInsightNote(null)
+        _editorState.value = editor.state
+        persistState()
+    }
+
+    private fun persistState() {
+        savedStateHandle[KEY_ITEMS] = serializeItems(editor.state.items)
+        savedStateHandle[KEY_MERCHANT_NAME] = editor.state.merchantName
+        savedStateHandle[KEY_DETECTED_TOTAL] = editor.state.detectedTotalKurus
+        savedStateHandle[KEY_AI_INSIGHT_NOTE] = editor.state.aiInsightNote
+    }
+
+    private fun serializeItems(items: List<ReceiptItem>): String {
+        val array = JSONArray()
+        for (item in items) {
+            array.put(
+                JSONObject().apply {
+                    put("id", item.id)
+                    put("name", item.name)
+                    put("quantity", item.quantity)
+                    put("totalPriceKurus", item.totalPriceKurus)
+                    put("confidenceWarning", item.confidenceWarning)
+                }
+            )
+        }
+        return array.toString()
+    }
+
+    private fun deserializeItems(json: String): List<ReceiptItem> = runCatching {
+        val array = JSONArray(json)
+        buildList(array.length()) {
+            for (i in 0 until array.length()) {
+                val obj = array.getJSONObject(i)
+                add(
+                    ReceiptItem(
+                        id = obj.getString("id"),
+                        name = obj.getString("name"),
+                        quantity = obj.getInt("quantity"),
+                        totalPriceKurus = obj.getLong("totalPriceKurus"),
+                        confidenceWarning = obj.optBoolean("confidenceWarning", false),
+                    )
+                )
+            }
+        }
+    }.getOrDefault(emptyList())
+
+    companion object {
+        private const val KEY_SESSION_ID = "key_verification_session_id"
+        private const val KEY_IMAGE_URI = "key_verification_image_uri"
+        private const val KEY_ITEMS = "key_verification_items"
+        private const val KEY_MERCHANT_NAME = "key_verification_merchant_name"
+        private const val KEY_DETECTED_TOTAL = "key_verification_detected_total"
+        private const val KEY_AI_INSIGHT_NOTE = "key_verification_ai_insight_note"
+    }
+}

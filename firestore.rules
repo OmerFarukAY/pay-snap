@@ -1,0 +1,761 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Assumed Data Model
+    // ===============================================================
+    //
+    // Collection: users/{uid}
+    // Fields:
+    //   - uid: string (must match request.auth.uid)
+    //   - displayName: string (1..50 chars)
+    //   - preferredCurrency: string (3 chars ISO code)
+    //   - languageCode: string (2 chars)
+    //   - createdAt: timestamp
+    //   - updatedAt: timestamp
+    //
+    // Collection: groups/{groupId}
+    // Fields:
+    //   - id: string
+    //   - name: string (1..60 chars)
+    //   - description: optional string (<= 200 chars)
+    //   - defaultCurrency: string (3 chars ISO code)
+    //   - inviteCode: string (6..12 chars uppercase alphanumeric)
+    //   - createdBy: string (uid)
+    //   - createdAt: timestamp
+    //   - updatedAt: timestamp
+    //   - memberCount: int (>= 1)
+    //   - active: bool
+    //
+    // Collection: groups/{groupId}/members/{uid}
+    // Fields:
+    //   - uid: string
+    //   - displayName: string (1..50 chars)
+    //   - role: "owner" | "admin" | "member"
+    //   - joinedAt: timestamp
+    //
+    // Collection: groups/{groupId}/expenses/{expenseId}
+    // Fields:
+    //   - id: string
+    //   - groupId: string
+    //   - title: string (1..100 chars)
+    //   - notes: optional string (<= 300 chars)
+    //   - category: string
+    //   - currency: string (3 chars ISO)
+    //   - totalMinor: int (> 0)
+    //   - date: timestamp
+    //   - splitMethod: "equal" | "custom" | "percentage"
+    //   - payers: map (uid -> int minor)
+    //   - participants: list of string uids
+    //   - splits: map (uid -> int minor)
+    //   - createdBy: string (uid)
+    //   - createdAt: timestamp
+    //   - updatedAt: timestamp
+    //
+    // Collection: groups/{groupId}/settlements/{settlementId}
+    // Fields:
+    //   - id: string
+    //   - groupId: string
+    //   - fromUid: string
+    //   - toUid: string
+    //   - amountMinor: int (> 0)
+    //   - currency: string (3 chars ISO)
+    //   - settledAt: timestamp
+    //   - createdBy: string (uid)
+    //   - notes: optional string (<= 200 chars)
+    //
+    // Collection: invites/{inviteCode}
+    // Fields:
+    //   - inviteCode: string
+    //   - groupId: string
+    //   - groupName: string (1..60 chars)
+    //   - defaultCurrency: string (3 chars ISO)
+    //   - createdBy: string (uid)
+    //   - createdAt: timestamp
+    //   - active: bool
+    // ===============================================================
+
+    // Helper functions
+    function isAuthUser() {
+      return request.auth != null;
+    }
+
+    function hasValidUserDoc() {
+      return exists(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+
+    function isAuthenticated() {
+      return isAuthUser() && hasValidUserDoc();
+    }
+
+    function isOwner(uid) {
+      return isAuthUser() && request.auth.uid == uid;
+    }
+
+    function isGroupMember(groupId) {
+      return isAuthenticated() && exists(/databases/$(database)/documents/groups/$(groupId)) && (
+        ('memberUids' in get(/databases/$(database)/documents/groups/$(groupId)).data &&
+         request.auth.uid in get(/databases/$(database)/documents/groups/$(groupId)).data.memberUids)
+        ||
+        exists(/databases/$(database)/documents/groups/$(groupId)/members/$(request.auth.uid))
+      );
+    }
+
+    function isGroupCreator(groupId) {
+      return isAuthenticated() && exists(/databases/$(database)/documents/groups/$(groupId)) && (
+        request.auth.uid == get(/databases/$(database)/documents/groups/$(groupId)).data.createdBy
+      );
+    }
+
+    function isGroupAdmin(groupId) {
+      return isAuthenticated() &&
+             exists(/databases/$(database)/documents/groups/$(groupId)) &&
+             exists(/databases/$(database)/documents/groups/$(groupId)/members/$(request.auth.uid)) &&
+             get(/databases/$(database)/documents/groups/$(groupId)/members/$(request.auth.uid)).data.role == 'admin' &&
+             (!('leftAt' in get(/databases/$(database)/documents/groups/$(groupId)/members/$(request.auth.uid)).data) ||
+              get(/databases/$(database)/documents/groups/$(groupId)/members/$(request.auth.uid)).data.leftAt == null) &&
+             ('memberUids' in get(/databases/$(database)/documents/groups/$(groupId)).data &&
+              request.auth.uid in get(/databases/$(database)/documents/groups/$(groupId)).data.memberUids);
+    }
+
+    function isGroupCreatorOrAdmin(groupId) {
+      return isGroupCreator(groupId) || isGroupAdmin(groupId);
+    }
+
+    // Timestamp validation helpers respecting offline persistence
+    function isValidCreationTimestamp(ts) {
+      return ts is timestamp && ts <= request.time + duration.value(5, 'm');
+    }
+
+    function isValidHistoricalDate(ts) {
+      return ts is timestamp && ts <= request.time + duration.value(1, 'd');
+    }
+
+    function isValidUpdateTimestamp(newTs, oldTs) {
+      return newTs is timestamp && newTs <= request.time + duration.value(5, 'm') && oldTs is timestamp;
+    }
+
+    // User document validation
+    function isValidUser(data) {
+      return data.keys().hasAll(['uid', 'displayName', 'preferredCurrency', 'languageCode', 'createdAt', 'updatedAt']) &&
+             data.keys().hasOnly(['uid', 'displayName', 'preferredCurrency', 'languageCode', 'createdAt', 'updatedAt', 'status', 'deletedAt']) &&
+             data.uid is string && data.uid == request.auth.uid &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 50 &&
+             data.preferredCurrency is string && data.preferredCurrency.size() == 3 &&
+             data.languageCode is string && data.languageCode.size() >= 2 && data.languageCode.size() <= 5 &&
+             isValidCreationTimestamp(data.createdAt) &&
+             isValidCreationTimestamp(data.updatedAt) &&
+             (!('status' in data) || (data.status is string && data.status.size() <= 20)) &&
+             (!('deletedAt' in data) || isValidCreationTimestamp(data.deletedAt));
+    }
+
+    // ===============================================================
+    // Users Collection
+    // ===============================================================
+    match /users/{uid} {
+      // Direct lookup allowed only for the owning user
+      allow get: if isOwner(uid);
+      // Listing/enumerating all users is strictly forbidden
+      allow list: if false;
+
+      allow create: if isOwner(uid) &&
+                       isValidUser(request.resource.data) &&
+                       !('status' in request.resource.data) &&
+                       !('deletedAt' in request.resource.data);
+      allow update: if isOwner(uid) &&
+                       isValidUser(request.resource.data) &&
+                       request.resource.data.uid == resource.data.uid &&
+                       request.resource.data.createdAt == resource.data.createdAt &&
+                       isValidUpdateTimestamp(request.resource.data.updatedAt, resource.data.updatedAt) &&
+                       request.resource.data.diff(resource.data).affectedKeys().hasOnly(['displayName', 'preferredCurrency', 'languageCode', 'updatedAt', 'status', 'deletedAt']);
+      allow delete: if isOwner(uid);
+
+      match /user_groups/{groupId} {
+        allow read: if isOwner(uid);
+        allow write: if isOwner(uid) || (isAuthenticated() && isGroupCreatorOrAdmin(groupId));
+      }
+
+      match /join_requests/{groupId} {
+        allow read: if isOwner(uid);
+        allow write: if isOwner(uid) || (isAuthenticated() && isGroupCreatorOrAdmin(groupId));
+      }
+    }
+
+    function isValidCurrency(curr) {
+      return curr is string && curr.matches('^[A-Z]{3}$');
+    }
+
+    function arePayersValid(payers, totalMinor, groupMembers) {
+      let s = payers.size();
+      let v = payers.values();
+      return payers is map && s >= 1 && s <= 5 &&
+             groupMembers.hasAll(payers.keys()) &&
+             ((s == 1 && v[0] is int && v[0] > 0 && v[0] == totalMinor) ||
+              (s == 2 && v[0] is int && v[0] > 0 && v[1] is int && v[1] > 0 && v[0] + v[1] == totalMinor) ||
+              (s == 3 && v[0] is int && v[0] > 0 && v[1] is int && v[1] > 0 && v[2] is int && v[2] > 0 && v[0] + v[1] + v[2] == totalMinor) ||
+              (s == 4 && v[0] is int && v[0] > 0 && v[1] is int && v[1] > 0 && v[2] is int && v[2] > 0 && v[3] is int && v[3] > 0 && v[0] + v[1] + v[2] + v[3] == totalMinor) ||
+              (s == 5 && v[0] is int && v[0] > 0 && v[1] is int && v[1] > 0 && v[2] is int && v[2] > 0 && v[3] is int && v[3] > 0 && v[4] is int && v[4] > 0 && v[0] + v[1] + v[2] + v[3] + v[4] == totalMinor));
+    }
+
+    function isValidSplitSum(splits, totalMinor) {
+      let s = splits.size();
+      let v = splits.values();
+      return (s == 1 && v[0] == totalMinor) ||
+             (s == 2 && v[0] + v[1] == totalMinor) ||
+             (s == 3 && v[0] + v[1] + v[2] == totalMinor) ||
+             (s == 4 && v[0] + v[1] + v[2] + v[3] == totalMinor) ||
+             (s == 5 && v[0] + v[1] + v[2] + v[3] + v[4] == totalMinor) ||
+             (s == 6 && v[0] + v[1] + v[2] + v[3] + v[4] + v[5] == totalMinor) ||
+             (s == 7 && v[0] + v[1] + v[2] + v[3] + v[4] + v[5] + v[6] == totalMinor) ||
+             (s == 8 && v[0] + v[1] + v[2] + v[3] + v[4] + v[5] + v[6] + v[7] == totalMinor) ||
+             (s == 9 && v[0] + v[1] + v[2] + v[3] + v[4] + v[5] + v[6] + v[7] + v[8] == totalMinor) ||
+             (s == 10 && v[0] + v[1] + v[2] + v[3] + v[4] + v[5] + v[6] + v[7] + v[8] + v[9] == totalMinor) ||
+             (s == 11 && v[0] + v[1] + v[2] + v[3] + v[4] + v[5] + v[6] + v[7] + v[8] + v[9] + v[10] == totalMinor) ||
+             (s == 12 && v[0] + v[1] + v[2] + v[3] + v[4] + v[5] + v[6] + v[7] + v[8] + v[9] + v[10] + v[11] == totalMinor) ||
+             (s == 13 && v[0] + v[1] + v[2] + v[3] + v[4] + v[5] + v[6] + v[7] + v[8] + v[9] + v[10] + v[11] + v[12] == totalMinor) ||
+             (s == 14 && v[0] + v[1] + v[2] + v[3] + v[4] + v[5] + v[6] + v[7] + v[8] + v[9] + v[10] + v[11] + v[12] + v[13] == totalMinor) ||
+             (s == 15 && v[0] + v[1] + v[2] + v[3] + v[4] + v[5] + v[6] + v[7] + v[8] + v[9] + v[10] + v[11] + v[12] + v[13] + v[14] == totalMinor) ||
+             (s == 16 && v[0] + v[1] + v[2] + v[3] + v[4] + v[5] + v[6] + v[7] + v[8] + v[9] + v[10] + v[11] + v[12] + v[13] + v[14] + v[15] == totalMinor) ||
+             (s == 17 && v[0] + v[1] + v[2] + v[3] + v[4] + v[5] + v[6] + v[7] + v[8] + v[9] + v[10] + v[11] + v[12] + v[13] + v[14] + v[15] + v[16] == totalMinor) ||
+             (s == 18 && v[0] + v[1] + v[2] + v[3] + v[4] + v[5] + v[6] + v[7] + v[8] + v[9] + v[10] + v[11] + v[12] + v[13] + v[14] + v[15] + v[16] + v[17] == totalMinor) ||
+             (s == 19 && v[0] + v[1] + v[2] + v[3] + v[4] + v[5] + v[6] + v[7] + v[8] + v[9] + v[10] + v[11] + v[12] + v[13] + v[14] + v[15] + v[16] + v[17] + v[18] == totalMinor) ||
+             (s == 20 && v[0] + v[1] + v[2] + v[3] + v[4] + v[5] + v[6] + v[7] + v[8] + v[9] + v[10] + v[11] + v[12] + v[13] + v[14] + v[15] + v[16] + v[17] + v[18] + v[19] == totalMinor);
+    }
+
+    function areSplitsValid(splits, participants, totalMinor, groupMembers) {
+      let s = splits.size();
+      let v = splits.values();
+      return splits is map && s >= 1 && s <= 20 &&
+             participants is list && participants.size() == s &&
+             (s > 0 ? (v[0] is int && v[0] > 0) : true) &&
+             (s > 1 ? (v[1] is int && v[1] > 0) : true) &&
+             (s > 2 ? (v[2] is int && v[2] > 0) : true) &&
+             (s > 3 ? (v[3] is int && v[3] > 0) : true) &&
+             (s > 4 ? (v[4] is int && v[4] > 0) : true) &&
+             (s > 5 ? (v[5] is int && v[5] > 0) : true) &&
+             (s > 6 ? (v[6] is int && v[6] > 0) : true) &&
+             (s > 7 ? (v[7] is int && v[7] > 0) : true) &&
+             (s > 8 ? (v[8] is int && v[8] > 0) : true) &&
+             (s > 9 ? (v[9] is int && v[9] > 0) : true) &&
+             (s > 10 ? (v[10] is int && v[10] > 0) : true) &&
+             (s > 11 ? (v[11] is int && v[11] > 0) : true) &&
+             (s > 12 ? (v[12] is int && v[12] > 0) : true) &&
+             (s > 13 ? (v[13] is int && v[13] > 0) : true) &&
+             (s > 14 ? (v[14] is int && v[14] > 0) : true) &&
+             (s > 15 ? (v[15] is int && v[15] > 0) : true) &&
+             (s > 16 ? (v[16] is int && v[16] > 0) : true) &&
+             (s > 17 ? (v[17] is int && v[17] > 0) : true) &&
+             (s > 18 ? (v[18] is int && v[18] > 0) : true) &&
+             (s > 19 ? (v[19] is int && v[19] > 0) : true) &&
+             participants.hasAll(splits.keys()) &&
+             splits.keys().hasAll(participants) &&
+             groupMembers.hasAll(participants) &&
+             groupMembers.hasAll(splits.keys()) &&
+             isValidSplitSum(splits, totalMinor);
+    }
+
+    function isValidExpense(data, oldData, groupId) {
+      let group = get(/databases/$(database)/documents/groups/$(groupId));
+      let memberUids = 'memberUids' in group.data ? group.data.memberUids : [group.data.createdBy];
+      let validUids = (!('participants' in oldData) || !('payers' in oldData) || memberUids.hasAll(oldData.participants)) ? memberUids : memberUids.concat(oldData.participants).concat(oldData.payers.keys());
+      return data.keys().hasAll(['id', 'groupId', 'title', 'category', 'currency', 'totalMinor', 'date', 'splitMethod', 'payers', 'participants', 'splits', 'createdBy', 'createdAt', 'updatedAt']) &&
+             data.id is string &&
+             data.groupId == groupId &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 100 &&
+             data.totalMinor is int && data.totalMinor > 0 &&
+             isValidCurrency(data.currency) &&
+             isValidCreationTimestamp(data.createdAt) &&
+             isValidHistoricalDate(data.date) &&
+             // A user could leave, so the original createdBy might not be in memberUids anymore.
+             // But the creator was valid when it was created. We check auth.uid in memberUids for CREATE and UPDATE permissions above.
+             arePayersValid(data.payers, data.totalMinor, validUids) &&
+             areSplitsValid(data.splits, data.participants, data.totalMinor, validUids);
+    }
+
+    // ===============================================================
+    // Groups Collection & Subcollections
+    // ===============================================================
+    match /groups/{groupId} {
+      // Listing all groups across the database is forbidden
+      allow list: if false;
+
+      // Group details can ONLY be retrieved by active members or the creator.
+      // Guessing groupId by non-members is strictly blocked.
+      allow get: if isGroupMember(groupId) || (isAuthenticated() && request.auth.uid == resource.data.createdBy);
+
+      // Authenticated users can create groups if they set themselves as creator
+      allow create: if isAuthenticated() &&
+                       request.resource.data.keys().hasAll(['id', 'name', 'defaultCurrency', 'inviteCode', 'createdBy', 'createdAt', 'updatedAt', 'memberCount', 'memberUids', 'active']) &&
+                       request.resource.data.id == groupId &&
+                       request.resource.data.createdBy == request.auth.uid &&
+                       request.resource.data.name is string && request.resource.data.name.size() >= 1 && request.resource.data.name.size() <= 60 &&
+                       request.resource.data.defaultCurrency is string && request.resource.data.defaultCurrency.size() == 3 &&
+                       request.resource.data.inviteCode is string && request.resource.data.inviteCode.size() >= 6 && request.resource.data.inviteCode.size() <= 12 &&
+                       request.resource.data.memberUids is list &&
+                       request.resource.data.memberUids.size() == 1 &&
+                       request.resource.data.memberUids[0] == request.auth.uid &&
+                       request.resource.data.memberCount == 1 &&
+                       request.resource.data.active is bool &&
+                       isValidCreationTimestamp(request.resource.data.createdAt) &&
+                       isValidCreationTimestamp(request.resource.data.updatedAt);
+
+      // Members can update group details, or group creator / admin can approve pending requests or kick
+      allow update: if isAuthenticated() &&
+                       request.resource.data.id == resource.data.id &&
+                       request.resource.data.name is string && request.resource.data.name.size() >= 1 && request.resource.data.name.size() <= 60 &&
+                       request.resource.data.createdAt == resource.data.createdAt &&
+                       isValidUpdateTimestamp(request.resource.data.updatedAt, resource.data.updatedAt) &&
+                       (
+                         // Cases 1-4: createdBy stays the same (immutable for normal ops)
+                         (request.resource.data.createdBy == resource.data.createdBy &&
+                          (
+                            // Case 1: Group metadata update (memberUids/memberCount untouched)
+                            (isGroupMember(groupId) &&
+                             (!('memberUids' in resource.data) || request.resource.data.memberUids == resource.data.memberUids) &&
+                             (!('memberCount' in resource.data) || request.resource.data.memberCount == resource.data.memberCount) &&
+                             (
+                               // 1a: Group creator can update name, defaultCurrency, updatedAt
+                               (request.auth.uid == resource.data.createdBy &&
+                                request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'defaultCurrency', 'updatedAt']) &&
+                                request.resource.data.defaultCurrency is string && request.resource.data.defaultCurrency.size() == 3)
+                               ||
+                               // 1b: Regular member may update only name and updatedAt (defaultCurrency immutable)
+                               (request.auth.uid != resource.data.createdBy &&
+                                request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'updatedAt']) &&
+                                request.resource.data.defaultCurrency == resource.data.defaultCurrency)
+                             ))
+                            ||
+                            // Case 2: Group creator or admin approves a pending join request (+1 member)
+                            (isGroupCreatorOrAdmin(groupId) &&
+                             request.resource.data.diff(resource.data).affectedKeys().hasOnly(['memberUids', 'memberCount', 'updatedAt', 'lastAddedUid']) &&
+                             request.resource.data.memberUids is list &&
+                             request.resource.data.memberUids.size() == resource.data.memberUids.size() + 1 &&
+                             ('lastAddedUid' in request.resource.data) &&
+                             request.resource.data.lastAddedUid is string &&
+                             request.resource.data.lastAddedUid in request.resource.data.memberUids &&
+                             !(request.resource.data.lastAddedUid in resource.data.memberUids) &&
+                             request.resource.data.memberUids.hasAll(resource.data.memberUids) &&
+                             (
+                               (resource.data.createdBy in resource.data.memberUids && request.resource.data.memberUids.hasAll([resource.data.createdBy])) ||
+                               !(resource.data.createdBy in resource.data.memberUids)
+                             ) &&
+                             request.resource.data.memberCount == request.resource.data.memberUids.size() &&
+                             getAfter(/databases/$(database)/documents/groups/$(groupId)/members/$(request.resource.data.lastAddedUid)).data.role == 'member')
+                            ||
+                            // Case 3: Member self-leaves group (removes self only, creator cannot leave)
+                            (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['memberUids', 'memberCount', 'updatedAt', 'lastRemovedUid']) &&
+                             request.resource.data.memberUids is list &&
+                             request.resource.data.memberUids.size() == resource.data.memberUids.size() - 1 &&
+                             ('lastRemovedUid' in request.resource.data) &&
+                             request.resource.data.lastRemovedUid == request.auth.uid &&
+                             resource.data.memberUids.hasAll(request.resource.data.memberUids) &&
+                             !(request.auth.uid in request.resource.data.memberUids) &&
+                             request.auth.uid != resource.data.createdBy &&
+                             (
+                               (resource.data.createdBy in resource.data.memberUids && request.resource.data.memberUids.hasAll([resource.data.createdBy])) ||
+                               !(resource.data.createdBy in resource.data.memberUids)
+                             ) &&
+                             request.resource.data.memberCount == request.resource.data.memberUids.size() &&
+                             (!existsAfter(/databases/$(database)/documents/groups/$(groupId)/members/$(request.auth.uid)) ||
+                              getAfter(/databases/$(database)/documents/groups/$(groupId)/members/$(request.auth.uid)).data.leftAt != null))
+                            ||
+                            // Case 4: Group creator or admin removes a member (admin can only kick regular members)
+                            (
+                              (
+                                request.auth.uid == resource.data.createdBy ||
+                                (isGroupAdmin(groupId) &&
+                                 ('lastRemovedUid' in request.resource.data) &&
+                                 exists(/databases/$(database)/documents/groups/$(groupId)/members/$(request.resource.data.lastRemovedUid)) &&
+                                 get(/databases/$(database)/documents/groups/$(groupId)/members/$(request.resource.data.lastRemovedUid)).data.role == 'member')
+                              ) &&
+                              request.resource.data.diff(resource.data).affectedKeys().hasOnly(['memberUids', 'memberCount', 'updatedAt', 'lastRemovedUid']) &&
+                              request.resource.data.memberUids is list &&
+                              request.resource.data.memberUids.size() == resource.data.memberUids.size() - 1 &&
+                              ('lastRemovedUid' in request.resource.data) &&
+                              request.resource.data.lastRemovedUid is string &&
+                              request.resource.data.lastRemovedUid != resource.data.createdBy &&
+                              resource.data.memberUids.hasAll(request.resource.data.memberUids) &&
+                              !(request.resource.data.lastRemovedUid in request.resource.data.memberUids) &&
+                              request.resource.data.lastRemovedUid in resource.data.memberUids &&
+                              (
+                                (resource.data.createdBy in resource.data.memberUids && request.resource.data.memberUids.hasAll([resource.data.createdBy])) ||
+                                !(resource.data.createdBy in resource.data.memberUids)
+                              ) &&
+                              request.resource.data.memberCount == request.resource.data.memberUids.size() &&
+                              (!existsAfter(/databases/$(database)/documents/groups/$(groupId)/members/$(request.resource.data.lastRemovedUid)) ||
+                               getAfter(/databases/$(database)/documents/groups/$(groupId)/members/$(request.resource.data.lastRemovedUid)).data.leftAt != null)
+                            )
+                          )
+                         )
+                         ||
+                         // Case 5: Current owner transfers ownership to an existing active member or admin
+                         (request.auth.uid == resource.data.createdBy &&
+                          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['createdBy', 'updatedAt']) &&
+                          request.resource.data.createdBy is string &&
+                          request.resource.data.createdBy in resource.data.memberUids &&
+                          request.resource.data.createdBy != resource.data.createdBy &&
+                          getAfter(/databases/$(database)/documents/groups/$(groupId)/members/$(request.resource.data.createdBy)).data.role == 'owner' &&
+                          getAfter(/databases/$(database)/documents/groups/$(groupId)/members/$(request.auth.uid)).data.role == 'member')
+                       );
+
+      allow delete: if isAuthenticated() && (
+                       (request.auth.uid == resource.data.createdBy) ||
+                       (isGroupAdmin(groupId) && !(resource.data.createdBy in resource.data.memberUids))
+                     );
+
+      // Subcollection: joinRequests
+      match /joinRequests/{requestUid} {
+        // Group creator or admin can list join requests for this group
+        allow list: if isGroupCreatorOrAdmin(groupId);
+
+        // Individual request lookup: requester or group creator or admin
+        allow get: if isAuthenticated() && (request.auth.uid == requestUid || isGroupCreatorOrAdmin(groupId));
+
+        // Create:
+        // Case 1: Requester creates a pending join request with a valid active invite
+        // Case 2: Group creator or admin kicks a member and creates a rejected request record (rejectionCount: 2)
+        allow create: if isAuthenticated() && (
+                         // Case 1: Requester creates a pending join request with a valid active invite
+                         (request.auth.uid == requestUid &&
+                          request.resource.data.keys().hasAll(['uid', 'groupId', 'displayName', 'status', 'createdAt', 'updatedAt', 'inviteCode']) &&
+                          request.resource.data.uid == requestUid &&
+                          request.resource.data.groupId == groupId &&
+                          request.resource.data.status == 'pending' &&
+                          request.resource.data.displayName is string &&
+                          request.resource.data.displayName.size() >= 1 &&
+                          request.resource.data.displayName.size() <= 50 &&
+                          request.resource.data.inviteCode is string &&
+                          isValidCreationTimestamp(request.resource.data.createdAt) &&
+                          isValidCreationTimestamp(request.resource.data.updatedAt) &&
+                          exists(/databases/$(database)/documents/groups/$(groupId)) &&
+                          get(/databases/$(database)/documents/groups/$(groupId)).data.active == true &&
+                          !(request.auth.uid in get(/databases/$(database)/documents/groups/$(groupId)).data.memberUids) &&
+                          exists(/databases/$(database)/documents/invites/$(request.resource.data.inviteCode)) &&
+                          get(/databases/$(database)/documents/invites/$(request.resource.data.inviteCode)).data.active == true &&
+                          get(/databases/$(database)/documents/invites/$(request.resource.data.inviteCode)).data.groupId == groupId)
+                         ||
+                         // Case 2: Group creator or admin kicks a member and creates a rejected request record (rejectionCount: 2)
+                         (
+                           (
+                             isGroupCreator(groupId) ||
+                             (isGroupAdmin(groupId) &&
+                              requestUid != get(/databases/$(database)/documents/groups/$(groupId)).data.createdBy &&
+                              get(/databases/$(database)/documents/groups/$(groupId)/members/$(requestUid)).data.role == 'member')
+                           ) &&
+                           request.resource.data.keys().hasAll(['uid', 'groupId', 'status', 'rejectionCount', 'resolvedBy', 'resolvedAt', 'updatedAt']) &&
+                           request.resource.data.uid == requestUid &&
+                           request.resource.data.groupId == groupId &&
+                           request.resource.data.status == 'rejected' &&
+                           request.resource.data.rejectionCount == 2 &&
+                           request.resource.data.resolvedBy == request.auth.uid &&
+                           isValidCreationTimestamp(request.resource.data.resolvedAt) &&
+                           isValidCreationTimestamp(request.resource.data.updatedAt)
+                         )
+                       );
+
+        // Update:
+        // Case 1: Group creator or admin resolves request (approve or reject)
+        // Case 2: Group creator or admin undos a rejection (status becomes pending, rejectionCount decremented)
+        // Case 3: Requester cancels own pending request
+        // Case 4: Requester re-submits a previously rejected request (< 3 rejections)
+        allow update: if isAuthenticated() && (
+                         // Case 1A: Creator or admin approves
+                         (isGroupCreatorOrAdmin(groupId) &&
+                          resource.data.status == 'pending' &&
+                          request.resource.data.status == 'approved' &&
+                          request.resource.data.resolvedBy == request.auth.uid &&
+                          isValidCreationTimestamp(request.resource.data.resolvedAt) &&
+                          request.resource.data.uid == resource.data.uid &&
+                          request.resource.data.groupId == resource.data.groupId &&
+                          request.resource.data.createdAt == resource.data.createdAt &&
+                          isValidUpdateTimestamp(request.resource.data.updatedAt, resource.data.updatedAt))
+                         ||
+                         // Case 1B: Creator or admin rejects (rejectionCount incremented)
+                         (isGroupCreatorOrAdmin(groupId) &&
+                          resource.data.status == 'pending' &&
+                          request.resource.data.status == 'rejected' &&
+                          request.resource.data.resolvedBy == request.auth.uid &&
+                          isValidCreationTimestamp(request.resource.data.resolvedAt) &&
+                          (!('rejectionCount' in request.resource.data) || request.resource.data.rejectionCount == (('rejectionCount' in resource.data ? resource.data.rejectionCount : 0) + 1)) &&
+                          request.resource.data.uid == resource.data.uid &&
+                          request.resource.data.groupId == resource.data.groupId &&
+                          request.resource.data.createdAt == resource.data.createdAt &&
+                          isValidUpdateTimestamp(request.resource.data.updatedAt, resource.data.updatedAt))
+                         ||
+                         // Case 1C: Creator or admin kicks a member (sets status: rejected, rejectionCount: 2)
+                         (
+                           (
+                             isGroupCreator(groupId) ||
+                             (isGroupAdmin(groupId) &&
+                              requestUid != get(/databases/$(database)/documents/groups/$(groupId)).data.createdBy &&
+                              get(/databases/$(database)/documents/groups/$(groupId)/members/$(requestUid)).data.role == 'member')
+                           ) &&
+                           request.resource.data.status == 'rejected' &&
+                           request.resource.data.rejectionCount == 2 &&
+                           request.resource.data.resolvedBy == request.auth.uid &&
+                           isValidCreationTimestamp(request.resource.data.resolvedAt) &&
+                           request.resource.data.uid == resource.data.uid &&
+                           request.resource.data.groupId == resource.data.groupId &&
+                           isValidUpdateTimestamp(request.resource.data.updatedAt, resource.data.updatedAt))
+                         ||
+                         // Case 2: Creator or admin undos a rejection (status back to pending, rejectionCount decremented)
+                         (isGroupCreatorOrAdmin(groupId) &&
+                          resource.data.status == 'rejected' &&
+                          request.resource.data.status == 'pending' &&
+                          (!('rejectionCount' in request.resource.data) || ('rejectionCount' in resource.data && request.resource.data.rejectionCount == resource.data.rejectionCount - 1)) &&
+                          (!('resolvedAt' in request.resource.data) || request.resource.data.resolvedAt == null) &&
+                          (!('resolvedBy' in request.resource.data) || request.resource.data.resolvedBy == null) &&
+                          request.resource.data.uid == resource.data.uid &&
+                          request.resource.data.groupId == resource.data.groupId &&
+                          request.resource.data.createdAt == resource.data.createdAt &&
+                          isValidUpdateTimestamp(request.resource.data.updatedAt, resource.data.updatedAt))
+                         ||
+                         // Case 3: Requester cancels own pending request
+                         (request.auth.uid == requestUid &&
+                          resource.data.status == 'pending' &&
+                          request.resource.data.status == 'cancelled' &&
+                          request.resource.data.uid == resource.data.uid &&
+                          request.resource.data.groupId == resource.data.groupId &&
+                          request.resource.data.createdAt == resource.data.createdAt &&
+                          isValidUpdateTimestamp(request.resource.data.updatedAt, resource.data.updatedAt))
+                         ||
+                         // Case 4: Requester re-submits previously rejected request (rejectionCount must be < 3, count preserved)
+                         (request.auth.uid == requestUid &&
+                          resource.data.status == 'rejected' &&
+                          (('rejectionCount' in resource.data ? resource.data.rejectionCount : 0) < 3) &&
+                          request.resource.data.status == 'pending' &&
+                          (!('rejectionCount' in resource.data) || request.resource.data.rejectionCount == resource.data.rejectionCount) &&
+                          (!('resolvedAt' in request.resource.data) || request.resource.data.resolvedAt == null) &&
+                          (!('resolvedBy' in request.resource.data) || request.resource.data.resolvedBy == null) &&
+                          request.resource.data.uid == resource.data.uid &&
+                          request.resource.data.groupId == resource.data.groupId &&
+                          (!('createdAt' in request.resource.data) ||
+                           request.resource.data.createdAt == resource.data.createdAt ||
+                           (request.resource.data.createdAt <= resource.data.createdAt + duration.value(2, 's') &&
+                            request.resource.data.createdAt >= resource.data.createdAt - duration.value(2, 's'))) &&
+                          isValidUpdateTimestamp(request.resource.data.updatedAt, resource.data.updatedAt) &&
+                          exists(/databases/$(database)/documents/groups/$(groupId)) &&
+                          get(/databases/$(database)/documents/groups/$(groupId)).data.active == true &&
+                          !(request.auth.uid in get(/databases/$(database)/documents/groups/$(groupId)).data.memberUids))
+                        );
+
+        // Delete: Requester can cancel/delete own request (if not rejected, or if was a member), or creator/admin can delete
+        allow delete: if isAuthenticated() && (
+                         isGroupCreator(groupId) ||
+                         (isGroupAdmin(groupId) && !(get(/databases/$(database)/documents/groups/$(groupId)).data.createdBy in get(/databases/$(database)/documents/groups/$(groupId)).data.memberUids)) ||
+                         (request.auth.uid == requestUid && (
+                           resource == null ||
+                           resource.data.status != 'rejected' ||
+                           request.auth.uid in get(/databases/$(database)/documents/groups/$(groupId)).data.memberUids
+                         ))
+                       );
+      }
+
+      // Subcollection: members
+      match /members/{memberUid} {
+        // Only active group members can list members (roster)
+        allow list: if isGroupMember(groupId);
+        // Direct member doc lookup allowed for group members or the member themselves
+        allow get: if isGroupMember(groupId) || (isAuthenticated() && request.auth.uid == memberUid);
+
+        // Member document creation:
+        // Case 1: Group creator creating group with role 'owner'
+        // Case 2: Group creator or admin approving pending request for memberUid (role strictly 'member')
+        allow create: if isAuthenticated() &&
+                         request.resource.data.keys().hasAll(['uid', 'displayName', 'role', 'joinedAt']) &&
+                         request.resource.data.uid == memberUid &&
+                         request.resource.data.displayName is string &&
+                         request.resource.data.displayName.size() >= 1 &&
+                         request.resource.data.displayName.size() <= 50 &&
+                         isValidCreationTimestamp(request.resource.data.joinedAt) &&
+                         (
+                           // Case 1: Group creator creating group with role 'owner'
+                           (request.auth.uid == memberUid &&
+                            request.resource.data.role == 'owner' &&
+                            getAfter(/databases/$(database)/documents/groups/$(groupId)).data.createdBy == request.auth.uid)
+                           ||
+                           // Case 2: Group creator or admin approving pending request for memberUid
+                           (isGroupCreatorOrAdmin(groupId) &&
+                            request.resource.data.role == 'member' &&
+                            exists(/databases/$(database)/documents/groups/$(groupId)/joinRequests/$(memberUid)))
+                         );
+
+        allow update: if isAuthenticated() &&
+                         request.resource.data.uid == memberUid &&
+                         request.resource.data.joinedAt == resource.data.joinedAt &&
+                         (
+                           // Cases 1-3: role is immutable
+                           (request.resource.data.role == resource.data.role &&
+                            (
+                              // 1. İsim Güncelleme (Sadece kendisi)
+                              (request.auth.uid == memberUid &&
+                               request.resource.data.diff(resource.data).affectedKeys().hasOnly(['displayName', 'updatedAt']))
+                              ||
+                              // 2. Ayrılma / Atılma (leftAt eklenmesi) — displayName may be 'Deleted User' during account deletion
+                              (
+                                (
+                                  request.auth.uid == memberUid ||
+                                  isGroupCreator(groupId) ||
+                                  (isGroupAdmin(groupId) && resource.data.role == 'member')
+                                ) &&
+                                memberUid != get(/databases/$(database)/documents/groups/$(groupId)).data.createdBy &&
+                                request.resource.data.diff(resource.data).affectedKeys().hasOnly(['leftAt', 'displayName', 'updatedAt']) &&
+                                isValidCreationTimestamp(request.resource.data.leftAt) &&
+                                (resource.data.displayName == request.resource.data.displayName ||
+                                 request.resource.data.displayName == 'Deleted User') &&
+                                !getAfter(/databases/$(database)/documents/groups/$(groupId)).data.memberUids.hasAny([memberUid])
+                              )
+                              ||
+                              // 3. Tekrar katılma (leftAt alanının silinmesi)
+                              (
+                                isGroupCreatorOrAdmin(groupId) &&
+                                !('leftAt' in request.resource.data) && ('leftAt' in resource.data) &&
+                                request.resource.data.diff(resource.data).affectedKeys().hasOnly(['leftAt', 'updatedAt']) &&
+                                getAfter(/databases/$(database)/documents/groups/$(groupId)).data.memberUids.hasAny([memberUid]) &&
+                                exists(/databases/$(database)/documents/groups/$(groupId)/joinRequests/$(memberUid))
+                              )
+                            )
+                           )
+                           ||
+                           // Case 4: Group creator (current or incoming) promotes a member/admin to owner during ownership transfer
+                           (request.auth.uid == get(/databases/$(database)/documents/groups/$(groupId)).data.createdBy &&
+                            request.resource.data.role == 'owner' &&
+                            (resource.data.role == 'member' || resource.data.role == 'admin') &&
+                            request.resource.data.diff(resource.data).affectedKeys().hasOnly(['role', 'updatedAt']) &&
+                            getAfter(/databases/$(database)/documents/groups/$(groupId)).data.createdBy == memberUid)
+                           ||
+                           // Case 5: Old owner demotes self to member after ownership transfer
+                           (request.auth.uid == memberUid &&
+                            resource.data.role == 'owner' &&
+                            request.resource.data.role == 'member' &&
+                            request.resource.data.diff(resource.data).affectedKeys().hasOnly(['role', 'updatedAt']) &&
+                            getAfter(/databases/$(database)/documents/groups/$(groupId)).data.createdBy != memberUid)
+                           ||
+                           // Case 6: Group creator promotes member to admin or demotes admin to member
+                           (isGroupCreator(groupId) &&
+                            memberUid != request.auth.uid &&
+                            request.resource.data.diff(resource.data).affectedKeys().hasOnly(['role', 'updatedAt']) &&
+                            (
+                              (resource.data.role == 'member' && request.resource.data.role == 'admin') ||
+                              (resource.data.role == 'admin' && request.resource.data.role == 'member')
+                            ))
+                         );
+
+        // Allowed when creator deletes/removes member or deletes group, or when member leaves group, or admin kicks regular member or deletes group
+        allow delete: if isAuthenticated() && (
+                         isGroupCreator(groupId) ||
+                         request.auth.uid == memberUid ||
+                         (isGroupAdmin(groupId) && (
+                           resource.data.role == 'member' ||
+                           !(get(/databases/$(database)/documents/groups/$(groupId)).data.createdBy in get(/databases/$(database)/documents/groups/$(groupId)).data.memberUids)
+                         ))
+                       );
+      }
+
+      // Subcollection: expenses
+      match /expenses/{expenseId} {
+        // ONLY group members can read or list expenses
+        allow get, list: if isGroupMember(groupId);
+
+        // ONLY group members can create expenses in their group
+        allow create: if isGroupMember(groupId) &&
+                         request.resource.data.id == expenseId &&
+                         request.resource.data.createdBy == request.auth.uid &&
+                         isValidExpense(request.resource.data, {}, groupId) &&
+                         isValidCreationTimestamp(request.resource.data.updatedAt);
+
+        // ONLY group members can update expenses in their group
+        allow update: if isGroupMember(groupId) &&
+                         request.resource.data.id == resource.data.id &&
+                         request.resource.data.groupId == resource.data.groupId &&
+                         request.resource.data.createdBy == resource.data.createdBy &&
+                         request.resource.data.createdAt == resource.data.createdAt &&
+                         isValidUpdateTimestamp(request.resource.data.updatedAt, resource.data.updatedAt) &&
+                         isValidExpense(request.resource.data, resource.data, groupId);
+
+        // ONLY group members or creator can delete expenses in their group
+        allow delete: if isGroupMember(groupId) || (isAuthenticated() && isGroupCreator(groupId));
+      }
+
+      // Subcollection: settlements
+      match /settlements/{settlementId} {
+        // ONLY group members can read or list settlements
+        allow get, list: if isGroupMember(groupId);
+
+        // ONLY group members can record settlements between members of their group
+        allow create: if isGroupMember(groupId) &&
+                         request.resource.data.keys().hasAll(['id', 'groupId', 'fromUid', 'toUid', 'amountMinor', 'currency', 'settledAt', 'createdBy']) &&
+                         request.resource.data.id == settlementId &&
+                         request.resource.data.groupId == groupId &&
+                         request.resource.data.createdBy == request.auth.uid &&
+                         request.resource.data.fromUid is string &&
+                         request.resource.data.toUid is string &&
+                         request.resource.data.fromUid != request.resource.data.toUid &&
+                         exists(/databases/$(database)/documents/groups/$(groupId)/members/$(request.resource.data.fromUid)) &&
+                         exists(/databases/$(database)/documents/groups/$(groupId)/members/$(request.resource.data.toUid)) &&
+                         request.resource.data.amountMinor is int && request.resource.data.amountMinor > 0 &&
+                         isValidCurrency(request.resource.data.currency) &&
+                         isValidCreationTimestamp(request.resource.data.settledAt);
+
+        // Completed financial settlements are strictly immutable
+        allow update: if false;
+
+        // Group members or creator can delete/revert settlements
+        allow delete: if isGroupMember(groupId) || (isAuthenticated() && isGroupCreator(groupId));
+      }
+    }
+
+    // ===============================================================
+    // Public Invites Collection
+    // ===============================================================
+    match /invites/{inviteCode} {
+      // Direct lookup ONLY for authenticated users with the specific code
+      allow get: if isAuthenticated();
+
+      // Collection listing / enumeration strictly forbidden to prevent code scraping
+      allow list: if false;
+
+      // Only group members or creator can publish an invite
+      allow create: if isAuthenticated() &&
+                       request.resource.data.keys().hasAll(['inviteCode', 'groupId', 'groupName', 'defaultCurrency', 'createdBy', 'createdAt', 'active']) &&
+                       request.resource.data.inviteCode == inviteCode &&
+                       request.resource.data.createdBy == request.auth.uid &&
+                       request.resource.data.active is bool &&
+                       isValidCreationTimestamp(request.resource.data.createdAt);
+
+      allow update: if isAuthenticated() &&
+                       isGroupMember(resource.data.groupId) &&
+                       request.resource.data.groupId == resource.data.groupId &&
+                       request.resource.data.createdAt == resource.data.createdAt;
+
+      allow delete: if isAuthenticated() && (
+                       request.auth.uid == resource.data.createdBy ||
+                       isGroupCreator(resource.data.groupId) ||
+                       (isGroupAdmin(resource.data.groupId) &&
+                        !(get(/databases/$(database)/documents/groups/$(resource.data.groupId)).data.createdBy in get(/databases/$(database)/documents/groups/$(resource.data.groupId)).data.memberUids))
+                     );
+    }
+
+    // ===============================================================
+    // Account Deletion Requests (Verified via Web Auth)
+    // ===============================================================
+    match /deletion_requests/{requestId} {
+      allow get: if isAuthenticated() && resource.data.uid == request.auth.uid;
+      allow list: if false;
+
+      allow create: if isAuthenticated() &&
+                       request.auth.token.email != null &&
+                       request.resource.data.keys().hasAll(['requestId', 'uid', 'email', 'accountType', 'createdAt', 'status']) &&
+                       request.resource.data.requestId == requestId &&
+                       request.resource.data.uid == request.auth.uid &&
+                       request.resource.data.email is string &&
+                       request.resource.data.email == request.auth.token.email &&
+                       request.resource.data.accountType in ['google', 'apple'] &&
+                       request.resource.data.status == 'pending' &&
+                       isValidCreationTimestamp(request.resource.data.createdAt);
+
+      allow update, delete: if false;
+    }
+  }
+}

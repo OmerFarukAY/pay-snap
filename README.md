@@ -1,36 +1,39 @@
 # PaySnap
 
-PaySnap, restoran ve market adisyonlarını kamera veya galeri aracılığıyla tarayan, cihaz üzerinde (on-device) geometrik satır kümeleme ve Türkçe regex algoritmalarıyla ayrıştıran, interaktif doğrulama ve hesap bölüştürme imkanı sunan bir Android uygulamasıdır (BIL 403 Bitirme Projesi).
+Smart receipt scanner and shared expense splitter for Android, built with Kotlin, Jetpack Compose, Google ML Kit (on-device OCR), Gemini Flash Smart Repair, Room DB, and Firebase.
 
----
+## Architecture & Stack
 
-## 🛠️ Kurulum ve Yapılandırma
+- **Language & UI:** Kotlin 2.1, Jetpack Compose (Material 3), Navigation Compose, Lottie Compose, Coil Compose
+- **DI & Local Persistence:** Dagger Hilt, Jetpack DataStore Preferences, Room DB (`PaySnapReceiptDatabase` for offline scanned receipt & itemized breakdown archive)
+- **On-Device OCR & AI:** Google ML Kit Text Recognition (two-pass deskew + geometric line clustering & Turkish tokenizer), optional Gemini Flash (`gemini-3.8-flash`) Smart Repair with explicit cloud consent
+- **Backend & Sync:** Firebase Auth (Anonymous + Google Sign-In via Android Credential Manager), Cloud Firestore (multi-currency group sync, join requests, RBAC, settlements), Firebase Crashlytics
+- **Localization:** 5 languages (`en`, `tr`, `es`, `fr`, `it`) with runtime per-app locale switching
+- **Financial Precision:** 100% 64-bit integer minor-unit arithmetic (`ExpenseSplitEngine`, `GroupBalanceCalculator`, `SettlementEngine`, `ItemAssignmentCalculator`, `BillAdjustmentCalculator`)
 
-### 1. Yerel Geliştirme (Local Development) & API Anahtarı
-Uygulama, temel işlevlerini (OCR, geometrik çözümleme, düzenleme ve sağlama) tamamen **çevrimdışı (offline)** ve hiçbir harici API anahtarına ihtiyaç duymadan yerine getirir.
+## Local Setup
 
-Buruşuk ve silik fişler için opsiyonel olarak sunulan **Gemini Flash Akıllı Onarım (Smart Fallback)** özelliğini yerel geliştirme ortamınızda test etmek için:
-
-1. Proje kök dizinindeki `local.properties` dosyasını açın (veya `local.properties.example` dosyasını kopyalayın).
-2. Aşağıdaki satırı ekleyin:
+1. **Gemini API Key (Optional — for Cloud AI Repair):**
+   Copy `local.properties.example` entries into `local.properties` (gitignored):
    ```properties
    GEMINI_API_KEY=your_gemini_api_key_here
    ```
-3. Projeyi derleyin (`./gradlew assembleDebug`).
+   On-device OCR, geometric parsing, verification, item splitting, and Room archiving work completely offline even without an API key.
 
-> [!NOTE]
-> `GEMINI_API_KEY` tanımlı değilse veya boş bırakılırsa uygulama derlenmeye devam eder; yalnızca arayüzdeki AI butonu devre dışı kalır ve *"AI için API anahtarı tanımlı değil"* bilgilendirmesi gösterilir.
+2. **Firebase Configuration:**
+   - Place your Firebase Android config file at `app/google-services.json` (gitignored).
+   - Register your debug `SHA-1` / `SHA-256` (`./gradlew signingReport`) in Firebase Console for Google Sign-In.
+   - Enable **Anonymous** and **Google** providers under Firebase Authentication.
+   - Deploy Firestore rules and composite indexes from the repository root:
+     ```bash
+     firebase deploy --only firestore:rules,firestore:indexes
+     ```
 
----
+## Build & Verification
 
-## 🔐 Güvenlik ve Canlı Sistem Mimarisi (Production Architecture Note)
-
-> [!CAUTION]
-> **İstemci Güvenliği Uyarısı:**
-> Android uygulamalarında `BuildConfig` veya kaynak kod içine gömülen API anahtarları, derlenen APK dosyasından tersine mühendislik araçlarıyla (`jadx`, `apktool`, `strings`) kolaylıkla ayıklanabilir.
-> 
-> Projedeki `local.properties` $\to$ `BuildConfig` yaklaşımı **yalnızca yerel geliştirme, prototipleme ve akademik değerlendirme** içindir.
-> 
-> **Canlı (Production) Ortam İçin Mimari:**
-> Canlıya alınacak bir sistemde istemci cihazlara doğrudan genel Gemini API anahtarları verilmemelidir. Bunun yerine istekler; kullanıcı kimlik doğrulaması (Auth), hız sınırlama (Rate Limiting), kota denetimi ve kötüye kullanım koruması (App Check / DeviceCheck) sağlayan **güvenli bir ara sunucu (Backend Proxy)** veya **Firebase AI Logic** üzerinden yönlendirilmelidir.
-
+```bash
+export JAVA_HOME=/opt/homebrew/opt/openjdk@21
+./gradlew assembleDebug
+./gradlew testDebugUnitTest
+./gradlew lintDebug
+```

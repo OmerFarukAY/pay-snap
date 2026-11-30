@@ -1,0 +1,76 @@
+package com.omerfarukay.paysnap.core.ui
+
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+
+/**
+ * Clean card container with a 1dp hairline border and soft surface.
+ * Exact 1:1 port of lib/core/widgets/denk_card.dart.
+ */
+@Composable
+fun DenkCard(
+    modifier: Modifier = Modifier,
+    padding: PaddingValues = PaddingValues(16.dp),
+    onClick: (() -> Unit)? = null,
+    backgroundColor: Color? = null,
+    borderColor: Color? = null,
+    borderRadius: Dp = 16.dp,
+    content: @Composable () -> Unit,
+) {
+    val colorScheme = MaterialTheme.colorScheme
+    val cardColor = backgroundColor ?: colorScheme.surface
+    val strokeColor = borderColor ?: colorScheme.outline
+    val shape = RoundedCornerShape(borderRadius)
+
+    if (onClick != null) {
+        val interactionSource = remember { MutableInteractionSource() }
+        val isPressed by interactionSource.collectIsPressedAsState()
+        val scale by animateFloatAsState(
+            targetValue = if (isPressed) 0.98f else 1f,
+            animationSpec = tween(durationMillis = 150),
+            label = "denkCardScale",
+        )
+        Surface(
+            onClick = onClick,
+            interactionSource = interactionSource,
+            shape = shape,
+            color = cardColor,
+            border = BorderStroke(1.dp, strokeColor),
+            shadowElevation = 1.dp,
+            modifier = modifier.scale(scale),
+        ) {
+            Box(modifier = Modifier.padding(padding)) {
+                content()
+            }
+        }
+    } else {
+        Surface(
+            shape = shape,
+            color = cardColor,
+            border = BorderStroke(1.dp, strokeColor),
+            shadowElevation = 1.dp,
+            modifier = modifier,
+        ) {
+            Box(modifier = Modifier.padding(padding)) {
+                content()
+            }
+        }
+    }
+}

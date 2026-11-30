@@ -3,5 +3,7 @@
     <cache-path
         name="receipt_images"
         path="receipts/" />
+    <files-path
+        name="receipt_archive"
+        path="receipts_archive/" />
 </paths>
-
