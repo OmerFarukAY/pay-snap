@@ -647,8 +647,8 @@ fun SettingsScreen(
             // 6. DESTRUCTIVE DELETE ACCOUNT CARD
             DenkCard(
                 padding = PaddingValues(16.dp),
-                borderColor = AppColors.Negative.copy(alpha = 0.3f),
-                backgroundColor = AppColors.Negative.copy(alpha = 0.04f),
+                borderColor = AppColors.Negative.copy(alpha = if (colors.isDark) 0.35f else 0.25f),
+                backgroundColor = AppColors.Negative.copy(alpha = if (colors.isDark) 0.08f else 0.04f),
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Column {
@@ -656,7 +656,7 @@ fun SettingsScreen(
                         text = stringResource(R.string.delete_account_title),
                         style = AppTypography.BodyMedium.copy(
                             fontWeight = FontWeight.SemiBold,
-                            color = AppColors.Negative,
+                            color = colors.negativeFg,
                         ),
                     )
                     Spacer(modifier = Modifier.height(4.dp))
