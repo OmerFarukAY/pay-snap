@@ -1,6 +1,8 @@
 package com.omerfarukay.paysnap.core.ui
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
@@ -66,10 +68,12 @@ fun MainNavigationScreen(
             }
         },
     ) { innerPadding ->
+        val bottomPadding = PaddingValues(bottom = innerPadding.calculateBottomPadding())
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(bottom = innerPadding.calculateBottomPadding()),
+                .padding(bottomPadding)
+                .consumeWindowInsets(bottomPadding),
         ) {
             if (currentIndex == 0) {
                 groupsTab()
