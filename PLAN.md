@@ -108,7 +108,7 @@ Proje halihazırda Google'ın modern Android geliştirme rehberine uygun **MVVM 
 ## İlerleme Takibi
 
 - [x] **Faz 0:** GitHub Actions CI/CD Hattı (`.github/workflows/android-ci.yml` + README CI Badge)
-- [ ] **Faz 1:** Çevrimdışı (Offline) Durum Göstergesi
+- [x] **Faz 1:** Çevrimdışı (Offline) Durum Göstergesi
 - [ ] **Faz 2:** Grup Harcama Analitiği & Grafikler (Compose `Canvas`)
 - [ ] **Faz 3:** Borç / Hesap Özeti Paylaşımı (PDF + Share Sheet)
 - [ ] **Faz 4:** QR Kod ile Gruba Katılma

@@ -349,4 +349,6 @@
     <string name="receipt_detail_shared_by">Paylaşanlar: %1$s</string>
     <string name="receipt_saved_toast">Fiş grup harcaması olarak kaydedildi</string>
     <string name="receipt_scan_from_expense">Fiş Tara (OCR)</string>
+    <string name="offline_banner_title">Çevrimdışı mod</string>
+    <string name="offline_banner_subtitle">Değişiklikler bağlantı gelince senkronize edilecek</string>
 </resources>

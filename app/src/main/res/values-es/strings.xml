@@ -349,4 +349,6 @@
     <string name="receipt_detail_shared_by">Compartido por %1$s</string>
     <string name="receipt_saved_toast">Recibo guardado como gasto</string>
     <string name="receipt_scan_from_expense">Escanear recibo (OCR)</string>
+    <string name="offline_banner_title">Sin conexión</string>
+    <string name="offline_banner_subtitle">Los cambios se sincronizarán al reconectar</string>
 </resources>

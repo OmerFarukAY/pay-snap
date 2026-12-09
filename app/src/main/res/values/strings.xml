@@ -349,4 +349,6 @@
     <string name="receipt_detail_shared_by">Shared by %1$s</string>
     <string name="receipt_saved_toast">Receipt saved as group expense</string>
     <string name="receipt_scan_from_expense">Scan Receipt (OCR)</string>
+    <string name="offline_banner_title">You\'re offline</string>
+    <string name="offline_banner_subtitle">Changes will sync when you\'re back online</string>
 </resources>

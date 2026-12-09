@@ -17,11 +17,13 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
+import com.omerfarukay.paysnap.core.network.NetworkStatusViewModel
 import com.omerfarukay.paysnap.core.theme.DenkTheme
 import com.omerfarukay.paysnap.core.theme.DenkThemeTokens
 import com.omerfarukay.paysnap.core.ui.DenkLoadingView
 import com.omerfarukay.paysnap.core.ui.DenkToastOverlay
 import com.omerfarukay.paysnap.core.ui.MainNavigationScreen
+import com.omerfarukay.paysnap.core.ui.OfflineBanner
 import com.omerfarukay.paysnap.features.auth.domain.UserProfile
 import com.omerfarukay.paysnap.features.auth.presentation.AuthViewModel
 import com.omerfarukay.paysnap.features.auth.presentation.OnboardingDisplayNameScreen
@@ -60,8 +62,10 @@ private object AppRoutes {
 @Composable
 fun PaySnapApp(
     authViewModel: AuthViewModel = hiltViewModel(),
+    networkStatusViewModel: NetworkStatusViewModel = hiltViewModel(),
 ) {
     val authState by authViewModel.uiState.collectAsStateWithLifecycle()
+    val isOnline by networkStatusViewModel.isOnline.collectAsStateWithLifecycle()
     var splashDone by rememberSaveable { mutableStateOf(false) }
 
     DenkTheme(themeMode = authState.themeMode) {
@@ -103,6 +107,7 @@ fun PaySnapApp(
                     }
                 }
 
+                OfflineBanner(isOffline = splashDone && !isOnline)
                 DenkToastOverlay()
             }
         }

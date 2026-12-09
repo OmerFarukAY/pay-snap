@@ -349,4 +349,6 @@
     <string name="receipt_detail_shared_by">Partagé par %1$s</string>
     <string name="receipt_saved_toast">Reçu enregistré comme dépense</string>
     <string name="receipt_scan_from_expense">Scanner un reçu (OCR)</string>
+    <string name="offline_banner_title">Mode hors ligne</string>
+    <string name="offline_banner_subtitle">Les modifications seront synchronisées au retour du réseau</string>
 </resources>

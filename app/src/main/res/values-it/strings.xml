@@ -349,4 +349,6 @@
     <string name="receipt_detail_shared_by">Condiviso da %1$s</string>
     <string name="receipt_saved_toast">Scontrino salvato come spesa</string>
     <string name="receipt_scan_from_expense">Scansiona scontrino (OCR)</string>
+    <string name="offline_banner_title">Modalità offline</string>
+    <string name="offline_banner_subtitle">Le modifiche verranno sincronizzate al ritorno online</string>
 </resources>

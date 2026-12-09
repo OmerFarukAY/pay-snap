@@ -7,6 +7,8 @@ import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreSettings
 import com.google.firebase.firestore.PersistentCacheSettings
 import com.omerfarukay.paysnap.core.errors.AppException
+import com.omerfarukay.paysnap.core.network.ConnectivityNetworkMonitor
+import com.omerfarukay.paysnap.core.network.NetworkMonitor
 import com.omerfarukay.paysnap.features.auth.data.AuthRepository
 import com.omerfarukay.paysnap.features.auth.data.FirebaseAuthRepository
 import com.omerfarukay.paysnap.features.expenses.data.ExpenseRepository
@@ -78,4 +80,8 @@ abstract class RepositoryModule {
     @Binds
     @Singleton
     abstract fun bindSettlementRepository(impl: FirestoreSettlementRepository): SettlementRepository
+
+    @Binds
+    @Singleton
+    abstract fun bindNetworkMonitor(impl: ConnectivityNetworkMonitor): NetworkMonitor
 }
