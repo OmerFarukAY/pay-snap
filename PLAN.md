@@ -16,6 +16,12 @@ Proje halihazırda Google'ın modern Android geliştirme rehberine uygun **MVVM 
 
 ## Uygulama Fazları
 
+### Faz 0 — GitHub Actions CI/CD Hattı
+- **Amaç:** Her `push` ve `pull_request` işleminde otomatik unit test, Android Lint ve Debug APK derlemesi yaparak kod kalitesini sürekli doğrulamak.
+- **Yapılacaklar:**
+  - `.github/workflows/android-ci.yml`: `ubuntu-latest` üzerinde JDK 21 + Gradle cache ile `testDebugUnitTest`, `lintDebug`, `assembleDebug` ve APK/rapor artifact yükleme.
+  - `README.md`: Canlı **Android CI** durum rozeti (badge) eklenmesi.
+
 ### Faz 1 — Çevrimdışı (Offline) Durum Göstergesi
 - **Amaç:** `ConnectivityManager.NetworkCallback` kullanarak ağ durumunu reaktif olarak izlemek ve internet kesildiğinde kullanıcıya bilgi vermek.
 - **Yapılacaklar:**
@@ -101,6 +107,7 @@ Proje halihazırda Google'ın modern Android geliştirme rehberine uygun **MVVM 
 
 ## İlerleme Takibi
 
+- [x] **Faz 0:** GitHub Actions CI/CD Hattı (`.github/workflows/android-ci.yml` + README CI Badge)
 - [ ] **Faz 1:** Çevrimdışı (Offline) Durum Göstergesi
 - [ ] **Faz 2:** Grup Harcama Analitiği & Grafikler (Compose `Canvas`)
 - [ ] **Faz 3:** Borç / Hesap Özeti Paylaşımı (PDF + Share Sheet)

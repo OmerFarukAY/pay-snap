@@ -1,5 +1,7 @@
 # PaySnap
 
+[![Android CI](https://github.com/OmerFarukAY/pay-snap/actions/workflows/android-ci.yml/badge.svg)](https://github.com/OmerFarukAY/pay-snap/actions/workflows/android-ci.yml)
+
 Smart receipt scanner and shared expense splitter for Android, built with Kotlin, Jetpack Compose, Google ML Kit (on-device OCR), Gemini Flash Smart Repair, Room DB, and Firebase.
 
 ## Architecture & Stack
