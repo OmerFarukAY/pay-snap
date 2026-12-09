@@ -114,5 +114,5 @@ Proje halihazırda Google'ın modern Android geliştirme rehberine uygun **MVVM 
 - [x] **Faz 4:** QR Kod ile Gruba Katılma
 - [~] **Faz 5:** WorkManager + Yerel Borç Hatırlatma Bildirimleri *(atlandı)*
 - [x] **Faz 6:** Ana Ekran Widget'ı (Jetpack Glance)
-- [ ] **Faz 7:** Compose UI Testleri & Room Instrumented Testleri
+- [x] **Faz 7:** Compose UI Testleri & Room Instrumented Testleri
 - [ ] **Faz 8:** Gerçek Cihaz UI/UX Cilası, Lint/Test Doğrulaması & Zenginleştirilmiş `README.md`
