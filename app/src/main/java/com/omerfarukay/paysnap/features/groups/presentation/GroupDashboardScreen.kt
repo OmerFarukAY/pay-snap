@@ -45,6 +45,7 @@ import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Insights
 import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.PersonOff
+import androidx.compose.material.icons.rounded.QrCode2
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
@@ -164,6 +165,7 @@ fun GroupDashboardScreen(
     var isKickedOrLeft by remember { mutableStateOf(false) }
     var showInsightsSheet by remember { mutableStateOf(false) }
     var showShareSummarySheet by remember { mutableStateOf(false) }
+    var showQrInviteSheet by remember { mutableStateOf(false) }
     var pendingSettlementConfirm by remember { mutableStateOf<Pair<SettlementTransaction, String>?>(null) }
     val inFlightSettlementKeys = remember { mutableStateListOf<String>() }
 
@@ -320,34 +322,29 @@ fun GroupDashboardScreen(
                         }
                     }
 
-                    // Invite Code pill
+                    // Invite Code / QR pill
                     Row(
                         modifier = Modifier
                             .padding(end = 4.dp)
                             .clip(RoundedCornerShape(20.dp))
-                            .background(
-                                if (isInviteCodeCopied) AppColors.Positive.copy(alpha = 0.1f)
-                                else colorScheme.surfaceContainerHighest
-                            )
+                            .background(colorScheme.surfaceContainerHighest)
                             .border(
                                 1.dp,
-                                if (isInviteCodeCopied) AppColors.Positive.copy(alpha = 0.3f) else colors.border,
+                                colors.border,
                                 RoundedCornerShape(20.dp),
                             )
                             .clickable {
-                                val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                                cm.setPrimaryClip(ClipData.newPlainText("invite_code", effectiveGroup.inviteCode))
                                 AppHaptics.light(view)
-                                isInviteCodeCopied = true
+                                showQrInviteSheet = true
                             }
                             .padding(horizontal = 10.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Icon(
-                            imageVector = if (isInviteCodeCopied) Icons.Rounded.CheckCircle else Icons.Rounded.Key,
-                            contentDescription = null,
-                            tint = if (isInviteCodeCopied) AppColors.Positive else colorScheme.primary,
-                            modifier = Modifier.size(14.dp),
+                            imageVector = Icons.Rounded.QrCode2,
+                            contentDescription = stringResource(R.string.qr_invite_title),
+                            tint = colorScheme.primary,
+                            modifier = Modifier.size(15.dp),
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
@@ -355,7 +352,7 @@ fun GroupDashboardScreen(
                             style = AppTypography.monetary(
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.SemiBold,
-                                color = if (isInviteCodeCopied) AppColors.Positive else colors.textPrimary,
+                                color = colors.textPrimary,
                             ),
                         )
                     }
@@ -1099,6 +1096,14 @@ fun GroupDashboardScreen(
                     expenses = expenses,
                     summary = activeSummary,
                     onDismiss = { showShareSummarySheet = false },
+                )
+            }
+
+            if (showQrInviteSheet) {
+                GroupQrInviteSheet(
+                    groupName = effectiveGroup.name,
+                    inviteCode = effectiveGroup.inviteCode,
+                    onDismiss = { showQrInviteSheet = false },
                 )
             }
         }

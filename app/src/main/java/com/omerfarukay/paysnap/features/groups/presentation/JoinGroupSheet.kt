@@ -22,6 +22,7 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.HourglassTop
 import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.QrCodeScanner
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -45,6 +46,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.google.mlkit.vision.barcode.common.Barcode
+import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
+import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
 import com.omerfarukay.paysnap.R
 import com.omerfarukay.paysnap.core.errors.localizedErrorMessage
 import com.omerfarukay.paysnap.core.theme.AppColors
@@ -52,12 +56,15 @@ import com.omerfarukay.paysnap.core.theme.AppTypography
 import com.omerfarukay.paysnap.core.theme.DenkThemeTokens
 import com.omerfarukay.paysnap.core.ui.AppLoader
 import com.omerfarukay.paysnap.core.ui.DenkButton
+import com.omerfarukay.paysnap.core.ui.DenkButtonVariant
 import com.omerfarukay.paysnap.core.ui.DenkCard
 import com.omerfarukay.paysnap.core.ui.DenkTextField
+import com.omerfarukay.paysnap.core.utils.ToastManager
 import com.omerfarukay.paysnap.features.auth.domain.UserProfile
 import com.omerfarukay.paysnap.features.groups.domain.GroupModel
 import com.omerfarukay.paysnap.features.groups.domain.InviteCodeGenerator
 import com.omerfarukay.paysnap.features.groups.domain.JoinRequestModel
+import com.omerfarukay.paysnap.features.groups.domain.QrInvitePayload
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
@@ -88,6 +95,8 @@ fun JoinGroupSheet(
     val alreadyMemberMsg = stringResource(R.string.already_member_error)
     val invalidInviteMsg = stringResource(R.string.invalid_or_inactive_invite)
     val limitReachedMsg = stringResource(R.string.join_request_limit_reached)
+    val invalidQrMsg = stringResource(R.string.qr_scan_invalid_code)
+    val scannerUnavailableMsg = stringResource(R.string.qr_scan_unavailable)
 
     fun onCodeChanged(value: String) {
         codeText = value
@@ -235,6 +244,34 @@ fun JoinGroupSheet(
                     hintText = stringResource(R.string.invite_code_hint),
                     errorText = errorText,
                     imeAction = ImeAction.Done,
+                )
+
+                Spacer(modifier = Modifier.height(12.dp))
+                DenkButton(
+                    label = stringResource(R.string.qr_scan_button),
+                    icon = Icons.Rounded.QrCodeScanner,
+                    variant = DenkButtonVariant.SECONDARY,
+                    fullWidth = true,
+                    height = 44.dp,
+                    onClick = {
+                        val options = GmsBarcodeScannerOptions.Builder()
+                            .setBarcodeFormats(Barcode.FORMAT_QR_CODE)
+                            .enableAutoZoom()
+                            .build()
+                        val scanner = GmsBarcodeScanning.getClient(context, options)
+                        scanner.startScan()
+                            .addOnSuccessListener { barcode ->
+                                val extracted = QrInvitePayload.extractInviteCode(barcode.rawValue)
+                                if (extracted != null) {
+                                    onCodeChanged(extracted)
+                                } else {
+                                    errorText = invalidQrMsg
+                                }
+                            }
+                            .addOnFailureListener {
+                                ToastManager.showError(scannerUnavailableMsg)
+                            }
+                    },
                 )
 
                 if (isSearching) {

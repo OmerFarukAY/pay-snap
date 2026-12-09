@@ -375,4 +375,13 @@
     <string name="share_as_text_subtitle">Résumé prêt pour WhatsApp et messagerie</string>
     <string name="share_copy_text_title">Copier le résumé</string>
     <string name="share_copy_text_subtitle">Copier le détail dans le presse-papiers</string>
+    <string name="qr_invite_title">Code QR du groupe</string>
+    <string name="qr_invite_subtitle">Vos amis peuvent scanner ce QR depuis Rejoindre un groupe pour demander l\'accès</string>
+    <string name="qr_copy_code">Copier le code</string>
+    <string name="qr_code_copied">Copié</string>
+    <string name="qr_share_code">Partager</string>
+    <string name="qr_share_invite_message">Rejoins mon groupe \"%1$s\" sur PaySnap avec le code : %2$s</string>
+    <string name="qr_scan_button">Scanner un code QR</string>
+    <string name="qr_scan_invalid_code">Ce code QR ne contient pas de code d\'invitation PaySnap valide.</string>
+    <string name="qr_scan_unavailable">Impossible de lancer le scanner QR sur cet appareil.</string>
 </resources>

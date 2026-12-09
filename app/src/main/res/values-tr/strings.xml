@@ -375,4 +375,13 @@
     <string name="share_as_text_subtitle">WhatsApp ve mesajlaşma için hızlı özet</string>
     <string name="share_copy_text_title">Metin Özetini Kopyala</string>
     <string name="share_copy_text_subtitle">Hesap dökümünü doğrudan panoya kopyala</string>
+    <string name="qr_invite_title">Grup QR Kodu</string>
+    <string name="qr_invite_subtitle">Arkadaşların Gruba Katıl ekranından bu QR kodu okutarak anında katılma isteği gönderebilir</string>
+    <string name="qr_copy_code">Kodu Kopyala</string>
+    <string name="qr_code_copied">Kopyalandı</string>
+    <string name="qr_share_code">Paylaş</string>
+    <string name="qr_share_invite_message">PaySnap\'te \"%1$s\" grubuma katıl! Davet kodu: %2$s</string>
+    <string name="qr_scan_button">QR Kod Tara</string>
+    <string name="qr_scan_invalid_code">Bu QR kod geçerli bir PaySnap davet kodu içermiyor.</string>
+    <string name="qr_scan_unavailable">QR tarayıcı bu cihazda başlatılamadı.</string>
 </resources>

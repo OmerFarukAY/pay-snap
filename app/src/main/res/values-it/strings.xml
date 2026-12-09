@@ -375,4 +375,13 @@
     <string name="share_as_text_subtitle">Riepilogo pronto per WhatsApp e chat</string>
     <string name="share_copy_text_title">Copia riepilogo</string>
     <string name="share_copy_text_subtitle">Copia il dettaglio negli appunti</string>
+    <string name="qr_invite_title">Codice QR del gruppo</string>
+    <string name="qr_invite_subtitle">Gli amici possono scansionare questo QR da Unisciti a un gruppo per inviare una richiesta</string>
+    <string name="qr_copy_code">Copia codice</string>
+    <string name="qr_code_copied">Copiato</string>
+    <string name="qr_share_code">Condividi</string>
+    <string name="qr_share_invite_message">Unisciti al mio gruppo \"%1$s\" su PaySnap con il codice: %2$s</string>
+    <string name="qr_scan_button">Scansiona codice QR</string>
+    <string name="qr_scan_invalid_code">Questo codice QR non contiene un codice invito PaySnap valido.</string>
+    <string name="qr_scan_unavailable">Impossibile avviare lo scanner QR su questo dispositivo.</string>
 </resources>

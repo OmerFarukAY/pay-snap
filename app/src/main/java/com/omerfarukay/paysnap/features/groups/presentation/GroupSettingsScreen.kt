@@ -29,6 +29,7 @@ import androidx.compose.material.icons.rounded.AdminPanelSettings
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.QrCode2
 import androidx.compose.material.icons.rounded.DeleteForever
 import androidx.compose.material.icons.rounded.Group
 import androidx.compose.material.icons.rounded.MoreVert
@@ -111,6 +112,7 @@ fun GroupSettingsScreen(
     val effectiveGroup = dashboardData?.group ?: group
     var isCopied by remember { mutableStateOf(false) }
     var showJoinRequestsSheet by remember { mutableStateOf(false) }
+    var showQrInviteSheet by remember { mutableStateOf(false) }
     var loadingOverlayMessage by remember { mutableStateOf<String?>(null) }
 
     var roleDialogState by remember { mutableStateOf<Pair<GroupMember, MemberRole>?>(null) }
@@ -238,42 +240,59 @@ fun GroupSettingsScreen(
                                         color = colors.textPrimary,
                                     ),
                                 )
-                                Row(
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(20.dp))
-                                        .background(
-                                            if (isCopied) AppColors.Positive.copy(alpha = 0.12f)
-                                            else colorScheme.surfaceContainerHighest
-                                        )
-                                        .border(
-                                            1.dp,
-                                            if (isCopied) AppColors.Positive.copy(alpha = 0.3f) else colors.border,
-                                            RoundedCornerShape(20.dp),
-                                        )
-                                        .clickable {
-                                            val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                                            cm.setPrimaryClip(ClipData.newPlainText("invite_code", effectiveGroup.inviteCode))
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    IconButton(
+                                        onClick = {
                                             AppHaptics.light(view)
-                                            isCopied = true
-                                        }
-                                        .padding(horizontal = 12.dp, vertical = 6.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Icon(
-                                        imageVector = if (isCopied) Icons.Rounded.CheckCircle else Icons.Rounded.ContentCopy,
-                                        contentDescription = null,
-                                        tint = if (isCopied) AppColors.Positive else colorScheme.primary,
-                                        modifier = Modifier.size(14.dp),
-                                    )
+                                            showQrInviteSheet = true
+                                        },
+                                        modifier = Modifier.size(34.dp),
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.QrCode2,
+                                            contentDescription = stringResource(R.string.qr_invite_title),
+                                            tint = colorScheme.primary,
+                                            modifier = Modifier.size(20.dp),
+                                        )
+                                    }
                                     Spacer(modifier = Modifier.width(6.dp))
-                                    Text(
-                                        text = effectiveGroup.inviteCode,
-                                        style = AppTypography.monetary(
-                                            fontSize = 13.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = if (isCopied) AppColors.Positive else colors.textPrimary,
-                                        ),
-                                    )
+                                    Row(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(20.dp))
+                                            .background(
+                                                if (isCopied) AppColors.Positive.copy(alpha = 0.12f)
+                                                else colorScheme.surfaceContainerHighest
+                                            )
+                                            .border(
+                                                1.dp,
+                                                if (isCopied) AppColors.Positive.copy(alpha = 0.3f) else colors.border,
+                                                RoundedCornerShape(20.dp),
+                                            )
+                                            .clickable {
+                                                val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                                cm.setPrimaryClip(ClipData.newPlainText("invite_code", effectiveGroup.inviteCode))
+                                                AppHaptics.light(view)
+                                                isCopied = true
+                                            }
+                                            .padding(horizontal = 12.dp, vertical = 6.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Icon(
+                                            imageVector = if (isCopied) Icons.Rounded.CheckCircle else Icons.Rounded.ContentCopy,
+                                            contentDescription = null,
+                                            tint = if (isCopied) AppColors.Positive else colorScheme.primary,
+                                            modifier = Modifier.size(14.dp),
+                                        )
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text(
+                                            text = effectiveGroup.inviteCode,
+                                            style = AppTypography.monetary(
+                                                fontSize = 13.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = if (isCopied) AppColors.Positive else colors.textPrimary,
+                                            ),
+                                        )
+                                    }
                                 }
                             }
 
@@ -509,7 +528,15 @@ fun GroupSettingsScreen(
                 }
             }
 
-            if (showJoinRequestsSheet) {
+            if (showQrInviteSheet) {
+        GroupQrInviteSheet(
+            groupName = effectiveGroup.name,
+            inviteCode = effectiveGroup.inviteCode,
+            onDismiss = { showQrInviteSheet = false },
+        )
+    }
+
+    if (showJoinRequestsSheet) {
                 JoinRequestsSheet(
                     group = effectiveGroup,
                     currentUserUid = currentUserId,
