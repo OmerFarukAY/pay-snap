@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -46,6 +47,8 @@ import com.omerfarukay.paysnap.features.receipts.presentation.ReceiptVerificatio
 import com.omerfarukay.paysnap.features.settings.presentation.SettingsScreen
 import com.omerfarukay.paysnap.features.settlements.presentation.SettlementViewModel
 import com.omerfarukay.paysnap.features.splash.presentation.SplashScreen
+import com.omerfarukay.paysnap.widget.WidgetActions
+import kotlinx.coroutines.flow.firstOrNull
 import java.util.UUID
 
 private object AppRoutes {
@@ -63,6 +66,8 @@ private object AppRoutes {
 fun PaySnapApp(
     authViewModel: AuthViewModel = hiltViewModel(),
     networkStatusViewModel: NetworkStatusViewModel = hiltViewModel(),
+    widgetCommand: PendingWidgetCommand? = null,
+    onWidgetCommandConsumed: () -> Unit = {},
 ) {
     val authState by authViewModel.uiState.collectAsStateWithLifecycle()
     val isOnline by networkStatusViewModel.isOnline.collectAsStateWithLifecycle()
@@ -102,6 +107,8 @@ fun PaySnapApp(
                             else -> AuthenticatedNavGraph(
                                 currentUser = profile,
                                 authViewModel = authViewModel,
+                                widgetCommand = widgetCommand,
+                                onWidgetCommandConsumed = onWidgetCommandConsumed,
                             )
                         }
                     }
@@ -118,12 +125,15 @@ fun PaySnapApp(
 private fun AuthenticatedNavGraph(
     currentUser: UserProfile,
     authViewModel: AuthViewModel,
+    widgetCommand: PendingWidgetCommand? = null,
+    onWidgetCommandConsumed: () -> Unit = {},
     groupsViewModel: GroupsViewModel = hiltViewModel(),
     expenseViewModel: ExpenseViewModel = hiltViewModel(),
     settlementViewModel: SettlementViewModel = hiltViewModel(),
     receiptArchiveViewModel: ReceiptArchiveViewModel = hiltViewModel(),
 ) {
     val navController = rememberNavController()
+    val groupsState by groupsViewModel.uiState.collectAsStateWithLifecycle()
 
     var activeGroup by remember { mutableStateOf<GroupModel?>(null) }
     var activeExpenseMembers by remember { mutableStateOf<List<GroupMember>>(emptyList()) }
@@ -137,6 +147,33 @@ private fun AuthenticatedNavGraph(
     var pendingReceiptImageUri by remember { mutableStateOf<String?>(null) }
     var pendingAutoTriggerAi by remember { mutableStateOf(false) }
     var pendingConfirmedReceipt by remember { mutableStateOf<ConfirmedReceipt?>(null) }
+
+    // Handle one-tap quick actions from the Jetpack Glance home-screen widget
+    LaunchedEffect(widgetCommand?.nonce, groupsState.isLoading, groupsState.groups) {
+        val cmd = widgetCommand ?: return@LaunchedEffect
+        if (groupsState.isLoading) return@LaunchedEffect
+
+        val targetGroup = groupsState.groups.firstOrNull { it.id == cmd.groupId }
+            ?: groupsState.groups.firstOrNull()
+        onWidgetCommandConsumed()
+        if (targetGroup == null) return@LaunchedEffect
+
+        val dashboard = runCatching {
+            groupsViewModel.watchGroupDashboardData(targetGroup.id).firstOrNull()
+        }.getOrNull()
+
+        activeGroup = targetGroup
+        activeExpenseMembers = dashboard?.members.orEmpty()
+        activeExpenseCurrency = targetGroup.defaultCurrency
+        editingExpense = null
+
+        navController.popBackStack(AppRoutes.MAIN, inclusive = false)
+        navController.navigate(AppRoutes.GROUP_DASHBOARD)
+        when (cmd.action) {
+            WidgetActions.ACTION_SCAN_RECEIPT -> navController.navigate(AppRoutes.RECEIPT_SCANNER)
+            WidgetActions.ACTION_ADD_EXPENSE -> navController.navigate(AppRoutes.ADD_EXPENSE)
+        }
+    }
 
     NavHost(
         navController = navController,

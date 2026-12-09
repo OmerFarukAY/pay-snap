@@ -120,6 +120,7 @@ import com.omerfarukay.paysnap.features.settlements.domain.SettlementEngine
 import com.omerfarukay.paysnap.features.settlements.domain.SettlementRecord
 import com.omerfarukay.paysnap.features.settlements.domain.SettlementTransaction
 import com.omerfarukay.paysnap.features.settlements.presentation.ShareGroupSummarySheet
+import com.omerfarukay.paysnap.widget.WidgetSummaryStore
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
@@ -274,6 +275,28 @@ fun GroupDashboardScreen(
     val availableCurrencies = remember(summaries) { summaries.keys.sorted() }
     val activeCurrencyCode = selectedViewCurrency?.takeIf { it in summaries } ?: effectiveGroup.defaultCurrency
     val activeSummary = summaries[activeCurrencyCode] ?: summaries[effectiveGroup.defaultCurrency]
+
+    LaunchedEffect(effectiveGroup.id, effectiveGroup.name, activeSummary, currentUser.uid) {
+        val summary = activeSummary ?: return@LaunchedEffect
+        val netBalances = summary.memberBalances.mapValues { it.value.netBalanceMinor }
+        val memberNames = summary.memberBalances.mapValues { it.value.displayName }
+        val transfersCount = SettlementEngine.simplifyDebts(
+            netBalances = netBalances,
+            memberNames = memberNames,
+            currency = summary.currencyCode,
+        ).size
+        runCatching {
+            WidgetSummaryStore.syncGroupBalance(
+                context = context.applicationContext,
+                groupId = effectiveGroup.id,
+                groupName = effectiveGroup.name,
+                currencyCode = summary.currencyCode,
+                userNetMinor = summary.getUserNetMinor(currentUser.uid),
+                totalSpendingMinor = summary.totalGroupSpendingMinor,
+                pendingTransfersCount = transfersCount,
+            )
+        }
+    }
 
     Scaffold(
         containerColor = colors.bg,

@@ -1,7 +1,10 @@
 package com.omerfarukay.paysnap.features.groups.presentation
 
+import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.omerfarukay.paysnap.widget.WidgetSummaryStore
+import dagger.hilt.android.qualifiers.ApplicationContext
 import com.omerfarukay.paysnap.features.auth.data.AuthRepository
 import com.omerfarukay.paysnap.features.auth.domain.UserProfile
 import com.omerfarukay.paysnap.features.expenses.data.ExpenseRepository
@@ -61,6 +64,7 @@ data class GroupsListUiState(
 @OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
 class GroupsViewModel @Inject constructor(
+    @ApplicationContext private val appContext: Context,
     private val authRepository: AuthRepository,
     private val groupRepository: GroupRepository,
     private val expenseRepository: ExpenseRepository,
@@ -101,7 +105,16 @@ class GroupsViewModel @Inject constructor(
                         }
                     }
                 }
-                .collect { state -> _uiState.value = state }
+                .collect { state ->
+                    _uiState.value = state
+                    if (!state.isLoading && state.error == null) {
+                        viewModelScope.launch {
+                            runCatching {
+                                WidgetSummaryStore.syncFromGroups(appContext, state.groups)
+                            }
+                        }
+                    }
+                }
         }
     }
 

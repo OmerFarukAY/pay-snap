@@ -384,4 +384,15 @@
     <string name="qr_scan_button">Scan QR Code</string>
     <string name="qr_scan_invalid_code">This QR code does not contain a valid PaySnap invite code.</string>
     <string name="qr_scan_unavailable">QR scanner could not be started on this device.</string>
+    <string name="widget_description">Quick overview of your active Denk expense groups</string>
+    <string name="widget_group_count">%1$d groups</string>
+    <string name="widget_empty_state">Open Denk to create or join your first shared group</string>
+    <string name="widget_open_app">Open Denk</string>
+    <string name="widget_status_owed">Owed to you</string>
+    <string name="widget_status_owe">You owe</string>
+    <string name="widget_status_settled">Settled</string>
+    <string name="widget_tap_to_sync_balance">Open a group to sync your live net balance</string>
+    <string name="widget_spending_meta">Total %1$s • %2$d transfers</string>
+    <string name="widget_quick_add_expense">+ Expense</string>
+    <string name="widget_quick_scan_receipt">Scan Receipt</string>
 </resources>

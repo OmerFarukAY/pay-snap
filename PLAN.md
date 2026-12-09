@@ -112,7 +112,7 @@ Proje halihazırda Google'ın modern Android geliştirme rehberine uygun **MVVM 
 - [x] **Faz 2:** Grup Harcama Analitiği & Grafikler (Compose `Canvas`)
 - [x] **Faz 3:** Borç / Hesap Özeti Paylaşımı (PDF + Share Sheet)
 - [x] **Faz 4:** QR Kod ile Gruba Katılma
-- [ ] **Faz 5:** WorkManager + Yerel Borç Hatırlatma Bildirimleri
-- [ ] **Faz 6:** Ana Ekran Widget'ı (Jetpack Glance)
+- [~] **Faz 5:** WorkManager + Yerel Borç Hatırlatma Bildirimleri *(atlandı)*
+- [x] **Faz 6:** Ana Ekran Widget'ı (Jetpack Glance)
 - [ ] **Faz 7:** Compose UI Testleri & Room Instrumented Testleri
 - [ ] **Faz 8:** Gerçek Cihaz UI/UX Cilası, Lint/Test Doğrulaması & Zenginleştirilmiş `README.md`

@@ -384,4 +384,15 @@
     <string name="qr_scan_button">QR Kod Tara</string>
     <string name="qr_scan_invalid_code">Bu QR kod geçerli bir PaySnap davet kodu içermiyor.</string>
     <string name="qr_scan_unavailable">QR tarayıcı bu cihazda başlatılamadı.</string>
+    <string name="widget_description">Aktif Denk harcama gruplarının hızlı özeti</string>
+    <string name="widget_group_count">%1$d grup</string>
+    <string name="widget_empty_state">İlk ortak grubunu oluşturmak veya katılmak için Denk\'i aç</string>
+    <string name="widget_open_app">Denk\'i Aç</string>
+    <string name="widget_status_owed">Alacaklısın</string>
+    <string name="widget_status_owe">Borçlusun</string>
+    <string name="widget_status_settled">Denkleştiniz</string>
+    <string name="widget_tap_to_sync_balance">Canlı net bakiyeni görmek için bir gruba gir</string>
+    <string name="widget_spending_meta">Toplam %1$s • %2$d transfer</string>
+    <string name="widget_quick_add_expense">+ Harcama</string>
+    <string name="widget_quick_scan_receipt">Fiş Tara</string>
 </resources>
