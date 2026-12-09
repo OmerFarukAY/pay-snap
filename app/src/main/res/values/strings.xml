@@ -351,4 +351,9 @@
     <string name="receipt_scan_from_expense">Scan Receipt (OCR)</string>
     <string name="offline_banner_title">You\'re offline</string>
     <string name="offline_banner_subtitle">Changes will sync when you\'re back online</string>
+    <string name="insights_spending_trend">Spending Trend</string>
+    <string name="insights_avg_per_expense">Avg. %1$s / expense</string>
+    <string name="insights_tap_slice_hint">Tap a slice or row</string>
+    <string name="insights_peak_day">Peak day</string>
+    <string name="insights_expenses_short">%1$d expenses</string>
 </resources>

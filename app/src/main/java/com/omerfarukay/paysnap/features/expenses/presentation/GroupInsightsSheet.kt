@@ -1,6 +1,8 @@
 package com.omerfarukay.paysnap.features.expenses.presentation
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,6 +22,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -28,10 +31,14 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -44,13 +51,14 @@ import com.omerfarukay.paysnap.core.ui.DenkBalancePill
 import com.omerfarukay.paysnap.core.ui.DenkCard
 import com.omerfarukay.paysnap.features.expenses.domain.ExpenseCategory
 import com.omerfarukay.paysnap.features.expenses.domain.ExpenseModel
+import com.omerfarukay.paysnap.features.expenses.domain.GroupAnalyticsCalculator
 import com.omerfarukay.paysnap.features.expenses.domain.GroupFinancialSummary
 import com.omerfarukay.paysnap.features.groups.domain.GroupMember
 import com.omerfarukay.paysnap.features.groups.domain.GroupModel
-import kotlin.math.roundToInt
 
 /**
- * Exact 1:1 port of lib/features/expenses/presentation/group_insights_sheet.dart.
+ * Group spending insights bottom sheet with interactive Compose Canvas charts
+ * (Donut category breakdown + Daily spending trend) and member contributions.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -68,14 +76,14 @@ fun GroupInsightsSheet(
     val totalSpending = summary.totalGroupSpendingMinor
     val maxHeight = (LocalConfiguration.current.screenHeightDp * 0.9f).dp
 
-    val sortedCategories = remember(expenses, summary.currencyCode) {
-        val map = LinkedHashMap<ExpenseCategory, Long>()
-        expenses.forEach { exp ->
-            if (exp.currency.equals(summary.currencyCode, ignoreCase = true)) {
-                map[exp.category] = (map[exp.category] ?: 0L) + exp.totalMinor
-            }
-        }
-        map.entries.sortedByDescending { it.value }
+    val analytics = remember(expenses, summary.currencyCode) {
+        GroupAnalyticsCalculator.calculate(
+            expenses = expenses,
+            currencyCode = summary.currencyCode,
+        )
+    }
+    var selectedCategory by remember(summary.currencyCode) {
+        mutableStateOf<ExpenseCategory?>(null)
     }
 
     ModalBottomSheet(
@@ -136,30 +144,55 @@ fun GroupInsightsSheet(
                                 color = colorScheme.primary,
                             ),
                         )
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            text = stringResource(
-                                R.string.insights_expense_count,
-                                expenses.size,
-                                group.name,
-                            ),
-                            style = AppTypography.BodySmall.copy(
-                                color = colors.textPrimary.copy(alpha = 0.5f),
-                            ),
-                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = stringResource(
+                                    R.string.insights_expense_count,
+                                    analytics.expenseCount,
+                                    group.name,
+                                ),
+                                style = AppTypography.BodySmall.copy(
+                                    color = colors.textPrimary.copy(alpha = 0.5f),
+                                ),
+                            )
+                            if (analytics.expenseCount > 0) {
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(999.dp))
+                                        .background(colorScheme.primary.copy(alpha = 0.1f))
+                                        .padding(horizontal = 10.dp, vertical = 3.dp),
+                                ) {
+                                    Text(
+                                        text = stringResource(
+                                            R.string.insights_avg_per_expense,
+                                            currency.formatMinor(analytics.averagePerExpenseMinor),
+                                        ),
+                                        style = AppTypography.Caption.copy(
+                                            color = colorScheme.primary,
+                                            fontWeight = FontWeight.SemiBold,
+                                        ),
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
 
                 Spacer(modifier = Modifier.height(24.dp))
 
-                // 1. SPENDING BY CATEGORY
+                // 1. SPENDING BY CATEGORY (Interactive Donut Chart + Rows)
                 Text(
                     text = stringResource(R.string.spending_by_category),
                     style = AppTypography.H3.copy(color = colors.textPrimary),
                 )
                 Spacer(modifier = Modifier.height(12.dp))
 
-                if (sortedCategories.isEmpty()) {
+                if (analytics.categorySlices.isEmpty()) {
                     DenkCard(
                         padding = PaddingValues(16.dp),
                         modifier = Modifier.fillMaxWidth(),
@@ -179,77 +212,126 @@ fun GroupInsightsSheet(
                         padding = PaddingValues(16.dp),
                         modifier = Modifier.fillMaxWidth(),
                     ) {
-                        Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                            sortedCategories.forEach { (cat, amount) ->
-                                val fraction = if (totalSpending > 0L) {
-                                    (amount.toFloat() / totalSpending.toFloat()).coerceIn(0f, 1f)
-                                } else 0f
-                                val pct = (fraction * 100f).roundToInt()
+                        Column {
+                            CategoryDonutChart(
+                                slices = analytics.categorySlices,
+                                totalMinor = analytics.totalMinor,
+                                currency = currency,
+                                selectedCategory = selectedCategory,
+                                onSelectCategory = { selectedCategory = it },
+                            )
 
-                                Column {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                    ) {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(32.dp)
-                                                .clip(RoundedCornerShape(8.dp))
-                                                .background(cat.color.copy(alpha = 0.12f)),
-                                            contentAlignment = Alignment.Center,
-                                        ) {
-                                            Icon(
-                                                imageVector = cat.icon,
-                                                contentDescription = null,
-                                                tint = cat.color,
-                                                modifier = Modifier.size(16.dp),
-                                            )
-                                        }
-                                        Spacer(modifier = Modifier.width(10.dp))
-                                        Text(
-                                            text = stringResource(cat.labelRes),
-                                            modifier = Modifier.weight(1f),
-                                            style = AppTypography.BodyMedium.copy(
-                                                fontWeight = FontWeight.Medium,
-                                                color = colors.textPrimary,
-                                            ),
-                                        )
-                                        Text(
-                                            text = "$pct%",
-                                            style = AppTypography.Caption.copy(
-                                                color = colors.textPrimary.copy(alpha = 0.5f),
-                                            ),
-                                        )
-                                        Spacer(modifier = Modifier.width(8.dp))
-                                        Text(
-                                            text = currency.formatMinor(amount),
-                                            style = AppTypography.monetary(
-                                                fontSize = 14.sp,
-                                                fontWeight = FontWeight.SemiBold,
-                                                color = colors.textPrimary,
-                                            ),
-                                        )
-                                    }
-                                    Spacer(modifier = Modifier.height(8.dp))
-                                    LinearProgressIndicator(
-                                        progress = { fraction },
+                            Spacer(modifier = Modifier.height(16.dp))
+                            HorizontalDivider(color = colors.border)
+                            Spacer(modifier = Modifier.height(12.dp))
+
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                analytics.categorySlices.forEach { slice ->
+                                    val cat = slice.category
+                                    val isSelected = selectedCategory == cat
+
+                                    Column(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .height(6.dp)
-                                            .clip(RoundedCornerShape(4.dp)),
-                                        color = cat.color,
-                                        trackColor = colorScheme.surfaceContainerHighest,
-                                        drawStopIndicator = {},
-                                    )
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .background(
+                                                if (isSelected) cat.color.copy(alpha = if (colors.isDark) 0.14f else 0.08f)
+                                                else Color.Transparent
+                                            )
+                                            .border(
+                                                width = 1.dp,
+                                                color = if (isSelected) cat.color.copy(alpha = 0.35f) else Color.Transparent,
+                                                shape = RoundedCornerShape(12.dp),
+                                            )
+                                            .clickable {
+                                                selectedCategory = if (isSelected) null else cat
+                                            }
+                                            .padding(horizontal = 8.dp, vertical = 8.dp),
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(32.dp)
+                                                    .clip(RoundedCornerShape(8.dp))
+                                                    .background(cat.color.copy(alpha = 0.12f)),
+                                                contentAlignment = Alignment.Center,
+                                            ) {
+                                                Icon(
+                                                    imageVector = cat.icon,
+                                                    contentDescription = null,
+                                                    tint = cat.color,
+                                                    modifier = Modifier.size(16.dp),
+                                                )
+                                            }
+                                            Spacer(modifier = Modifier.width(10.dp))
+                                            Text(
+                                                text = stringResource(cat.labelRes),
+                                                modifier = Modifier.weight(1f),
+                                                style = AppTypography.BodyMedium.copy(
+                                                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                                                    color = colors.textPrimary,
+                                                ),
+                                            )
+                                            Text(
+                                                text = "${slice.percentage}%",
+                                                style = AppTypography.Caption.copy(
+                                                    color = if (isSelected) cat.color else colors.textPrimary.copy(alpha = 0.5f),
+                                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                                                ),
+                                            )
+                                            Spacer(modifier = Modifier.width(8.dp))
+                                            Text(
+                                                text = currency.formatMinor(slice.totalMinor),
+                                                style = AppTypography.monetary(
+                                                    fontSize = 14.sp,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    color = colors.textPrimary,
+                                                ),
+                                            )
+                                        }
+                                        Spacer(modifier = Modifier.height(8.dp))
+                                        LinearProgressIndicator(
+                                            progress = { slice.fraction },
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .height(6.dp)
+                                                .clip(RoundedCornerShape(4.dp)),
+                                            color = cat.color,
+                                            trackColor = colorScheme.surfaceContainerHighest,
+                                            drawStopIndicator = {},
+                                        )
+                                    }
                                 }
                             }
                         }
                     }
                 }
 
+                // 2. SPENDING TREND (Vertical Canvas Bar Chart)
+                if (analytics.dailySeries.isNotEmpty()) {
+                    Spacer(modifier = Modifier.height(24.dp))
+                    Text(
+                        text = stringResource(R.string.insights_spending_trend),
+                        style = AppTypography.H3.copy(color = colors.textPrimary),
+                    )
+                    Spacer(modifier = Modifier.height(12.dp))
+                    DenkCard(
+                        padding = PaddingValues(16.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        SpendingTrendBarChart(
+                            points = analytics.dailySeries,
+                            currency = currency,
+                        )
+                    }
+                }
+
                 Spacer(modifier = Modifier.height(24.dp))
 
-                // 2. MEMBER CONTRIBUTIONS OVERVIEW
+                // 3. MEMBER CONTRIBUTIONS OVERVIEW
                 Text(
                     text = stringResource(R.string.member_contributions),
                     style = AppTypography.H3.copy(color = colors.textPrimary),

@@ -351,4 +351,9 @@
     <string name="receipt_scan_from_expense">Escanear recibo (OCR)</string>
     <string name="offline_banner_title">Sin conexión</string>
     <string name="offline_banner_subtitle">Los cambios se sincronizarán al reconectar</string>
+    <string name="insights_spending_trend">Tendencia de gastos</string>
+    <string name="insights_avg_per_expense">Prom. %1$s / gasto</string>
+    <string name="insights_tap_slice_hint">Toca una sección</string>
+    <string name="insights_peak_day">Día pico</string>
+    <string name="insights_expenses_short">%1$d gastos</string>
 </resources>

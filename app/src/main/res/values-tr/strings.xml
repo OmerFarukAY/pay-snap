@@ -351,4 +351,9 @@
     <string name="receipt_scan_from_expense">Fiş Tara (OCR)</string>
     <string name="offline_banner_title">Çevrimdışı mod</string>
     <string name="offline_banner_subtitle">Değişiklikler bağlantı gelince senkronize edilecek</string>
+    <string name="insights_spending_trend">Harcama Trendi</string>
+    <string name="insights_avg_per_expense">Ort. %1$s / harcama</string>
+    <string name="insights_tap_slice_hint">Bir dilime dokun</string>
+    <string name="insights_peak_day">En yoğun gün</string>
+    <string name="insights_expenses_short">%1$d harcama</string>
 </resources>

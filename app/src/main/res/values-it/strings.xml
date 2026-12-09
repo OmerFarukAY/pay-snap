@@ -351,4 +351,9 @@
     <string name="receipt_scan_from_expense">Scansiona scontrino (OCR)</string>
     <string name="offline_banner_title">Modalità offline</string>
     <string name="offline_banner_subtitle">Le modifiche verranno sincronizzate al ritorno online</string>
+    <string name="insights_spending_trend">Andamento spese</string>
+    <string name="insights_avg_per_expense">Media %1$s / spesa</string>
+    <string name="insights_tap_slice_hint">Tocca una sezione</string>
+    <string name="insights_peak_day">Giorno di picco</string>
+    <string name="insights_expenses_short">%1$d spese</string>
 </resources>

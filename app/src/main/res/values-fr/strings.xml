@@ -351,4 +351,9 @@
     <string name="receipt_scan_from_expense">Scanner un reçu (OCR)</string>
     <string name="offline_banner_title">Mode hors ligne</string>
     <string name="offline_banner_subtitle">Les modifications seront synchronisées au retour du réseau</string>
+    <string name="insights_spending_trend">Tendance des dépenses</string>
+    <string name="insights_avg_per_expense">Moy. %1$s / dépense</string>
+    <string name="insights_tap_slice_hint">Appuyez sur une part</string>
+    <string name="insights_peak_day">Jour de pic</string>
+    <string name="insights_expenses_short">%1$d dépenses</string>
 </resources>
