@@ -356,4 +356,23 @@
     <string name="insights_tap_slice_hint">Appuyez sur une part</string>
     <string name="insights_peak_day">Jour de pic</string>
     <string name="insights_expenses_short">%1$d dépenses</string>
+    <string name="share_summary_title">Partager le résumé</string>
+    <string name="share_summary_report_title">Rapport de dépenses et règlements</string>
+    <string name="share_summary_generated_on">Généré le</string>
+    <string name="share_summary_settlements_header">Plan de remboursement</string>
+    <string name="share_summary_all_settled">Tous les comptes sont réglés !</string>
+    <string name="share_summary_balances_header">Soldes des membres</string>
+    <string name="share_summary_paid_col">Payé</string>
+    <string name="share_summary_share_col">Part</string>
+    <string name="share_summary_net_col">Net</string>
+    <string name="share_summary_recent_expenses">Dépenses récentes</string>
+    <string name="share_summary_footer_brand">Généré par PaySnap</string>
+    <string name="share_summary_transfers_count">virements</string>
+    <string name="share_summary_copied_toast">Résumé copié dans le presse-papiers</string>
+    <string name="share_as_pdf_title">Partager en PDF</string>
+    <string name="share_as_pdf_subtitle">Document A4 avec soldes et virements</string>
+    <string name="share_as_text_title">Partager en texte</string>
+    <string name="share_as_text_subtitle">Résumé prêt pour WhatsApp et messagerie</string>
+    <string name="share_copy_text_title">Copier le résumé</string>
+    <string name="share_copy_text_subtitle">Copier le détail dans le presse-papiers</string>
 </resources>

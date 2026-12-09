@@ -6,4 +6,7 @@
     <files-path
         name="receipt_archive"
         path="receipts_archive/" />
+    <cache-path
+        name="shared_reports"
+        path="reports/" />
 </paths>

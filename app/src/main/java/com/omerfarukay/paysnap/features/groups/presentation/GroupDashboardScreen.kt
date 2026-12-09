@@ -45,6 +45,7 @@ import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Insights
 import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.PersonOff
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SearchOff
@@ -117,6 +118,7 @@ import com.omerfarukay.paysnap.features.groups.domain.GroupModel
 import com.omerfarukay.paysnap.features.settlements.domain.SettlementEngine
 import com.omerfarukay.paysnap.features.settlements.domain.SettlementRecord
 import com.omerfarukay.paysnap.features.settlements.domain.SettlementTransaction
+import com.omerfarukay.paysnap.features.settlements.presentation.ShareGroupSummarySheet
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
@@ -161,6 +163,7 @@ fun GroupDashboardScreen(
     var isInviteCodeCopied by remember { mutableStateOf(false) }
     var isKickedOrLeft by remember { mutableStateOf(false) }
     var showInsightsSheet by remember { mutableStateOf(false) }
+    var showShareSummarySheet by remember { mutableStateOf(false) }
     var pendingSettlementConfirm by remember { mutableStateOf<Pair<SettlementTransaction, String>?>(null) }
     val inFlightSettlementKeys = remember { mutableStateListOf<String>() }
 
@@ -303,6 +306,12 @@ fun GroupDashboardScreen(
                 },
                 actions = {
                     if (liveData != null && activeSummary != null) {
+                        IconButton(onClick = { showShareSummarySheet = true }) {
+                            Icon(
+                                imageVector = Icons.Rounded.Share,
+                                contentDescription = stringResource(R.string.share_summary_title),
+                            )
+                        }
                         IconButton(onClick = { showInsightsSheet = true }) {
                             Icon(
                                 imageVector = Icons.Rounded.Insights,
@@ -1080,6 +1089,16 @@ fun GroupDashboardScreen(
                     expenses = expenses,
                     summary = activeSummary,
                     onDismiss = { showInsightsSheet = false },
+                )
+            }
+
+            if (showShareSummarySheet) {
+                ShareGroupSummarySheet(
+                    group = effectiveGroup,
+                    members = members,
+                    expenses = expenses,
+                    summary = activeSummary,
+                    onDismiss = { showShareSummarySheet = false },
                 )
             }
         }

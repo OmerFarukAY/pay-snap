@@ -356,4 +356,23 @@
     <string name="insights_tap_slice_hint">Tocca una sezione</string>
     <string name="insights_peak_day">Giorno di picco</string>
     <string name="insights_expenses_short">%1$d spese</string>
+    <string name="share_summary_title">Condividi riepilogo</string>
+    <string name="share_summary_report_title">Report spese e saldi</string>
+    <string name="share_summary_generated_on">Generato il</string>
+    <string name="share_summary_settlements_header">Piano di saldo</string>
+    <string name="share_summary_all_settled">Tutti i conti sono in pari!</string>
+    <string name="share_summary_balances_header">Saldi dei membri</string>
+    <string name="share_summary_paid_col">Pagato</string>
+    <string name="share_summary_share_col">Quota</string>
+    <string name="share_summary_net_col">Netto</string>
+    <string name="share_summary_recent_expenses">Spese recenti</string>
+    <string name="share_summary_footer_brand">Generato con PaySnap</string>
+    <string name="share_summary_transfers_count">trasferimenti</string>
+    <string name="share_summary_copied_toast">Riepilogo copiato negli appunti</string>
+    <string name="share_as_pdf_title">Condividi report PDF</string>
+    <string name="share_as_pdf_subtitle">Documento A4 con saldi e trasferimenti</string>
+    <string name="share_as_text_title">Condividi come testo</string>
+    <string name="share_as_text_subtitle">Riepilogo pronto per WhatsApp e chat</string>
+    <string name="share_copy_text_title">Copia riepilogo</string>
+    <string name="share_copy_text_subtitle">Copia il dettaglio negli appunti</string>
 </resources>
