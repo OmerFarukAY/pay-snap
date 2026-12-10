@@ -47,6 +47,7 @@ import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.PersonOff
 import androidx.compose.material.icons.rounded.QrCode2
 import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SearchOff
@@ -55,6 +56,7 @@ import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -94,6 +96,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.omerfarukay.paysnap.R
+import com.omerfarukay.paysnap.core.constants.Currency
 import com.omerfarukay.paysnap.core.errors.localizedErrorMessage
 import com.omerfarukay.paysnap.core.theme.AppColors
 import com.omerfarukay.paysnap.core.theme.AppHaptics
@@ -140,6 +143,7 @@ fun GroupDashboardScreen(
     onOpenScanReceipt: (members: List<GroupMember>, currencyCode: String) -> Unit,
     onOpenExpenseDetail: (expense: ExpenseModel, members: List<GroupMember>) -> Unit,
     onRecordSettlement: suspend (SettlementRecord) -> Unit,
+    onDeleteSettlement: suspend (groupId: String, settlementId: String) -> Unit = { _, _ -> },
 ) {
     val colors = DenkThemeTokens.colors
     val colorScheme = MaterialTheme.colorScheme
@@ -153,7 +157,7 @@ fun GroupDashboardScreen(
 
     val effectiveGroup = dashboardData?.group ?: group
 
-    val pendingRequestsCount by remember(effectiveGroup.id, currentUser.uid) {
+    val pendingRequestsCount by remember(effectiveGroup.id, effectiveGroup.createdBy, currentUser.uid) {
         groupsViewModel.watchPendingRequestsCountForGroup(effectiveGroup, currentUser.uid)
     }.collectAsStateWithLifecycle(initialValue = 0)
 
@@ -168,6 +172,7 @@ fun GroupDashboardScreen(
     var showShareSummarySheet by remember { mutableStateOf(false) }
     var showQrInviteSheet by remember { mutableStateOf(false) }
     var pendingSettlementConfirm by remember { mutableStateOf<Pair<SettlementTransaction, String>?>(null) }
+    var pendingSettlementDelete by remember { mutableStateOf<SettlementRecord?>(null) }
     val inFlightSettlementKeys = remember { mutableStateListOf<String>() }
 
     val settlementCompletedToast = stringResource(R.string.settlement_completed)
@@ -186,11 +191,16 @@ fun GroupDashboardScreen(
     val liveData = dashboardData
     val isRemovedNow = liveData != null &&
         currentUser.uid.isNotEmpty() &&
-        liveData.members.isNotEmpty() &&
-        liveData.members.none { it.uid == currentUser.uid && !it.hasLeft }
+        (
+            liveData.group == null ||
+                (liveData.group.memberUids.isNotEmpty() && currentUser.uid !in liveData.group.memberUids) ||
+                (liveData.members.isNotEmpty() && liveData.members.none { it.uid == currentUser.uid && !it.hasLeft })
+            )
 
-    if (isRemovedNow && !isKickedOrLeft) {
-        isKickedOrLeft = true
+    LaunchedEffect(isRemovedNow) {
+        if (isRemovedNow && !isKickedOrLeft) {
+            isKickedOrLeft = true
+        }
     }
 
     if (isKickedOrLeft) {
@@ -968,7 +978,8 @@ fun GroupDashboardScreen(
                                     val isMeCreditor = tx.toUid == currentUser.uid
                                     val txKey = "${tx.fromUid}_${tx.toUid}_${tx.currency}_${tx.amountMinor}"
                                     val isSettling = txKey in inFlightSettlementKeys
-                                    val activityToken = "${expenses.size}_${settlements.size}_${expenses.firstOrNull()?.id ?: "no_exp"}_${settlements.firstOrNull()?.id ?: "no_stl"}"
+                                    val currExpenses = expenses.filter { it.currency.equals(tx.currency, ignoreCase = true) }
+                                    val activityToken = "${currExpenses.size}_${currencySettlements.size}_${currExpenses.firstOrNull()?.id ?: "no_exp"}_${currencySettlements.firstOrNull()?.id ?: "no_stl"}"
 
                                     DenkCard(
                                         padding = PaddingValues(16.dp),
@@ -1093,6 +1104,16 @@ fun GroupDashboardScreen(
                                                     color = colors.textPrimary,
                                                 ),
                                             )
+                                            IconButton(
+                                                onClick = { pendingSettlementDelete = record },
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Rounded.DeleteOutline,
+                                                    contentDescription = stringResource(R.string.common_delete),
+                                                    tint = colors.textPrimary.copy(alpha = 0.45f),
+                                                    modifier = Modifier.size(20.dp),
+                                                )
+                                            }
                                         }
                                     }
                                 }
@@ -1186,6 +1207,46 @@ fun GroupDashboardScreen(
             },
             dismissButton = {
                 TextButton(onClick = { pendingSettlementConfirm = null }) {
+                    Text(stringResource(R.string.common_cancel))
+                }
+            },
+        )
+    }
+
+    pendingSettlementDelete?.let { record ->
+        val recordCurrency = Currency.fromCode(record.currency)
+        AlertDialog(
+            onDismissRequest = { pendingSettlementDelete = null },
+            title = { Text(stringResource(R.string.common_delete), style = AppTypography.H3) },
+            text = {
+                Text(
+                    text = "${stringResource(R.string.settlement_paid_record, record.fromName, record.toName)} (${recordCurrency.formatMinor(record.amountMinor)})",
+                    style = AppTypography.BodyMedium,
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        pendingSettlementDelete = null
+                        scope.launch {
+                            try {
+                                onDeleteSettlement(effectiveGroup.id, record.id)
+                                AppHaptics.medium(view)
+                            } catch (e: Throwable) {
+                                ToastManager.showError(context.localizedErrorMessage(e))
+                            }
+                        }
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = AppColors.Negative,
+                        contentColor = Color.White,
+                    ),
+                ) {
+                    Text(stringResource(R.string.common_delete))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingSettlementDelete = null }) {
                     Text(stringResource(R.string.common_cancel))
                 }
             },

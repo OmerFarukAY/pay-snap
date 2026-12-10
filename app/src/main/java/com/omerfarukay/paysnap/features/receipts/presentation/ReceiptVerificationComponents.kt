@@ -561,7 +561,9 @@ fun SetDetectedTotalDialog(
         val initialLira = initialTotalKurus?.let { it / 100.0 }
         mutableStateOf(if (initialLira != null) String.format(Locale.US, "%.2f", initialLira) else "")
     }
-    val priceValidation = remember(totalText) { PriceInputValidator.validate(totalText) }
+    val priceValidation = remember(totalText) {
+        PriceInputValidator.validate(totalText, allowNegative = false)
+    }
     val isSaveEnabled = priceValidation.isValid || totalText.isBlank()
 
     AlertDialog(

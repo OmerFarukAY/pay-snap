@@ -2,12 +2,17 @@ package com.omerfarukay.paysnap.features.auth.data
 
 import android.content.Context
 import android.util.Log
+import androidx.credentials.ClearCredentialStateRequest
+import androidx.credentials.CredentialManager
 import com.google.firebase.Timestamp
 import com.google.firebase.auth.AuthCredential
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseAuthException
+import com.google.firebase.auth.FirebaseAuthInvalidCredentialsException
+import com.google.firebase.auth.FirebaseAuthInvalidUserException
 import com.google.firebase.auth.FirebaseAuthUserCollisionException
 import com.google.firebase.auth.FirebaseUser
+import com.google.firebase.firestore.DocumentReference
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.SetOptions
 import com.omerfarukay.paysnap.core.constants.Currency
@@ -20,6 +25,8 @@ import com.omerfarukay.paysnap.core.utils.LocaleManager
 import com.omerfarukay.paysnap.di.FirebaseProvider
 import com.omerfarukay.paysnap.features.auth.domain.UserProfile
 import com.omerfarukay.paysnap.features.settings.data.PreferencesRepository
+import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
@@ -27,7 +34,9 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.withTimeout
 import java.util.Date
+import java.util.Locale
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -47,6 +56,7 @@ interface AuthRepository {
     suspend fun updatePreferredCurrency(currencyCode: String)
     suspend fun updateLanguageCode(languageCode: String)
     suspend fun deleteAccount(activityContext: Context?)
+    suspend fun ensureRecentLoginForDeletion(activityContext: Context?)
     suspend fun deleteFirebaseAuthAccount(activityContext: Context?)
     suspend fun deleteUserDocument(uid: String)
     suspend fun linkGoogleAccount(activityContext: Context)
@@ -58,6 +68,7 @@ interface AuthRepository {
 
 @Singleton
 class FirebaseAuthRepository @Inject constructor(
+    @ApplicationContext private val appContext: Context,
     private val firebaseProvider: FirebaseProvider,
     private val preferencesRepository: PreferencesRepository,
     private val googleCredentialHelper: GoogleCredentialHelper,
@@ -116,6 +127,9 @@ class FirebaseAuthRepository @Inject constructor(
 
     override suspend fun signOut() {
         preferencesRepository.clearCachedUserProfile()
+        runCatching {
+            CredentialManager.create(appContext).clearCredentialState(ClearCredentialStateRequest())
+        }
         firebaseProvider.authOrNull?.signOut()
     }
 
@@ -130,11 +144,27 @@ class FirebaseAuthRepository @Inject constructor(
 
             if (currentUser != null) {
                 try {
-                    currentUser.getIdToken(true).await()
+                    currentUser.getIdToken(false).await()
                     return@withLock currentUser.uid
-                } catch (_: Throwable) {
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: FirebaseAuthInvalidUserException) {
                     auth.signOut()
                     currentUser = null
+                } catch (e: FirebaseAuthInvalidCredentialsException) {
+                    auth.signOut()
+                    currentUser = null
+                } catch (e: FirebaseAuthException) {
+                    val code = e.errorCode.uppercase(Locale.ROOT)
+                    if (code == "ERROR_USER_NOT_FOUND" || code == "ERROR_USER_DISABLED" || code == "ERROR_USER_TOKEN_EXPIRED") {
+                        auth.signOut()
+                        currentUser = null
+                    } else {
+                        return@withLock currentUser.uid
+                    }
+                } catch (_: Throwable) {
+                    // Preserve existing anonymous UID on transient network failures
+                    return@withLock currentUser.uid
                 }
             }
 
@@ -144,6 +174,8 @@ class FirebaseAuthRepository @Inject constructor(
                 code = "auth-failed",
             )
             user.uid
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: AppException) {
             throw e
         } catch (e: Throwable) {
@@ -157,19 +189,25 @@ class FirebaseAuthRepository @Inject constructor(
 
         if (firestore != null) {
             try {
-                val doc = firestore.collection("users").document(uid).get().await()
+                val doc = withTimeout(10_000L) {
+                    firestore.collection("users").document(uid).get().await()
+                }
                 if (doc.exists() && doc.data != null) {
-                    val profile = UserProfile.fromMap(doc.data!!, doc.id)
+                    val data = doc.data!!
+                    if ((data["status"] as? String) == "deleted") {
+                        preferencesRepository.clearCachedUserProfile()
+                        return null
+                    }
+                    val profile = UserProfile.fromMap(data, doc.id)
                     preferencesRepository.cacheUserProfile(profile)
                     return profile
                 } else {
-                    val cached = preferencesRepository.readCachedUserProfile()
-                    if (cached != null && cached.uid == uid) {
-                        saveUserProfile(cached)
-                        return cached
-                    }
+                    // Do not resurrect remotely deleted profiles from local cache
+                    preferencesRepository.clearCachedUserProfile()
                     return null
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Throwable) {
                 Log.w(TAG, "fetchUserProfile remote failed, falling back to cache: ${e.message}")
             }
@@ -180,16 +218,36 @@ class FirebaseAuthRepository @Inject constructor(
     }
 
     override suspend fun saveUserProfile(profile: UserProfile) {
-        preferencesRepository.cacheUserProfile(profile)
-        val firestore = firebaseProvider.firestoreOrNull ?: return
-        try {
-            firestore.collection("users")
-                .document(profile.uid)
-                .set(profile.toMap(), SetOptions.merge())
-                .await()
-        } catch (e: Throwable) {
-            Log.w(TAG, "saveUserProfile remote sync notice: ${e.message}")
+        val sanitized = profile.copy(
+            displayName = profile.displayName.trim().take(50).ifEmpty { "User" },
+            preferredCurrency = profile.preferredCurrency.trim().uppercase(Locale.ROOT).take(3).ifEmpty { "TRY" },
+            languageCode = profile.languageCode.trim().lowercase(Locale.ROOT).take(5).ifEmpty { "en" },
+        )
+        val firestore = firebaseProvider.firestoreOrNull
+        if (firestore != null) {
+            try {
+                val userRef = firestore.collection("users").document(sanitized.uid)
+                val existingDoc = userRef.get().await()
+                if (existingDoc.exists()) {
+                    // Update mutable fields only so original sub-ms Firestore createdAt is preserved
+                    userRef.update(
+                        mapOf(
+                            "displayName" to sanitized.displayName,
+                            "preferredCurrency" to sanitized.preferredCurrency,
+                            "languageCode" to sanitized.languageCode,
+                            "updatedAt" to Timestamp(sanitized.updatedAt),
+                        )
+                    ).await()
+                } else {
+                    userRef.set(sanitized.toMap()).await()
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                throw AppException.fromFirebase(e)
+            }
         }
+        preferencesRepository.cacheUserProfile(sanitized)
     }
 
     override suspend fun updateDisplayName(newName: String) {
@@ -248,32 +306,36 @@ class FirebaseAuthRepository @Inject constructor(
 
     override suspend fun updatePreferredCurrency(currencyCode: String) {
         val uid = currentUid ?: return
-        val existing = fetchUserProfile()
+        val existing = fetchUserProfile() ?: preferencesRepository.readCachedUserProfile()?.takeIf { it.uid == uid } ?: return
         val now = Date()
-        val upper = currencyCode.uppercase()
-        val updated = (existing ?: UserProfile(
-            uid = uid,
-            displayName = "User",
-            preferredCurrency = upper,
-            createdAt = now,
-            updatedAt = now,
-        )).copy(preferredCurrency = upper, updatedAt = now)
+        val upper = currencyCode.trim().uppercase(Locale.ROOT)
+        val updated = existing.copy(preferredCurrency = upper, updatedAt = now)
         saveUserProfile(updated)
     }
 
     override suspend fun updateLanguageCode(languageCode: String) {
         val uid = currentUid ?: return
-        val existing = fetchUserProfile()
+        val existing = fetchUserProfile() ?: preferencesRepository.readCachedUserProfile()?.takeIf { it.uid == uid } ?: return
         val now = Date()
-        val lower = languageCode.lowercase()
-        val updated = (existing ?: UserProfile(
-            uid = uid,
-            displayName = "User",
-            languageCode = lower,
-            createdAt = now,
-            updatedAt = now,
-        )).copy(languageCode = lower, updatedAt = now)
+        val lower = languageCode.trim().lowercase(Locale.ROOT)
+        val updated = existing.copy(languageCode = lower, updatedAt = now)
         saveUserProfile(updated)
+    }
+
+    override suspend fun ensureRecentLoginForDeletion(activityContext: Context?) {
+        val user = firebaseProvider.authOrNull?.currentUser ?: return
+        if (isRecentLogin) return
+        try {
+            reauthenticateCurrentUser(user, activityContext)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (cancelled: AuthCancelledException) {
+            throw cancelled
+        } catch (e: AuthReauthRequiredException) {
+            throw e
+        } catch (e: Throwable) {
+            throw AuthReauthRequiredException(originalError = e)
+        }
     }
 
     override suspend fun deleteAccount(activityContext: Context?) {
@@ -332,33 +394,35 @@ class FirebaseAuthRepository @Inject constructor(
         val firestore = firebaseProvider.firestoreOrNull ?: return
         try {
             val userRef = firestore.collection("users").document(uid)
-            val batch = firestore.batch()
             val now = Timestamp(Date())
 
+            val deleteRefs = mutableListOf<DocumentReference>()
             val userGroupsSnap = userRef.collection("user_groups").get().await()
-            for (doc in userGroupsSnap.documents) {
-                batch.delete(doc.reference)
-            }
+            userGroupsSnap.documents.forEach { deleteRefs.add(it.reference) }
 
             val joinRequestsSnap = userRef.collection("join_requests").get().await()
-            for (doc in joinRequestsSnap.documents) {
-                batch.delete(doc.reference)
+            joinRequestsSnap.documents.forEach { deleteRefs.add(it.reference) }
+
+            // Chunk subcollection deletes below Firestore's 500-op WriteBatch limit
+            for (chunk in deleteRefs.chunked(450)) {
+                val batch = firestore.batch()
+                chunk.forEach { batch.delete(it) }
+                batch.commit().await()
             }
 
             val userDoc = userRef.get().await()
             if (userDoc.exists()) {
-                batch.update(
-                    userRef,
+                userRef.update(
                     mapOf(
                         "displayName" to "Deleted User",
                         "status" to "deleted",
                         "deletedAt" to now,
                         "updatedAt" to now,
                     )
-                )
+                ).await()
             }
-
-            batch.commit().await()
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: AppException) {
             throw e
         } catch (e: Throwable) {
@@ -449,15 +513,16 @@ class FirebaseAuthRepository @Inject constructor(
         val existing = fetchUserProfile()
         if (existing != null) return existing
 
-        val displayName = user.displayName?.trim()?.takeIf { it.isNotEmpty() }
+        val rawDisplayName = user.displayName?.trim()?.takeIf { it.isNotEmpty() }
             ?: user.email?.substringBefore("@")?.takeIf { it.isNotEmpty() }
             ?: "User"
+        val displayName = rawDisplayName.take(50)
         val systemLocale = LocaleManager.systemLocale()
         val defaultCurrency = Currency.getDefaultCurrencyForLocale(
             systemLocale.language,
             systemLocale.country,
         ).code
-        val languageCode = systemLocale.language.lowercase().ifEmpty { "en" }
+        val languageCode = systemLocale.language.lowercase(Locale.ROOT).ifEmpty { "en" }
         val now = Date()
         val profile = UserProfile(
             uid = user.uid,
@@ -487,8 +552,8 @@ class FirebaseAuthRepository @Inject constructor(
         e: FirebaseAuthException,
         fallbackCredential: AuthCredential? = null,
     ): AppException {
-        val code = e.errorCode.lowercase()
-        val message = e.message.orEmpty().lowercase()
+        val code = e.errorCode.lowercase(Locale.ROOT)
+        val message = e.message.orEmpty().lowercase(Locale.ROOT)
         val combined = "$code $message"
 
         if (combined.contains("cancel")) {

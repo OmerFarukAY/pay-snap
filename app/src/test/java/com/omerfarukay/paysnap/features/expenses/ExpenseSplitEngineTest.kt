@@ -54,4 +54,40 @@ class ExpenseSplitEngineTest {
         }
         assertEquals("negative-split-amount", neg.code)
     }
+
+    @Test
+    fun percentageSplit_neverProducesNegativeShareEvenAtExact100Percent() {
+        val splits = ExpenseSplitEngine.calculatePercentageSplits(
+            totalMinor = 5L,
+            percentages = linkedMapOf("A" to 1.0, "B" to 33.0, "C" to 33.0, "D" to 33.0),
+        )
+        assertEquals(5L, splits.values.sum())
+        assertEquals(true, splits.values.all { it >= 0L })
+    }
+
+    @Test
+    fun percentageSplit_rejectsNaNAndNegativeValues() {
+        assertThrows(AppException::class.java) {
+            ExpenseSplitEngine.calculatePercentageSplits(
+                totalMinor = 1000L,
+                percentages = mapOf("u1" to Double.NaN, "u2" to 100.0),
+            )
+        }
+        assertThrows(AppException::class.java) {
+            ExpenseSplitEngine.calculatePercentageSplits(
+                totalMinor = 1000L,
+                percentages = mapOf("u1" to -10.0, "u2" to 110.0),
+            )
+        }
+    }
+
+    @Test
+    fun equalSplit_deduplicatesParticipantUids() {
+        val splits = ExpenseSplitEngine.calculateEqualSplits(
+            totalMinor = 1000L,
+            participantUids = listOf("u1", "u1", "u2"),
+        )
+        assertEquals(2, splits.size)
+        assertEquals(1000L, splits.values.sum())
+    }
 }

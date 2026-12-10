@@ -56,6 +56,21 @@ class GroupRbacAndInviteTest {
     }
 
     @Test
+    fun rbacPermissions_whenCreatorSoftLeaves_adminBecomesEffectiveLeader() {
+        val leftOwner = owner.copy(leftAt = now)
+        val secondAdmin = GroupMember("admin2", "Admin 2", MemberRole.ADMIN, now)
+        val adminRbac = GroupRbac(group, listOf(leftOwner, admin, secondAdmin, member), "admin")
+
+        assertFalse(adminRbac.isCreatorInGroup)
+        assertTrue(adminRbac.isCurrentUserEffectiveLeader)
+        assertTrue(adminRbac.canPromoteToAdmin(member))
+        assertTrue(adminRbac.canDemoteFromAdmin(secondAdmin))
+        assertTrue(adminRbac.canDeleteGroup)
+        assertTrue(adminRbac.canLeave) // because secondAdmin remains
+        assertFalse(adminRbac.canKick(leftOwner))
+    }
+
+    @Test
     fun inviteCodeGenerator_formatAndSanitize() {
         repeat(20) {
             val code = InviteCodeGenerator.generate()

@@ -15,6 +15,8 @@ import com.omerfarukay.paysnap.features.groups.domain.InviteCodeGenerator
 import com.omerfarukay.paysnap.features.groups.domain.JoinRequestModel
 import com.omerfarukay.paysnap.features.groups.domain.JoinRequestStatus
 import com.omerfarukay.paysnap.features.groups.domain.MemberRole
+import com.omerfarukay.paysnap.features.receipts.data.local.ReceiptArchiveRepository
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.channels.awaitClose
@@ -76,6 +78,7 @@ interface GroupRepository {
 @Singleton
 class FirestoreGroupRepository @Inject constructor(
     private val firebaseProvider: FirebaseProvider,
+    private val receiptArchiveRepository: ReceiptArchiveRepository,
 ) : GroupRepository {
 
     private val groupCache = ConcurrentHashMap<String, GroupModel>()
@@ -355,31 +358,50 @@ class FirestoreGroupRepository @Inject constructor(
                 defaultCurrency = group.defaultCurrency,
             )
 
-            if (existingReq.exists() && existingReq.data != null) {
-                requestRef.update(
-                    mapOf(
-                        "status" to JoinRequestStatus.PENDING.firestoreValue,
-                        "updatedAt" to Timestamp(now),
-                        "resolvedAt" to FieldValue.delete(),
-                        "resolvedBy" to FieldValue.delete(),
-                    )
-                ).await()
+            val existingStatus = if (existingReq.exists() && existingReq.data != null) {
+                JoinRequestModel.fromMap(existingReq.data!!, existingReq.id).status
             } else {
-                requestRef.set(requestModel.toMap()).await()
+                null
+            }
+
+            if (existingStatus != null && existingStatus != JoinRequestStatus.REJECTED) {
+                // Prior approved or cancelled doc cannot be updated to pending by rule; delete first.
+                requestRef.delete().await()
             }
 
             val userReqRef = firestore.collection("users")
                 .document(user.uid)
                 .collection("join_requests")
                 .document(group.id)
-            userReqRef.set(
+
+            val batch = firestore.batch()
+            if (existingStatus == JoinRequestStatus.REJECTED) {
+                batch.update(
+                    requestRef,
+                    mapOf(
+                        "status" to JoinRequestStatus.PENDING.firestoreValue,
+                        "inviteCode" to group.inviteCode,
+                        "updatedAt" to Timestamp(now),
+                        "resolvedAt" to FieldValue.delete(),
+                        "resolvedBy" to FieldValue.delete(),
+                    )
+                )
+            } else {
+                batch.set(requestRef, requestModel.toMap())
+            }
+
+            batch.set(
+                userReqRef,
                 requestModel.toMap() + mapOf(
                     "groupName" to group.name,
                     "defaultCurrency" to group.defaultCurrency,
                 )
-            ).await()
+            )
+            batch.commit().await()
 
             return requestModel
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: AppException) {
             throw e
         } catch (e: Throwable) {
@@ -435,92 +457,109 @@ class FirestoreGroupRepository @Inject constructor(
     ) {
         val firestore = firebaseProvider.requireFirestore()
         val now = Date()
+        val tsNow = Timestamp(now)
         try {
-            val groupDoc = firestore.collection("groups").document(groupId).get().await()
-            val groupData = groupDoc.data ?: emptyMap()
-            val existingUids = (groupData["memberUids"] as? List<*>)?.mapNotNull { it?.toString() } ?: emptyList()
-            val updatedUids = if (request.uid in existingUids) existingUids else existingUids + request.uid
-            val currentCount = (groupData["memberCount"] as? Number)?.toInt() ?: existingUids.size
-            val newCount = if (request.uid in existingUids) currentCount else currentCount + 1
-
-            val batch = firestore.batch()
-            val tsNow = Timestamp(now)
-
-            // 1. Mark request approved
-            val reqRef = firestore.collection("groups")
-                .document(groupId)
-                .collection("joinRequests")
-                .document(request.uid)
-            batch.update(
-                reqRef,
-                mapOf(
-                    "status" to JoinRequestStatus.APPROVED.firestoreValue,
-                    "resolvedAt" to tsNow,
-                    "resolvedBy" to approvedBy,
-                    "updatedAt" to tsNow,
-                )
-            )
-
-            // 2. Add member record
-            val memberRef = firestore.collection("groups")
-                .document(groupId)
-                .collection("members")
-                .document(request.uid)
-            val member = GroupMember(
-                uid = request.uid,
-                displayName = request.displayName,
-                role = MemberRole.MEMBER,
-                joinedAt = now,
-                inviteCode = request.inviteCode,
-            )
-            batch.set(memberRef, member.toMap())
-
-            // 3. Update group memberUids, memberCount, lastAddedUid
             val groupRef = firestore.collection("groups").document(groupId)
-            batch.update(
-                groupRef,
-                mapOf(
-                    "memberUids" to FieldValue.arrayUnion(request.uid),
-                    "memberCount" to newCount,
-                    "lastAddedUid" to request.uid,
-                    "updatedAt" to tsNow,
-                )
-            )
-
-            // 4. Add denormalized summary to user's user_groups
+            val reqRef = groupRef.collection("joinRequests").document(request.uid)
+            val memberRef = groupRef.collection("members").document(request.uid)
             val userGroupRef = firestore.collection("users")
                 .document(request.uid)
                 .collection("user_groups")
                 .document(groupId)
-            batch.set(
-                userGroupRef,
-                groupData + mapOf(
-                    "id" to groupId,
-                    "groupId" to groupId,
-                    "memberCount" to newCount,
-                    "memberUids" to updatedUids,
-                    "updatedAt" to tsNow,
-                    "joinedAt" to tsNow,
-                )
-            )
-
-            // 5. Update user's join_requests mirror
             val userReqRef = firestore.collection("users")
                 .document(request.uid)
                 .collection("join_requests")
                 .document(groupId)
-            batch.update(
-                userReqRef,
-                mapOf(
-                    "status" to JoinRequestStatus.APPROVED.firestoreValue,
-                    "resolvedAt" to tsNow,
-                    "resolvedBy" to approvedBy,
-                    "updatedAt" to tsNow,
-                )
-            )
 
-            batch.commit().await()
+            firestore.runTransaction { tx ->
+                val groupDoc = tx.get(groupRef)
+                val groupData = groupDoc.data ?: emptyMap()
+                val existingUids = (groupData["memberUids"] as? List<*>)?.mapNotNull { it?.toString() } ?: emptyList()
+                val alreadyInUids = request.uid in existingUids
+                val updatedUids = if (alreadyInUids) existingUids else existingUids + request.uid
+                val newCount = updatedUids.size
+                val existingMemberDoc = tx.get(memberRef)
+
+                // 1. Mark request approved
+                tx.update(
+                    reqRef,
+                    mapOf(
+                        "status" to JoinRequestStatus.APPROVED.firestoreValue,
+                        "resolvedAt" to tsNow,
+                        "resolvedBy" to approvedBy,
+                        "updatedAt" to tsNow,
+                    )
+                )
+
+                // 2. Add or reactivate (clear leftAt) member record
+                if (existingMemberDoc.exists()) {
+                    tx.update(
+                        memberRef,
+                        mapOf(
+                            "leftAt" to FieldValue.delete(),
+                            "displayName" to request.displayName,
+                            "inviteCode" to request.inviteCode,
+                            "updatedAt" to tsNow,
+                        )
+                    )
+                } else {
+                    val member = GroupMember(
+                        uid = request.uid,
+                        displayName = request.displayName,
+                        role = MemberRole.MEMBER,
+                        joinedAt = now,
+                        inviteCode = request.inviteCode,
+                    )
+                    tx.set(memberRef, member.toMap())
+                }
+
+                // 3. Update group memberUids, memberCount, lastAddedUid
+                if (!alreadyInUids) {
+                    tx.update(
+                        groupRef,
+                        mapOf(
+                            "memberUids" to updatedUids,
+                            "memberCount" to newCount,
+                            "lastAddedUid" to request.uid,
+                            "updatedAt" to tsNow,
+                        )
+                    )
+                }
+
+                // 4. Add denormalized summary to user's user_groups
+                tx.set(
+                    userGroupRef,
+                    groupData + mapOf(
+                        "id" to groupId,
+                        "groupId" to groupId,
+                        "memberCount" to newCount,
+                        "memberUids" to updatedUids,
+                        "updatedAt" to tsNow,
+                        "joinedAt" to tsNow,
+                    )
+                )
+
+                // 5. Upsert user's join_requests mirror (safe even if mirror doc was missing)
+                tx.set(
+                    userReqRef,
+                    mapOf(
+                        "id" to request.uid,
+                        "uid" to request.uid,
+                        "groupId" to groupId,
+                        "status" to JoinRequestStatus.APPROVED.firestoreValue,
+                        "resolvedAt" to tsNow,
+                        "resolvedBy" to approvedBy,
+                        "updatedAt" to tsNow,
+                    ),
+                    SetOptions.merge(),
+                )
+                null
+            }.await()
             groupCache.remove(groupId)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: AppException) {
+            throw e
         } catch (e: Throwable) {
             throw AppException.fromFirebase(e)
         }
@@ -695,25 +734,59 @@ class FirestoreGroupRepository @Inject constructor(
     override suspend fun leaveGroup(groupId: String, uid: String) {
         val firestore = firebaseProvider.requireFirestore()
         try {
+            val groupRef = firestore.collection("groups").document(groupId)
+            val groupDoc = groupRef.get().await()
+            val groupData = groupDoc.data ?: emptyMap()
+            val createdBy = groupData["createdBy"] as? String
+
+            var successorAdminUid: String? = null
+            if (createdBy == uid) {
+                val membersSnap = groupRef.collection("members").get().await()
+                successorAdminUid = membersSnap.documents.firstOrNull { doc ->
+                    doc.id != uid &&
+                        doc.getString("role") == MemberRole.ADMIN.firestoreValue &&
+                        doc.get("leftAt") == null
+                }?.id
+                if (successorAdminUid == null) {
+                    throw AppException(
+                        message = "Promote an admin before leaving this group.",
+                        code = "creator-must-promote-admin",
+                    )
+                }
+            }
+
             val batch = firestore.batch()
             val now = Timestamp(Date())
 
-            batch.delete(firestore.collection("groups").document(groupId).collection("members").document(uid))
-            batch.delete(firestore.collection("users").document(uid).collection("user_groups").document(groupId))
-            batch.delete(firestore.collection("groups").document(groupId).collection("joinRequests").document(uid))
-            batch.delete(firestore.collection("users").document(uid).collection("join_requests").document(groupId))
-
+            // Soft-leave preserves historical expense/report member attribution while revoking access
+            val memberRef = groupRef.collection("members").document(uid)
             batch.update(
-                firestore.collection("groups").document(groupId),
+                memberRef,
                 mapOf(
-                    "memberUids" to FieldValue.arrayRemove(uid),
-                    "memberCount" to FieldValue.increment(-1),
-                    "lastRemovedUid" to uid,
+                    "leftAt" to now,
                     "updatedAt" to now,
                 )
             )
+            batch.delete(firestore.collection("users").document(uid).collection("user_groups").document(groupId))
+            batch.delete(groupRef.collection("joinRequests").document(uid))
+            batch.delete(firestore.collection("users").document(uid).collection("join_requests").document(groupId))
+
+            val groupUpdates = mutableMapOf<String, Any>(
+                "memberUids" to FieldValue.arrayRemove(uid),
+                "memberCount" to FieldValue.increment(-1),
+                "lastRemovedUid" to uid,
+                "updatedAt" to now,
+            )
+            if (successorAdminUid != null) {
+                groupUpdates["successorAdminUid"] = successorAdminUid
+            }
+            batch.update(groupRef, groupUpdates)
             batch.commit().await()
             groupCache.remove(groupId)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: AppException) {
+            throw e
         } catch (e: Throwable) {
             throw AppException.fromFirebase(e)
         }
@@ -722,23 +795,33 @@ class FirestoreGroupRepository @Inject constructor(
     override suspend fun removeMember(groupId: String, uid: String, removedBy: String?) {
         val firestore = firebaseProvider.requireFirestore()
         try {
-            val groupDoc = firestore.collection("groups").document(groupId).get().await()
+            val groupRef = firestore.collection("groups").document(groupId)
+            val groupDoc = groupRef.get().await()
             val groupData = groupDoc.data ?: emptyMap()
-            val creatorUid = removedBy ?: (groupData["createdBy"] as? String ?: "")
+            val actorUid = removedBy
+                ?: firebaseProvider.authOrNull?.currentUser?.uid
+                ?: (groupData["createdBy"] as? String ?: "")
             val inviteCode = (groupData["inviteCode"] as? String) ?: ""
 
-            val memberRef = firestore.collection("groups").document(groupId).collection("members").document(uid)
+            val memberRef = groupRef.collection("members").document(uid)
             val memberDoc = memberRef.get().await()
             val displayName = (memberDoc.getString("displayName")) ?: "Member"
 
             val batch = firestore.batch()
             val now = Timestamp(Date())
 
-            batch.delete(memberRef)
+            // Soft-leave preserves historical expense/report names while revoking all group permissions
+            batch.update(
+                memberRef,
+                mapOf(
+                    "leftAt" to now,
+                    "updatedAt" to now,
+                )
+            )
             batch.delete(firestore.collection("users").document(uid).collection("user_groups").document(groupId))
 
             batch.update(
-                firestore.collection("groups").document(groupId),
+                groupRef,
                 mapOf(
                     "memberUids" to FieldValue.arrayRemove(uid),
                     "memberCount" to FieldValue.increment(-1),
@@ -755,13 +838,13 @@ class FirestoreGroupRepository @Inject constructor(
                 "status" to JoinRequestStatus.REJECTED.firestoreValue,
                 "inviteCode" to inviteCode,
                 "rejectionCount" to 2,
-                "resolvedBy" to creatorUid,
+                "resolvedBy" to actorUid,
                 "resolvedAt" to now,
                 "createdAt" to now,
                 "updatedAt" to now,
             )
             batch.set(
-                firestore.collection("groups").document(groupId).collection("joinRequests").document(uid),
+                groupRef.collection("joinRequests").document(uid),
                 kickedData,
                 SetOptions.merge(),
             )
@@ -773,6 +856,10 @@ class FirestoreGroupRepository @Inject constructor(
 
             batch.commit().await()
             groupCache.remove(groupId)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: AppException) {
+            throw e
         } catch (e: Throwable) {
             throw AppException.fromFirebase(e)
         }
@@ -780,45 +867,87 @@ class FirestoreGroupRepository @Inject constructor(
 
     override suspend fun deleteGroup(groupId: String) {
         val firestore = firebaseProvider.requireFirestore()
+        val callerUid = firebaseProvider.authOrNull?.currentUser?.uid
         try {
             val groupRef = firestore.collection("groups").document(groupId)
             val groupDoc = groupRef.get().await()
             if (!groupDoc.exists()) return
 
-            val uniqueRefs = LinkedHashMap<String, DocumentReference>()
-            fun addRef(ref: DocumentReference) {
-                uniqueRefs[ref.path] = ref
+            // Ordered deletion:
+            // 1) expenses, settlements, invites, user join_requests mirrors, joinRequests,
+            //    other users' user_groups, and other members' docs FIRST.
+            // 2) caller's own user_groups, caller's own member doc, and groupRef LAST in one atomic batch
+            //    so isGroupAdmin / isEffectiveGroupLeader stays true until the final commit.
+            val preRefs = LinkedHashMap<String, DocumentReference>()
+            val finalRefs = LinkedHashMap<String, DocumentReference>()
+            fun addPre(ref: DocumentReference) {
+                if (ref.path !in finalRefs) preRefs[ref.path] = ref
+            }
+            fun addFinal(ref: DocumentReference) {
+                preRefs.remove(ref.path)
+                finalRefs[ref.path] = ref
             }
 
-            val membersSnap = groupRef.collection("members").get().await()
-            for (doc in membersSnap.documents) {
-                addRef(doc.reference)
-                addRef(firestore.collection("users").document(doc.id).collection("user_groups").document(groupId))
-            }
-
-            val createdBy = groupDoc.getString("createdBy")
-            if (createdBy != null) {
-                addRef(firestore.collection("users").document(createdBy).collection("user_groups").document(groupId))
-            }
-
-            groupRef.collection("expenses").get().await().documents.forEach { addRef(it.reference) }
-            groupRef.collection("settlements").get().await().documents.forEach { addRef(it.reference) }
-            groupRef.collection("joinRequests").get().await().documents.forEach { addRef(it.reference) }
+            groupRef.collection("expenses").get().await().documents.forEach { addPre(it.reference) }
+            groupRef.collection("settlements").get().await().documents.forEach { addPre(it.reference) }
 
             val inviteCode = groupDoc.getString("inviteCode")
             if (!inviteCode.isNullOrEmpty()) {
-                addRef(firestore.collection("invites").document(inviteCode))
+                addPre(firestore.collection("invites").document(inviteCode))
             }
 
-            val allRefs = uniqueRefs.values.toList()
-            for (chunk in allRefs.chunked(450)) {
+            val joinRequestsSnap = groupRef.collection("joinRequests").get().await()
+            // Delete users/{reqUid}/join_requests/{groupId} mirrors BEFORE groups/{groupId}/joinRequests/{reqUid}
+            for (doc in joinRequestsSnap.documents) {
+                addPre(firestore.collection("users").document(doc.id).collection("join_requests").document(groupId))
+            }
+            for (doc in joinRequestsSnap.documents) {
+                addPre(doc.reference)
+            }
+
+            val membersSnap = groupRef.collection("members").get().await()
+            // Delete other users' user_groups BEFORE their member docs (rule checks member existence)
+            for (doc in membersSnap.documents) {
+                val userGroupRef = firestore.collection("users").document(doc.id).collection("user_groups").document(groupId)
+                if (doc.id == callerUid) {
+                    addFinal(userGroupRef)
+                } else {
+                    addPre(userGroupRef)
+                }
+            }
+            val createdBy = groupDoc.getString("createdBy")
+            if (createdBy != null && createdBy != callerUid) {
+                addPre(firestore.collection("users").document(createdBy).collection("user_groups").document(groupId))
+            }
+
+            for (doc in membersSnap.documents) {
+                if (doc.id == callerUid) {
+                    addFinal(doc.reference)
+                } else {
+                    addPre(doc.reference)
+                }
+            }
+
+            addFinal(groupRef)
+
+            for (chunk in preRefs.values.toList().chunked(450)) {
                 val batch = firestore.batch()
                 chunk.forEach { batch.delete(it) }
                 batch.commit().await()
             }
 
-            groupRef.delete().await()
+            if (finalRefs.isNotEmpty()) {
+                val finalBatch = firestore.batch()
+                finalRefs.values.forEach { finalBatch.delete(it) }
+                finalBatch.commit().await()
+            }
+
             groupCache.remove(groupId)
+            runCatching { receiptArchiveRepository.deleteReceiptsForGroup(groupId) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: AppException) {
+            throw e
         } catch (e: Throwable) {
             throw AppException.fromFirebase(e)
         }
@@ -834,17 +963,23 @@ class FirestoreGroupRepository @Inject constructor(
                 .await()
             val result = mutableListOf<GroupModel>()
             for (doc in userGroupsSnap.documents) {
-                val data = doc.data ?: continue
-                val group = if (data.containsKey("name") && data.containsKey("defaultCurrency")) {
-                    GroupModel.fromMap(data, doc.id).also { groupCache[doc.id] = it }
+                // Always read authoritative group doc to avoid stale denormalized createdBy after transferOwnership
+                val liveDoc = runCatching {
+                    firestore.collection("groups").document(doc.id).get().await()
+                }.getOrNull()
+                val group = if (liveDoc != null && liveDoc.exists() && liveDoc.data != null) {
+                    GroupModel.fromMap(liveDoc.data!!, liveDoc.id).also { groupCache[doc.id] = it }
                 } else {
-                    groupCache[doc.id] ?: firestore.collection("groups").document(doc.id).get().await()
-                        .takeIf { it.exists() && it.data != null }
-                        ?.let { GroupModel.fromMap(it.data!!, it.id).also { m -> groupCache[doc.id] = m } }
+                    doc.data?.takeIf { it.containsKey("name") && it.containsKey("defaultCurrency") }
+                        ?.let { GroupModel.fromMap(it, doc.id) }
                 }
-                if (group != null && group.createdBy == uid) result.add(group)
+                if (group != null && group.createdBy == uid && uid in group.memberUids) {
+                    result.add(group)
+                }
             }
             result
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Throwable) {
             throw AppException.fromFirebase(e)
         }
@@ -860,17 +995,22 @@ class FirestoreGroupRepository @Inject constructor(
                 .await()
             val result = mutableListOf<String>()
             for (doc in userGroupsSnap.documents) {
-                val data = doc.data ?: continue
-                val group = if (data.containsKey("name") && data.containsKey("defaultCurrency")) {
-                    GroupModel.fromMap(data, doc.id).also { groupCache[doc.id] = it }
+                val liveDoc = runCatching {
+                    firestore.collection("groups").document(doc.id).get().await()
+                }.getOrNull()
+                val group = if (liveDoc != null && liveDoc.exists() && liveDoc.data != null) {
+                    GroupModel.fromMap(liveDoc.data!!, liveDoc.id).also { groupCache[doc.id] = it }
                 } else {
-                    groupCache[doc.id] ?: firestore.collection("groups").document(doc.id).get().await()
-                        .takeIf { it.exists() && it.data != null }
-                        ?.let { GroupModel.fromMap(it.data!!, it.id).also { m -> groupCache[doc.id] = m } }
+                    doc.data?.takeIf { it.containsKey("name") && it.containsKey("defaultCurrency") }
+                        ?.let { GroupModel.fromMap(it, doc.id) }
                 }
-                if (group != null && group.createdBy != uid) result.add(group.id)
+                if (group != null && group.createdBy != uid && uid in group.memberUids) {
+                    result.add(group.id)
+                }
             }
             result
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Throwable) {
             throw AppException.fromFirebase(e)
         }
@@ -885,8 +1025,11 @@ class FirestoreGroupRepository @Inject constructor(
         val firestore = firebaseProvider.requireFirestore()
         try {
             val now = Timestamp(Date())
-            val batch = firestore.batch()
             val groupRef = firestore.collection("groups").document(groupId)
+            val groupDoc = groupRef.get().await()
+            val groupData = groupDoc.data ?: emptyMap()
+
+            val batch = firestore.batch()
 
             batch.update(
                 groupRef,
@@ -901,8 +1044,30 @@ class FirestoreGroupRepository @Inject constructor(
                 mapOf("role" to "member", "updatedAt" to now)
             )
 
+            // Keep both users' denormalized user_groups summaries in sync with the new owner
+            val updatedSummary = groupData + mapOf(
+                "id" to groupId,
+                "groupId" to groupId,
+                "createdBy" to newOwnerUid,
+                "updatedAt" to now,
+            )
+            batch.set(
+                firestore.collection("users").document(currentOwnerUid)
+                    .collection("user_groups").document(groupId),
+                updatedSummary,
+                SetOptions.merge(),
+            )
+            batch.set(
+                firestore.collection("users").document(newOwnerUid)
+                    .collection("user_groups").document(groupId),
+                updatedSummary,
+                SetOptions.merge(),
+            )
+
             batch.commit().await()
             groupCache.remove(groupId)
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Throwable) {
             throw AppException.fromFirebase(e)
         }
@@ -917,6 +1082,8 @@ class FirestoreGroupRepository @Inject constructor(
                 .get()
                 .await()
             snap.documents.mapNotNull { doc -> doc.data?.let { GroupMember.fromMap(it, doc.id) } }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Throwable) {
             throw AppException.fromFirebase(e)
         }
@@ -933,18 +1100,15 @@ class FirestoreGroupRepository @Inject constructor(
             val now = Timestamp(Date())
             val memberRef = firestore.collection("groups").document(groupId).collection("members").document(uid)
 
+            // Always soft-leave so historical expenses/reports stay intact
+            val memberUpdates = mutableMapOf<String, Any>(
+                "leftAt" to now,
+                "updatedAt" to now,
+            )
             if (isAccountDeletion) {
-                batch.update(
-                    memberRef,
-                    mapOf(
-                        "displayName" to "Deleted User",
-                        "leftAt" to now,
-                        "updatedAt" to now,
-                    )
-                )
-            } else {
-                batch.delete(memberRef)
+                memberUpdates["displayName"] = "Deleted User"
             }
+            batch.update(memberRef, memberUpdates)
 
             batch.delete(firestore.collection("users").document(uid).collection("user_groups").document(groupId))
             batch.delete(firestore.collection("groups").document(groupId).collection("joinRequests").document(uid))
@@ -961,6 +1125,8 @@ class FirestoreGroupRepository @Inject constructor(
             )
             batch.commit().await()
             groupCache.remove(groupId)
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Throwable) {
             throw AppException.fromFirebase(e)
         }

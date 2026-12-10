@@ -40,4 +40,22 @@ class SettlementEngineTest {
         )
         assertEquals("stl_grp1_u2_u1_TRY_1500_exp_9", id)
     }
+
+    @Test
+    fun deterministicId_staysBoundedUnderRecursiveActivityTokens() {
+        var lastSettlementId = "no_stl"
+        repeat(25) { step ->
+            val activityToken = "10_${step}_550e8400-e29b-41d4-a716-446655440000_$lastSettlementId"
+            val nextId = SettlementRecord.generateDeterministicId(
+                groupId = "550e8400-e29b-41d4-a716-446655440000",
+                fromUid = "JpVBpp3d5sY2DSNOcAk0YTmNVii2",
+                toUid = "KpWCqq4e6tZ3ETOPdBl1ZUnOWjj3",
+                currency = "TRY",
+                amountMinor = 25000L,
+                activityToken = activityToken,
+            )
+            assertTrue("Settlement ID exceeded safe length: ${nextId.length}", nextId.length < 200)
+            lastSettlementId = nextId
+        }
+    }
 }

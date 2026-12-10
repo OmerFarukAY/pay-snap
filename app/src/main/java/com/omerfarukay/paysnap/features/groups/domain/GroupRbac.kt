@@ -59,8 +59,11 @@ class GroupRbac(
     val canAddMembers: Boolean get() = isCurrentUserAdminOrCreator
     val canAcceptInvitations: Boolean get() = isCurrentUserAdminOrCreator
 
+    val isCurrentUserEffectiveLeader: Boolean
+        get() = isCurrentUserCreator || (isCurrentUserAdmin && !isCreatorInGroup)
+
     fun canPromoteToAdmin(target: GroupMember): Boolean {
-        if (!isCurrentUserCreator || target.hasLeft || target.uid == currentUserId) {
+        if (!isCurrentUserEffectiveLeader || target.hasLeft || target.uid == currentUserId) {
             return false
         }
         val targetIsCreator = target.uid == group.createdBy || target.isCreator
@@ -68,10 +71,11 @@ class GroupRbac(
     }
 
     fun canDemoteFromAdmin(target: GroupMember): Boolean {
-        if (!isCurrentUserCreator || target.hasLeft || target.uid == currentUserId) {
+        if (!isCurrentUserEffectiveLeader || target.hasLeft || target.uid == currentUserId) {
             return false
         }
-        return target.isAdmin
+        val targetIsCreator = target.uid == group.createdBy || target.isCreator
+        return !targetIsCreator && target.isAdmin
     }
 
     val canLeave: Boolean

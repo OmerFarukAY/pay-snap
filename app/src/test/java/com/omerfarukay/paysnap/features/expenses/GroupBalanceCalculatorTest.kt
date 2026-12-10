@@ -74,5 +74,19 @@ class GroupBalanceCalculatorTest {
                 settlements = listOf(settlement),
             )
         )
+
+        // Y8 regression: settlements must settle netBalance without inflating expense Paid / Fair Share
+        val after = GroupBalanceCalculator.calculateAll(
+            expenses = listOf(expense),
+            members = members,
+            defaultCurrency = "TRY",
+            settlements = listOf(settlement),
+        )["TRY"]!!
+        assertEquals(3000L, after.memberBalances["u1"]!!.totalPaidMinor)
+        assertEquals(0L, after.memberBalances["u1"]!!.totalOwedMinor)
+        assertEquals(1500L, after.memberBalances["u1"]!!.netBalanceMinor)
+        assertEquals(0L, after.memberBalances["u2"]!!.totalPaidMinor)
+        assertEquals(1500L, after.memberBalances["u2"]!!.totalOwedMinor)
+        assertEquals(0L, after.memberBalances["u2"]!!.netBalanceMinor)
     }
 }

@@ -11,6 +11,10 @@ package com.omerfarukay.paysnap.core.utils
  * Exact 1:1 port of lib/core/utils/decimal_text_input_formatter.dart.
  */
 object DecimalInputFilter {
+    private const val MAX_INTEGER_DIGITS = 12
+    private val INTEGER_ONLY_REGEX = Regex("^\\d{1,$MAX_INTEGER_DIGITS}$")
+    private val TWO_DECIMALS_REGEX = Regex("^\\d{0,$MAX_INTEGER_DIGITS}\\.?\\d{0,2}$")
+
     fun filter(oldText: String, newText: String, decimalRange: Int = 2): String {
         if (newText.isEmpty()) return ""
 
@@ -20,10 +24,14 @@ object DecimalInputFilter {
         }
 
         if (decimalRange <= 0) {
-            return if (Regex("^\\d+$").matches(normalized)) normalized else oldText
+            return if (INTEGER_ONLY_REGEX.matches(normalized)) normalized else oldText
         }
 
-        val regex = Regex("^\\d*\\.?\\d{0,$decimalRange}$")
+        val regex = if (decimalRange == 2) {
+            TWO_DECIMALS_REGEX
+        } else {
+            Regex("^\\d{0,$MAX_INTEGER_DIGITS}\\.?\\d{0,$decimalRange}$")
+        }
         return if (regex.matches(normalized)) normalized else oldText
     }
 }

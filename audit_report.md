@@ -268,11 +268,11 @@
 
 ### Düzeltme Fazları
 
-1. **Faz 1 — Acil Güvenlik & Veri Koruma:**
+1. **Faz 1 — Acil Güvenlik & Veri Koruma (✅ Tamamlandı):**
    - `firestore.rules` açıklarının kapatılması (K1, K2, K3, Y1, Y2, Y3 — kurucunun aktif admin varken ayrılabilmesi ve kurucu ayrılınca adminin tam yetki alması dahil).
    - Hesap silme (re-auth önce), sahiplik devri (`user_groups` senkronizasyonu), grup silme (admin & >450 döküman sırası + `join_requests` temizliği) ve uniform soft-leave (`leftAt`) geçişi (K7, K8, K9, Y14, Y22, Y24, Y25, Y27).
    - Çoklu kullanıcı yerel veri temizliği (Room, arşiv fotoğrafları, `WidgetSummaryStore`, `CloudAiConsentManager`, Firestore cache, `CredentialManager`) ve `data_extraction_rules.xml` düzeltmesi (Y5, Y6, O19).
-2. **Faz 2 — Finansal Doğruluk & Kilitlenme Önleme:**
+2. **Faz 2 — Finansal Doğruluk & Kilitlenme Önleme (✅ Tamamlandı):**
    - Settlement ID mimarisinin sabit boyutlu/güvenli hale getirilmesi + `deleteSettlement` UI bağlantısı (K4, Y12).
    - Yüzde bölüşüm motoru (negatif pay / tolerans / `NaN`), `Currencies.parseToMinor` (`Long` taşması / binlik ayracı) ve `ReceiptItemSplitScreen` 0-ondalıklı (`JPY`) 100× şişme düzeltmeleri (K5, K6, Y8, Y9, Y10, Y11).
    - Çift tıklama / idempotency koruması, snapshot listener hata yönetimi ve `AddExpenseScreen` validasyon/notes düzeltmeleri (K12, Y13, Y28, Y29).

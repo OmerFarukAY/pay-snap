@@ -10,8 +10,10 @@ data class MemberBalance(
     val displayName: String,
     val totalPaidMinor: Long,
     val totalOwedMinor: Long,
+    val settledOutMinor: Long = 0L,
+    val settledInMinor: Long = 0L,
 ) {
-    val netBalanceMinor: Long get() = totalPaidMinor - totalOwedMinor
+    val netBalanceMinor: Long get() = (totalPaidMinor + settledOutMinor) - (totalOwedMinor + settledInMinor)
     val isCreditor: Boolean get() = netBalanceMinor > 0L
     val isDebtor: Boolean get() = netBalanceMinor < 0L
     val isSettled: Boolean get() = netBalanceMinor == 0L
@@ -64,10 +66,14 @@ object GroupBalanceCalculator {
 
             val paidByMember = LinkedHashMap<String, Long>()
             val owedByMember = LinkedHashMap<String, Long>()
+            val settledOutByMember = LinkedHashMap<String, Long>()
+            val settledInByMember = LinkedHashMap<String, Long>()
 
             for (m in members) {
                 paidByMember[m.uid] = 0L
                 owedByMember[m.uid] = 0L
+                settledOutByMember[m.uid] = 0L
+                settledInByMember[m.uid] = 0L
             }
 
             for (expense in expenses) {
@@ -84,10 +90,10 @@ object GroupBalanceCalculator {
 
             for (settlement in settlements) {
                 if (settlement.currency.uppercase() == currCode) {
-                    paidByMember[settlement.fromUid] =
-                        (paidByMember[settlement.fromUid] ?: 0L) + settlement.amountMinor
-                    owedByMember[settlement.toUid] =
-                        (owedByMember[settlement.toUid] ?: 0L) + settlement.amountMinor
+                    settledOutByMember[settlement.fromUid] =
+                        (settledOutByMember[settlement.fromUid] ?: 0L) + settlement.amountMinor
+                    settledInByMember[settlement.toUid] =
+                        (settledInByMember[settlement.toUid] ?: 0L) + settlement.amountMinor
                 }
             }
 
@@ -96,10 +102,12 @@ object GroupBalanceCalculator {
                 members.forEach { add(it.uid) }
                 addAll(paidByMember.keys)
                 addAll(owedByMember.keys)
+                addAll(settledOutByMember.keys)
+                addAll(settledInByMember.keys)
             }
 
             val nameMap = HashMap<String, String>()
-            settlements.forEach { s ->
+            settlements.asReversed().forEach { s ->
                 nameMap[s.fromUid] = s.fromName
                 nameMap[s.toUid] = s.toName
             }
@@ -116,6 +124,8 @@ object GroupBalanceCalculator {
                     displayName = rawName,
                     totalPaidMinor = paidByMember[uid] ?: 0L,
                     totalOwedMinor = owedByMember[uid] ?: 0L,
+                    settledOutMinor = settledOutByMember[uid] ?: 0L,
+                    settledInMinor = settledInByMember[uid] ?: 0L,
                 )
             }
 

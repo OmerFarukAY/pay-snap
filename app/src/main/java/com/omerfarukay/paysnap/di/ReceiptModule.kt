@@ -42,7 +42,8 @@ object ReceiptModule {
     @Singleton
     fun provideReceiptAiService(
         @ApplicationContext context: Context,
-    ): ReceiptAiService = GeminiReceiptServiceImpl(context)
+        consentManager: CloudAiConsentManager,
+    ): ReceiptAiService = GeminiReceiptServiceImpl(context, consentManager)
 
     @Provides
     @Singleton

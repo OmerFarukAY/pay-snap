@@ -1,11 +1,13 @@
 package com.omerfarukay.paysnap.features.expenses.data
 
+import android.util.Log
+import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.Query
 import com.omerfarukay.paysnap.core.errors.AppException
 import com.omerfarukay.paysnap.di.FirebaseProvider
 import com.omerfarukay.paysnap.features.expenses.domain.ExpenseModel
 import com.omerfarukay.paysnap.features.expenses.domain.ExpenseSplitEngine
-import com.omerfarukay.paysnap.features.expenses.domain.SplitMethod
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
@@ -29,9 +31,7 @@ class FirestoreExpenseRepository @Inject constructor(
 
     override suspend fun addExpense(expense: ExpenseModel) {
         ExpenseSplitEngine.validatePayers(expense.totalMinor, expense.payers)
-        if (expense.splitMethod == SplitMethod.CUSTOM) {
-            ExpenseSplitEngine.validateCustomSplits(expense.totalMinor, expense.splits)
-        }
+        ExpenseSplitEngine.validateCustomSplits(expense.totalMinor, expense.splits)
         val firestore = firebaseProvider.requireFirestore()
         try {
             firestore.collection("groups")
@@ -40,6 +40,8 @@ class FirestoreExpenseRepository @Inject constructor(
                 .document(expense.id)
                 .set(expense.toMap())
                 .await()
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Throwable) {
             throw AppException.fromFirebase(e)
         }
@@ -47,17 +49,21 @@ class FirestoreExpenseRepository @Inject constructor(
 
     override suspend fun updateExpense(expense: ExpenseModel) {
         ExpenseSplitEngine.validatePayers(expense.totalMinor, expense.payers)
-        if (expense.splitMethod == SplitMethod.CUSTOM) {
-            ExpenseSplitEngine.validateCustomSplits(expense.totalMinor, expense.splits)
-        }
+        ExpenseSplitEngine.validateCustomSplits(expense.totalMinor, expense.splits)
         val firestore = firebaseProvider.requireFirestore()
         try {
+            val payload = expense.toMap().toMutableMap()
+            if (expense.notes.isNullOrEmpty()) {
+                payload["notes"] = FieldValue.delete()
+            }
             firestore.collection("groups")
                 .document(expense.groupId)
                 .collection("expenses")
                 .document(expense.id)
-                .update(expense.toMap())
+                .update(payload)
                 .await()
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Throwable) {
             throw AppException.fromFirebase(e)
         }
@@ -72,6 +78,8 @@ class FirestoreExpenseRepository @Inject constructor(
                 .document(expenseId)
                 .delete()
                 .await()
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Throwable) {
             throw AppException.fromFirebase(e)
         }
@@ -80,18 +88,25 @@ class FirestoreExpenseRepository @Inject constructor(
     override fun watchGroupExpenses(groupId: String): Flow<List<ExpenseModel>> {
         val firestore = firebaseProvider.firestoreOrNull ?: return flowOf(emptyList())
         return callbackFlow {
+            var hasEmitted = false
             val registration = firestore.collection("groups")
                 .document(groupId)
                 .collection("expenses")
                 .orderBy("date", Query.Direction.DESCENDING)
                 .addSnapshotListener { snapshot, error ->
                     if (error != null) {
-                        trySend(emptyList())
+                        Log.w("FirestoreExpenseRepo", "watchGroupExpenses error: ${error.message}")
+                        // Do not wipe previously loaded expenses on transient/permission error
+                        if (!hasEmitted) {
+                            hasEmitted = true
+                            trySend(emptyList())
+                        }
                         return@addSnapshotListener
                     }
                     val list = snapshot?.documents?.mapNotNull { doc ->
                         doc.data?.let { ExpenseModel.fromMap(it, doc.id) }
                     } ?: emptyList()
+                    hasEmitted = true
                     trySend(list)
                 }
             awaitClose { registration.remove() }
@@ -110,6 +125,8 @@ class FirestoreExpenseRepository @Inject constructor(
             snapshot.documents.mapNotNull { doc ->
                 doc.data?.let { ExpenseModel.fromMap(it, doc.id) }
             }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Throwable) {
             throw AppException.fromFirebase(e)
         }

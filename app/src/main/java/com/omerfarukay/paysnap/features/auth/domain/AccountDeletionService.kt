@@ -79,12 +79,25 @@ class AccountDeletionService @Inject constructor(
     }
 
     suspend fun executeFullDeletion(uid: String, activityContext: Context?) {
-        cleanupUserGroups(uid = uid, continueOnError = true)
-        try {
-            authRepo.deleteUserDocument(uid)
-        } catch (e: Throwable) {
-            Log.w(TAG, "User document deletion partial: ${e.message}")
+        // 1. Validate ownership transfer blocks BEFORE any destructive operation
+        val blocks = analyzeOwnershipBlocks(uid)
+        if (blocks.isNotEmpty()) {
+            throw AppException(
+                message = "Ownership transfer required before account deletion.",
+                code = "ownership-transfer-required",
+            )
         }
+
+        // 2. Ensure recent login / re-authenticate BEFORE destroying any user or group data
+        authRepo.ensureRecentLoginForDeletion(activityContext)
+
+        // 3. Clean up owned solo groups and soft-leave shared groups
+        cleanupUserGroups(uid = uid, continueOnError = false)
+
+        // 4. Anonymize user document and delete user subcollections (chunked)
+        authRepo.deleteUserDocument(uid)
+
+        // 5. Delete Firebase Auth account
         authRepo.deleteFirebaseAuthAccount(activityContext)
     }
 

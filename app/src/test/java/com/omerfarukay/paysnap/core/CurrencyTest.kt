@@ -41,4 +41,15 @@ class CurrencyTest {
         assertEquals(Currency.audCurrency, Currency.getDefaultCurrencyForLocale("en", "AU"))
         assertEquals(Currency.usdCurrency, Currency.getDefaultCurrencyForLocale("en", "US"))
     }
+
+    @Test
+    fun parseToMinor_rejectsNegativeSubUnitSignsAndLongOverflow() {
+        assertNull(Currency.tryCurrency.parseToMinor("-0.50"))
+        assertNull(Currency.tryCurrency.parseToMinor("+12.50"))
+        assertNull(Currency.tryCurrency.parseToMinor("12.+5"))
+        assertNull(Currency.tryCurrency.parseToMinor("100000000000000000"))
+        assertEquals(Currency.usdCurrency, Currency.fromCode(""))
+        assertEquals(Currency.usdCurrency, Currency.fromCode("   "))
+        assertEquals(0, Currency.fromCode("KRW").minorUnitDigits)
+    }
 }

@@ -93,34 +93,50 @@ service cloud.firestore {
       return isAuthUser() && request.auth.uid == uid;
     }
 
+    function isActiveMemberDoc(groupId, uid) {
+      return exists(/databases/$(database)/documents/groups/$(groupId)/members/$(uid)) &&
+             (!('leftAt' in get(/databases/$(database)/documents/groups/$(groupId)/members/$(uid)).data) ||
+              get(/databases/$(database)/documents/groups/$(groupId)/members/$(uid)).data.leftAt == null);
+    }
+
     function isGroupMember(groupId) {
       return isAuthenticated() && exists(/databases/$(database)/documents/groups/$(groupId)) && (
         ('memberUids' in get(/databases/$(database)/documents/groups/$(groupId)).data &&
          request.auth.uid in get(/databases/$(database)/documents/groups/$(groupId)).data.memberUids)
         ||
-        exists(/databases/$(database)/documents/groups/$(groupId)/members/$(request.auth.uid))
+        isActiveMemberDoc(groupId, request.auth.uid)
       );
     }
 
+    function isCreatorActiveInGroup(groupId) {
+      return exists(/databases/$(database)/documents/groups/$(groupId)) &&
+             'memberUids' in get(/databases/$(database)/documents/groups/$(groupId)).data &&
+             get(/databases/$(database)/documents/groups/$(groupId)).data.createdBy in get(/databases/$(database)/documents/groups/$(groupId)).data.memberUids;
+    }
+
     function isGroupCreator(groupId) {
-      return isAuthenticated() && exists(/databases/$(database)/documents/groups/$(groupId)) && (
-        request.auth.uid == get(/databases/$(database)/documents/groups/$(groupId)).data.createdBy
-      );
+      return isAuthenticated() &&
+             exists(/databases/$(database)/documents/groups/$(groupId)) &&
+             request.auth.uid == get(/databases/$(database)/documents/groups/$(groupId)).data.createdBy &&
+             (!('memberUids' in get(/databases/$(database)/documents/groups/$(groupId)).data) ||
+              request.auth.uid in get(/databases/$(database)/documents/groups/$(groupId)).data.memberUids);
     }
 
     function isGroupAdmin(groupId) {
       return isAuthenticated() &&
              exists(/databases/$(database)/documents/groups/$(groupId)) &&
-             exists(/databases/$(database)/documents/groups/$(groupId)/members/$(request.auth.uid)) &&
+             isActiveMemberDoc(groupId, request.auth.uid) &&
              get(/databases/$(database)/documents/groups/$(groupId)/members/$(request.auth.uid)).data.role == 'admin' &&
-             (!('leftAt' in get(/databases/$(database)/documents/groups/$(groupId)/members/$(request.auth.uid)).data) ||
-              get(/databases/$(database)/documents/groups/$(groupId)/members/$(request.auth.uid)).data.leftAt == null) &&
              ('memberUids' in get(/databases/$(database)/documents/groups/$(groupId)).data &&
               request.auth.uid in get(/databases/$(database)/documents/groups/$(groupId)).data.memberUids);
     }
 
     function isGroupCreatorOrAdmin(groupId) {
       return isGroupCreator(groupId) || isGroupAdmin(groupId);
+    }
+
+    function isEffectiveGroupLeader(groupId) {
+      return isGroupCreator(groupId) || (isGroupAdmin(groupId) && !isCreatorActiveInGroup(groupId));
     }
 
     // Timestamp validation helpers respecting offline persistence
@@ -173,12 +189,38 @@ service cloud.firestore {
 
       match /user_groups/{groupId} {
         allow read: if isOwner(uid);
-        allow write: if isOwner(uid) || (isAuthenticated() && isGroupCreatorOrAdmin(groupId));
+        allow create, update: if isOwner(uid) || (
+          isAuthenticated() &&
+          isGroupCreatorOrAdmin(groupId) &&
+          (exists(/databases/$(database)/documents/groups/$(groupId)/members/$(uid)) ||
+           existsAfter(/databases/$(database)/documents/groups/$(groupId)/members/$(uid))) &&
+          request.resource.data.keys().hasAll(['id', 'name', 'defaultCurrency', 'createdBy']) &&
+          request.resource.data.id == groupId
+        );
+        allow delete: if isOwner(uid) || (
+          isAuthenticated() &&
+          isGroupCreatorOrAdmin(groupId) &&
+          (exists(/databases/$(database)/documents/groups/$(groupId)/members/$(uid)) ||
+           exists(/databases/$(database)/documents/groups/$(groupId)/joinRequests/$(uid)))
+        );
       }
 
       match /join_requests/{groupId} {
         allow read: if isOwner(uid);
-        allow write: if isOwner(uid) || (isAuthenticated() && isGroupCreatorOrAdmin(groupId));
+        allow create, update: if isOwner(uid) || (
+          isAuthenticated() &&
+          isGroupCreatorOrAdmin(groupId) &&
+          (exists(/databases/$(database)/documents/groups/$(groupId)/joinRequests/$(uid)) ||
+           existsAfter(/databases/$(database)/documents/groups/$(groupId)/joinRequests/$(uid))) &&
+          request.resource.data.groupId == groupId &&
+          request.resource.data.uid == uid
+        );
+        allow delete: if isOwner(uid) || (
+          isAuthenticated() &&
+          isGroupCreatorOrAdmin(groupId) &&
+          (exists(/databases/$(database)/documents/groups/$(groupId)/joinRequests/$(uid)) ||
+           exists(/databases/$(database)/documents/groups/$(groupId)/members/$(uid)))
+        );
       }
     }
 
@@ -258,11 +300,14 @@ service cloud.firestore {
     function isValidExpense(data, oldData, groupId) {
       let group = get(/databases/$(database)/documents/groups/$(groupId));
       let memberUids = 'memberUids' in group.data ? group.data.memberUids : [group.data.createdBy];
-      let validUids = (!('participants' in oldData) || !('payers' in oldData) || memberUids.hasAll(oldData.participants)) ? memberUids : memberUids.concat(oldData.participants).concat(oldData.payers.keys());
+      let validUids = (!('participants' in oldData) || !('payers' in oldData) || (memberUids.hasAll(oldData.participants) && memberUids.hasAll(oldData.payers.keys()))) ? memberUids : memberUids.concat(oldData.participants).concat(oldData.payers.keys());
       return data.keys().hasAll(['id', 'groupId', 'title', 'category', 'currency', 'totalMinor', 'date', 'splitMethod', 'payers', 'participants', 'splits', 'createdBy', 'createdAt', 'updatedAt']) &&
              data.id is string &&
              data.groupId == groupId &&
              data.title is string && data.title.size() >= 1 && data.title.size() <= 100 &&
+             data.category is string && data.category.size() >= 1 && data.category.size() <= 50 &&
+             data.splitMethod in ['equal', 'custom', 'percentage'] &&
+             (!('notes' in data) || data.notes == null || (data.notes is string && data.notes.size() <= 300)) &&
              data.totalMinor is int && data.totalMinor > 0 &&
              isValidCurrency(data.currency) &&
              isValidCreationTimestamp(data.createdAt) &&
@@ -280,9 +325,9 @@ service cloud.firestore {
       // Listing all groups across the database is forbidden
       allow list: if false;
 
-      // Group details can ONLY be retrieved by active members or the creator.
-      // Guessing groupId by non-members is strictly blocked.
-      allow get: if isGroupMember(groupId) || (isAuthenticated() && request.auth.uid == resource.data.createdBy);
+      // Group details can ONLY be retrieved by active members.
+      // Guessing groupId by non-members or departed members is strictly blocked.
+      allow get: if isGroupMember(groupId);
 
       // Authenticated users can create groups if they set themselves as creator
       allow create: if isAuthenticated() &&
@@ -343,18 +388,29 @@ service cloud.firestore {
                              request.resource.data.memberCount == request.resource.data.memberUids.size() &&
                              getAfter(/databases/$(database)/documents/groups/$(groupId)/members/$(request.resource.data.lastAddedUid)).data.role == 'member')
                             ||
-                            // Case 3: Member self-leaves group (removes self only, creator cannot leave)
-                            (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['memberUids', 'memberCount', 'updatedAt', 'lastRemovedUid']) &&
+                            // Case 3: Member self-leaves group (removes self only; creator may leave only if an active admin remains)
+                            (request.auth.uid in resource.data.memberUids &&
+                             request.resource.data.diff(resource.data).affectedKeys().hasOnly(['memberUids', 'memberCount', 'updatedAt', 'lastRemovedUid', 'successorAdminUid']) &&
                              request.resource.data.memberUids is list &&
                              request.resource.data.memberUids.size() == resource.data.memberUids.size() - 1 &&
                              ('lastRemovedUid' in request.resource.data) &&
                              request.resource.data.lastRemovedUid == request.auth.uid &&
                              resource.data.memberUids.hasAll(request.resource.data.memberUids) &&
                              !(request.auth.uid in request.resource.data.memberUids) &&
-                             request.auth.uid != resource.data.createdBy &&
                              (
-                               (resource.data.createdBy in resource.data.memberUids && request.resource.data.memberUids.hasAll([resource.data.createdBy])) ||
-                               !(resource.data.createdBy in resource.data.memberUids)
+                               (request.auth.uid != resource.data.createdBy &&
+                                (
+                                  (resource.data.createdBy in resource.data.memberUids && request.resource.data.memberUids.hasAll([resource.data.createdBy])) ||
+                                  !(resource.data.createdBy in resource.data.memberUids)
+                                )) ||
+                               (request.auth.uid == resource.data.createdBy &&
+                                request.resource.data.memberUids.size() >= 1 &&
+                                'successorAdminUid' in request.resource.data &&
+                                request.resource.data.successorAdminUid is string &&
+                                request.resource.data.successorAdminUid != request.auth.uid &&
+                                request.resource.data.successorAdminUid in request.resource.data.memberUids &&
+                                isActiveMemberDoc(groupId, request.resource.data.successorAdminUid) &&
+                                get(/databases/$(database)/documents/groups/$(groupId)/members/$(request.resource.data.successorAdminUid)).data.role == 'admin')
                              ) &&
                              request.resource.data.memberCount == request.resource.data.memberUids.size() &&
                              (!existsAfter(/databases/$(database)/documents/groups/$(groupId)/members/$(request.auth.uid)) ||
@@ -399,10 +455,7 @@ service cloud.firestore {
                           getAfter(/databases/$(database)/documents/groups/$(groupId)/members/$(request.auth.uid)).data.role == 'member')
                        );
 
-      allow delete: if isAuthenticated() && (
-                       (request.auth.uid == resource.data.createdBy) ||
-                       (isGroupAdmin(groupId) && !(resource.data.createdBy in resource.data.memberUids))
-                     );
+      allow delete: if isEffectiveGroupLeader(groupId);
 
       // Subcollection: joinRequests
       match /joinRequests/{requestUid} {
@@ -520,30 +573,33 @@ service cloud.firestore {
                           request.resource.data.createdAt == resource.data.createdAt &&
                           isValidUpdateTimestamp(request.resource.data.updatedAt, resource.data.updatedAt))
                          ||
-                         // Case 4: Requester re-submits previously rejected request (rejectionCount must be < 3, count preserved)
-                         (request.auth.uid == requestUid &&
-                          resource.data.status == 'rejected' &&
-                          (('rejectionCount' in resource.data ? resource.data.rejectionCount : 0) < 3) &&
-                          request.resource.data.status == 'pending' &&
-                          (!('rejectionCount' in resource.data) || request.resource.data.rejectionCount == resource.data.rejectionCount) &&
-                          (!('resolvedAt' in request.resource.data) || request.resource.data.resolvedAt == null) &&
-                          (!('resolvedBy' in request.resource.data) || request.resource.data.resolvedBy == null) &&
-                          request.resource.data.uid == resource.data.uid &&
-                          request.resource.data.groupId == resource.data.groupId &&
-                          (!('createdAt' in request.resource.data) ||
-                           request.resource.data.createdAt == resource.data.createdAt ||
-                           (request.resource.data.createdAt <= resource.data.createdAt + duration.value(2, 's') &&
-                            request.resource.data.createdAt >= resource.data.createdAt - duration.value(2, 's'))) &&
-                          isValidUpdateTimestamp(request.resource.data.updatedAt, resource.data.updatedAt) &&
-                          exists(/databases/$(database)/documents/groups/$(groupId)) &&
-                          get(/databases/$(database)/documents/groups/$(groupId)).data.active == true &&
-                          !(request.auth.uid in get(/databases/$(database)/documents/groups/$(groupId)).data.memberUids))
+                          // Case 4: Requester re-submits previously rejected request (rejectionCount must be < 3, count preserved)
+                          (request.auth.uid == requestUid &&
+                           resource.data.status == 'rejected' &&
+                           (('rejectionCount' in resource.data ? resource.data.rejectionCount : 0) < 3) &&
+                           request.resource.data.status == 'pending' &&
+                           (!('rejectionCount' in resource.data) || request.resource.data.rejectionCount == resource.data.rejectionCount) &&
+                           (!('resolvedAt' in request.resource.data) || request.resource.data.resolvedAt == null) &&
+                           (!('resolvedBy' in request.resource.data) || request.resource.data.resolvedBy == null) &&
+                           request.resource.data.uid == resource.data.uid &&
+                           request.resource.data.groupId == resource.data.groupId &&
+                           request.resource.data.inviteCode is string &&
+                           exists(/databases/$(database)/documents/invites/$(request.resource.data.inviteCode)) &&
+                           get(/databases/$(database)/documents/invites/$(request.resource.data.inviteCode)).data.active == true &&
+                           get(/databases/$(database)/documents/invites/$(request.resource.data.inviteCode)).data.groupId == groupId &&
+                           (!('createdAt' in request.resource.data) ||
+                            request.resource.data.createdAt == resource.data.createdAt ||
+                            (request.resource.data.createdAt <= resource.data.createdAt + duration.value(2, 's') &&
+                             request.resource.data.createdAt >= resource.data.createdAt - duration.value(2, 's'))) &&
+                           isValidUpdateTimestamp(request.resource.data.updatedAt, resource.data.updatedAt) &&
+                           exists(/databases/$(database)/documents/groups/$(groupId)) &&
+                           get(/databases/$(database)/documents/groups/$(groupId)).data.active == true &&
+                           !(request.auth.uid in get(/databases/$(database)/documents/groups/$(groupId)).data.memberUids))
                         );
 
-        // Delete: Requester can cancel/delete own request (if not rejected, or if was a member), or creator/admin can delete
+        // Delete: Requester can cancel/delete own request (if not rejected, or if was a member), or leader can delete
         allow delete: if isAuthenticated() && (
-                         isGroupCreator(groupId) ||
-                         (isGroupAdmin(groupId) && !(get(/databases/$(database)/documents/groups/$(groupId)).data.createdBy in get(/databases/$(database)/documents/groups/$(groupId)).data.memberUids)) ||
+                         isEffectiveGroupLeader(groupId) ||
                          (request.auth.uid == requestUid && (
                            resource == null ||
                            resource.data.status != 'rejected' ||
@@ -588,18 +644,22 @@ service cloud.firestore {
                            // Cases 1-3: role is immutable
                            (request.resource.data.role == resource.data.role &&
                             (
-                              // 1. İsim Güncelleme (Sadece kendisi)
+                              // 1. İsim Güncelleme (Sadece aktif üyenin kendisi)
                               (request.auth.uid == memberUid &&
+                               isActiveMemberDoc(groupId, memberUid) &&
+                               request.resource.data.displayName is string &&
+                               request.resource.data.displayName.size() >= 1 &&
+                               request.resource.data.displayName.size() <= 50 &&
                                request.resource.data.diff(resource.data).affectedKeys().hasOnly(['displayName', 'updatedAt']))
                               ||
-                              // 2. Ayrılma / Atılma (leftAt eklenmesi) — displayName may be 'Deleted User' during account deletion
+                              // 2. Ayrılma / Atılma (leftAt eklenmesi) — self-leave (creator allowed if active admin remains per group rule) or kick
                               (
                                 (
                                   request.auth.uid == memberUid ||
-                                  isGroupCreator(groupId) ||
-                                  (isGroupAdmin(groupId) && resource.data.role == 'member')
+                                  (memberUid != get(/databases/$(database)/documents/groups/$(groupId)).data.createdBy &&
+                                   (isGroupCreator(groupId) ||
+                                    (isGroupAdmin(groupId) && resource.data.role == 'member')))
                                 ) &&
-                                memberUid != get(/databases/$(database)/documents/groups/$(groupId)).data.createdBy &&
                                 request.resource.data.diff(resource.data).affectedKeys().hasOnly(['leftAt', 'displayName', 'updatedAt']) &&
                                 isValidCreationTimestamp(request.resource.data.leftAt) &&
                                 (resource.data.displayName == request.resource.data.displayName ||
@@ -607,11 +667,14 @@ service cloud.firestore {
                                 !getAfter(/databases/$(database)/documents/groups/$(groupId)).data.memberUids.hasAny([memberUid])
                               )
                               ||
-                              // 3. Tekrar katılma (leftAt alanının silinmesi)
+                              // 3. Tekrar katılma (leftAt alanının silinmesi + güncel isim/rol sıfırlama)
                               (
                                 isGroupCreatorOrAdmin(groupId) &&
                                 !('leftAt' in request.resource.data) && ('leftAt' in resource.data) &&
-                                request.resource.data.diff(resource.data).affectedKeys().hasOnly(['leftAt', 'updatedAt']) &&
+                                request.resource.data.diff(resource.data).affectedKeys().hasOnly(['leftAt', 'displayName', 'inviteCode', 'updatedAt']) &&
+                                request.resource.data.displayName is string &&
+                                request.resource.data.displayName.size() >= 1 &&
+                                request.resource.data.displayName.size() <= 50 &&
                                 getAfter(/databases/$(database)/documents/groups/$(groupId)).data.memberUids.hasAny([memberUid]) &&
                                 exists(/databases/$(database)/documents/groups/$(groupId)/joinRequests/$(memberUid))
                               )
@@ -632,9 +695,10 @@ service cloud.firestore {
                             request.resource.data.diff(resource.data).affectedKeys().hasOnly(['role', 'updatedAt']) &&
                             getAfter(/databases/$(database)/documents/groups/$(groupId)).data.createdBy != memberUid)
                            ||
-                           // Case 6: Group creator promotes member to admin or demotes admin to member
-                           (isGroupCreator(groupId) &&
+                           // Case 6: Group leader (creator, or admin if creator left) promotes member to admin or demotes admin to member
+                           (isEffectiveGroupLeader(groupId) &&
                             memberUid != request.auth.uid &&
+                            memberUid != get(/databases/$(database)/documents/groups/$(groupId)).data.createdBy &&
                             request.resource.data.diff(resource.data).affectedKeys().hasOnly(['role', 'updatedAt']) &&
                             (
                               (resource.data.role == 'member' && request.resource.data.role == 'admin') ||
@@ -642,14 +706,13 @@ service cloud.firestore {
                             ))
                          );
 
-        // Allowed when creator deletes/removes member or deletes group, or when member leaves group, or admin kicks regular member or deletes group
+        // Allowed during group deletion by leader, or when member is simultaneously removed from memberUids
         allow delete: if isAuthenticated() && (
-                         isGroupCreator(groupId) ||
-                         request.auth.uid == memberUid ||
-                         (isGroupAdmin(groupId) && (
-                           resource.data.role == 'member' ||
-                           !(get(/databases/$(database)/documents/groups/$(groupId)).data.createdBy in get(/databases/$(database)/documents/groups/$(groupId)).data.memberUids)
-                         ))
+                         isEffectiveGroupLeader(groupId) ||
+                         ((request.auth.uid == memberUid ||
+                           (isGroupAdmin(groupId) && resource.data.role == 'member')) &&
+                          (!existsAfter(/databases/$(database)/documents/groups/$(groupId)) ||
+                           !getAfter(/databases/$(database)/documents/groups/$(groupId)).data.memberUids.hasAny([memberUid])))
                        );
       }
 
@@ -716,24 +779,26 @@ service cloud.firestore {
       // Collection listing / enumeration strictly forbidden to prevent code scraping
       allow list: if false;
 
-      // Only group members or creator can publish an invite
+      // Only group creator/admin (or creator in the same batch creating the group) can publish an invite
       allow create: if isAuthenticated() &&
                        request.resource.data.keys().hasAll(['inviteCode', 'groupId', 'groupName', 'defaultCurrency', 'createdBy', 'createdAt', 'active']) &&
                        request.resource.data.inviteCode == inviteCode &&
                        request.resource.data.createdBy == request.auth.uid &&
                        request.resource.data.active is bool &&
-                       isValidCreationTimestamp(request.resource.data.createdAt);
+                       isValidCreationTimestamp(request.resource.data.createdAt) &&
+                       (isGroupCreatorOrAdmin(request.resource.data.groupId) ||
+                        (existsAfter(/databases/$(database)/documents/groups/$(request.resource.data.groupId)) &&
+                         getAfter(/databases/$(database)/documents/groups/$(request.resource.data.groupId)).data.createdBy == request.auth.uid));
 
       allow update: if isAuthenticated() &&
-                       isGroupMember(resource.data.groupId) &&
+                       isGroupCreatorOrAdmin(resource.data.groupId) &&
                        request.resource.data.groupId == resource.data.groupId &&
+                       request.resource.data.inviteCode == resource.data.inviteCode &&
                        request.resource.data.createdAt == resource.data.createdAt;
 
       allow delete: if isAuthenticated() && (
                        request.auth.uid == resource.data.createdBy ||
-                       isGroupCreator(resource.data.groupId) ||
-                       (isGroupAdmin(resource.data.groupId) &&
-                        !(get(/databases/$(database)/documents/groups/$(resource.data.groupId)).data.createdBy in get(/databases/$(database)/documents/groups/$(resource.data.groupId)).data.memberUids))
+                       isEffectiveGroupLeader(resource.data.groupId)
                      );
     }
 

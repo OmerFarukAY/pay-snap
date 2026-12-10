@@ -250,12 +250,19 @@ fun AddExpenseScreen(
                 }
             }
             SplitMethod.PERCENTAGE -> {
+                var sumPct = 0.0
                 var count = 0
                 for (uid in selectedParticipants) {
-                    val pct = pctInputs[uid].orEmpty().toDoubleOrNull() ?: 0.0
-                    if (pct > 0.0) count++ else if (pct < 0.0) return@run errNeg
+                    val pct = pctInputs[uid].orEmpty().trim().replace(',', '.').toDoubleOrNull() ?: 0.0
+                    if (pct > 0.0) {
+                        sumPct += pct
+                        count++
+                    } else if (pct < 0.0) return@run errNeg
                 }
                 if (count > 20) return@run errTooManyParticipants
+                if (abs(sumPct - 100.0) > 0.1) {
+                    return@run stringResource(R.string.error_invalid_percentage_sum)
+                }
             }
             SplitMethod.EQUAL -> {
                 if (selectedParticipants.size > 20) return@run errTooManyParticipants
@@ -290,13 +297,18 @@ fun AddExpenseScreen(
     val errSelectPayer = stringResource(R.string.error_select_payer)
     val errAtLeastOneShare = stringResource(R.string.error_at_least_one_participant_share)
 
+    val draftExpenseId = remember(initialExpense?.id) {
+        initialExpense?.id ?: UUID.randomUUID().toString()
+    }
+
     fun submit() {
+        if (isSubmitting) return
         val totalMinor = currency.parseToMinor(amountText) ?: 0L
         if (totalMinor <= 0L) {
             errorMessage = errValidAmount
             return
         }
-        val title = titleText.trim()
+        val title = titleText.trim().take(100)
         if (title.isEmpty()) {
             errorMessage = errEnterTitle
             return
@@ -372,7 +384,7 @@ fun AddExpenseScreen(
                 SplitMethod.PERCENTAGE -> {
                     val pcts = LinkedHashMap<String, Double>()
                     for (uid in selectedParticipants) {
-                        val pct = pctInputs[uid].orEmpty().trim().toDoubleOrNull() ?: 0.0
+                        val pct = pctInputs[uid].orEmpty().trim().replace(',', '.').toDoubleOrNull() ?: 0.0
                         if (pct > 0.0) pcts[uid] = pct
                         else if (pct < 0.0) {
                             errorMessage = errNeg
@@ -404,10 +416,10 @@ fun AddExpenseScreen(
         val removedCount = originalCount - finalParticipants.size
         val now = Date()
         val expense = ExpenseModel(
-            id = initialExpense?.id ?: UUID.randomUUID().toString(),
+            id = draftExpenseId,
             groupId = group.id,
             title = title,
-            notes = notesText.trim().takeIf { it.isNotEmpty() },
+            notes = notesText.trim().take(300).takeIf { it.isNotEmpty() },
             category = category,
             currency = currency.code,
             totalMinor = totalMinor,
@@ -421,9 +433,9 @@ fun AddExpenseScreen(
             updatedAt = now,
         )
 
+        errorMessage = null
+        isSubmitting = true
         scope.launch {
-            errorMessage = null
-            isSubmitting = true
             try {
                 onSaveExpense(expense, initialExpense != null)
                 AppHaptics.medium(view)
@@ -433,6 +445,8 @@ fun AddExpenseScreen(
                     )
                 }
                 onDismiss(true)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
             } catch (e: Throwable) {
                 errorMessage = context.localizedErrorMessage(e)
             } finally {
@@ -448,7 +462,7 @@ fun AddExpenseScreen(
         topBar = {
             TopAppBar(
                 navigationIcon = {
-                    IconButton(onClick = { onDismiss(false) }) {
+                    IconButton(onClick = { onDismiss(false) }, enabled = !isSubmitting) {
                         Icon(
                             imageVector = Icons.Rounded.Close,
                             contentDescription = stringResource(R.string.close_button_tooltip),
@@ -465,7 +479,7 @@ fun AddExpenseScreen(
                 },
                 actions = {
                     TextButton(
-                        enabled = !isSubmitting,
+                        enabled = !isSaveDisabled,
                         onClick = { submit() },
                     ) {
                         if (isSubmitting) {

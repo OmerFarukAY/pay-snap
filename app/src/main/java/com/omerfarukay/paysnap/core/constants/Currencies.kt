@@ -1,5 +1,6 @@
 package com.omerfarukay.paysnap.core.constants
 
+import java.util.Locale
 import kotlin.math.abs
 
 /**
@@ -63,12 +64,15 @@ data class Currency(
     fun parseToMinor(input: String): Long? {
         val clean = input.trim().replace(',', '.')
         if (clean.isEmpty()) return null
+        // Reject explicit signs (including "-0.50" and "+12.50")
+        if (clean.startsWith('-') || clean.startsWith('+')) return null
 
         val parts = clean.split('.')
         if (parts.size > 2) return null
 
-        val major = parts[0].toLongOrNull() ?: return null
-        if (major < 0L) return null
+        val majorPart = parts[0]
+        if (majorPart.isEmpty() || majorPart.any { !it.isDigit() }) return null
+        val major = majorPart.toLongOrNull() ?: return null
 
         if (minorUnitDigits == 0) {
             if (parts.size > 1) return null
@@ -77,16 +81,21 @@ data class Currency(
 
         var minor = 0L
         if (parts.size == 2) {
-            var fraction = parts[1]
+            val rawFraction = parts[1]
+            if (rawFraction.any { !it.isDigit() }) return null
+            var fraction = rawFraction
             if (fraction.length > minorUnitDigits) {
                 fraction = fraction.substring(0, minorUnitDigits)
             }
             fraction = fraction.padEnd(minorUnitDigits, '0')
             minor = fraction.toLongOrNull() ?: return null
-            if (minor < 0L) return null
         }
 
-        return (major * divisor) + minor
+        return try {
+            Math.addExact(Math.multiplyExact(major, divisor), minor)
+        } catch (_: ArithmeticException) {
+            null
+        }
     }
 
     override fun equals(other: Any?): Boolean =
@@ -176,8 +185,8 @@ data class Currency(
             languageCode: String,
             countryCode: String? = null,
         ): Currency {
-            val lang = languageCode.lowercase()
-            val country = countryCode?.uppercase()
+            val lang = languageCode.lowercase(Locale.ROOT)
+            val country = countryCode?.uppercase(Locale.ROOT)
 
             if (lang == "tr") return tryCurrency
             if (lang == "es" || lang == "fr" || lang == "it") return eurCurrency
@@ -195,13 +204,15 @@ data class Currency(
         }
 
         fun fromCode(code: String?): Currency {
-            if (code == null) return usdCurrency
-            val upper = code.trim().uppercase()
+            if (code.isNullOrBlank()) return usdCurrency
+            val upper = code.trim().uppercase(Locale.ROOT)
             return supportedCurrencies.firstOrNull { it.code == upper } ?: Currency(
                 code = upper,
                 symbol = upper,
                 name = upper,
-                minorUnitDigits = 2,
+                minorUnitDigits = runCatching {
+                    java.util.Currency.getInstance(upper).defaultFractionDigits.coerceAtLeast(0)
+                }.getOrDefault(2),
                 symbolOnLeft = false,
             )
         }

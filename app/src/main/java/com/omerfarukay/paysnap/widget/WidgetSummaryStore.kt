@@ -69,6 +69,10 @@ object WidgetSummaryStore {
             if (groups.isEmpty()) {
                 prefs[KEY_ACTIVE_GROUP_ID] = ""
                 prefs[KEY_ACTIVE_GROUP_NAME] = ""
+                prefs[KEY_CURRENCY_CODE] = "TRY"
+                prefs[KEY_USER_NET_MINOR] = 0L
+                prefs[KEY_TOTAL_SPENDING_MINOR] = 0L
+                prefs[KEY_PENDING_TRANSFERS] = 0
                 prefs[KEY_HAS_SNAPSHOT] = 0
             } else if (stillExists == null) {
                 val fallback = groups.first()
@@ -105,5 +109,12 @@ object WidgetSummaryStore {
             prefs[KEY_HAS_SNAPSHOT] = 1
         }
         runCatching { PaySnapSummaryWidget().updateAll(context) }
+    }
+
+    suspend fun clear(context: Context) {
+        runCatching {
+            context.widgetSummaryDataStore.edit { prefs -> prefs.clear() }
+            PaySnapSummaryWidget().updateAll(context)
+        }
     }
 }

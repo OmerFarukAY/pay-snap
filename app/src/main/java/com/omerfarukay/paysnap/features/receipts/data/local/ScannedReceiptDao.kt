@@ -42,6 +42,16 @@ interface ScannedReceiptDao {
     @Query("SELECT * FROM scanned_receipts WHERE groupId = :groupId ORDER BY createdAtEpochMs DESC")
     fun observeByGroupId(groupId: String): Flow<List<ScannedReceiptWithItems>>
 
+    @Transaction
+    @Query("SELECT * FROM scanned_receipts WHERE groupId = :groupId")
+    suspend fun getByGroupId(groupId: String): List<ScannedReceiptWithItems>
+
     @Query("DELETE FROM scanned_receipts WHERE expenseId = :expenseId")
     suspend fun deleteByExpenseId(expenseId: String)
+
+    @Query("DELETE FROM scanned_receipts WHERE groupId = :groupId")
+    suspend fun deleteByGroupId(groupId: String)
+
+    @Query("DELETE FROM scanned_receipts")
+    suspend fun deleteAll()
 }

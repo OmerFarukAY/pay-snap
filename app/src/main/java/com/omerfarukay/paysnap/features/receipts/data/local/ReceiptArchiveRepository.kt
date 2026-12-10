@@ -38,10 +38,36 @@ class ReceiptArchiveRepository @Inject constructor(
 
     suspend fun deleteReceiptForExpense(expenseId: String) = withContext(Dispatchers.IO) {
         val existing = dao.getByExpenseId(expenseId)
-        existing?.receipt?.imagePath?.let { path ->
-            runCatching { File(path).takeIf { it.exists() }?.delete() }
-        }
         dao.deleteByExpenseId(expenseId)
+        existing?.receipt?.imagePath?.let { deleteArchiveFileSafely(it) }
+    }
+
+    suspend fun deleteReceiptsForGroup(groupId: String) = withContext(Dispatchers.IO) {
+        val existing = dao.getByGroupId(groupId)
+        dao.deleteByGroupId(groupId)
+        existing.forEach { item ->
+            item.receipt.imagePath?.let { deleteArchiveFileSafely(it) }
+        }
+    }
+
+    suspend fun clearAllLocalReceipts() = withContext(Dispatchers.IO) {
+        runCatching { dao.deleteAll() }
+        runCatching {
+            File(context.filesDir, "receipts_archive").takeIf { it.exists() }?.deleteRecursively()
+        }
+        runCatching {
+            File(context.cacheDir, "receipts").takeIf { it.exists() }?.deleteRecursively()
+        }
+    }
+
+    private fun deleteArchiveFileSafely(path: String) {
+        runCatching {
+            val archiveRoot = File(context.filesDir, "receipts_archive").canonicalFile
+            val target = File(path).canonicalFile
+            if (target.path.startsWith(archiveRoot.path + File.separator) && target.exists()) {
+                target.delete()
+            }
+        }
     }
 
     private fun persistReceiptPhoto(expenseId: String, sourceUri: Uri): String? {

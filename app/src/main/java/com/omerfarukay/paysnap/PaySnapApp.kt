@@ -104,12 +104,14 @@ fun PaySnapApp(
                                     },
                                 )
                             }
-                            else -> AuthenticatedNavGraph(
-                                currentUser = profile,
-                                authViewModel = authViewModel,
-                                widgetCommand = widgetCommand,
-                                onWidgetCommandConsumed = onWidgetCommandConsumed,
-                            )
+                            else -> androidx.compose.runtime.key(profile.uid) {
+                                AuthenticatedNavGraph(
+                                    currentUser = profile,
+                                    authViewModel = authViewModel,
+                                    widgetCommand = widgetCommand,
+                                    onWidgetCommandConsumed = onWidgetCommandConsumed,
+                                )
+                            }
                         }
                     }
                 }
@@ -224,6 +226,9 @@ private fun AuthenticatedNavGraph(
                     },
                     onRecordSettlement = { record ->
                         settlementViewModel.recordSettlement(record)
+                    },
+                    onDeleteSettlement = { groupId, settlementId ->
+                        settlementViewModel.deleteSettlement(groupId, settlementId)
                     },
                 )
             }

@@ -28,9 +28,13 @@ data class ReceiptItem(
 
     companion object {
         fun formatKurus(kurus: Long): String {
-            val lira = kurus / 100
-            val kurusPart = kotlin.math.abs(kurus % 100)
-            return String.format(Locale.getDefault(), "%,d.%02d ₺", lira, kurusPart)
+            val isNegative = kurus < 0L
+            val absKurus = if (kurus == Long.MIN_VALUE) Long.MAX_VALUE else kotlin.math.abs(kurus)
+            val lira = absKurus / 100L
+            val kurusPart = absKurus % 100L
+            val sign = if (isNegative) "-" else ""
+            val formattedLira = String.format(Locale.US, "%,d", lira)
+            return "$sign$formattedLira.${"%02d".format(Locale.US, kurusPart)} ₺"
         }
     }
 }

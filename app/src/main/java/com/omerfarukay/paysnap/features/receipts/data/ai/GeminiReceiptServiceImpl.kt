@@ -42,6 +42,7 @@ import kotlin.coroutines.resumeWithException
  */
 class GeminiReceiptServiceImpl(
     private val context: Context,
+    private val consentManager: CloudAiConsentManager = CloudAiConsentManager(context),
     private val client: OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(10, TimeUnit.SECONDS)
         .readTimeout(30, TimeUnit.SECONDS)
@@ -55,6 +56,9 @@ class GeminiReceiptServiceImpl(
         imageBytes: ByteArray?,
         rawOcrText: String
     ): Result<AiCorrectionResult> {
+        if (!consentManager.isConsented()) {
+            return Result.failure(SecurityException("Cloud AI consent is required."))
+        }
         val apiKey = BuildConfig.GEMINI_API_KEY.trim()
         if (apiKey.isBlank()) {
             return Result.failure(IllegalStateException("AI için API anahtarı tanımlı değil (local.properties)."))
@@ -79,6 +83,9 @@ class GeminiReceiptServiceImpl(
         totalKurus: Long,
         merchantName: String?
     ): Result<String> {
+        if (!consentManager.isConsented()) {
+            return Result.failure(SecurityException("Cloud AI consent is required."))
+        }
         val apiKey = BuildConfig.GEMINI_API_KEY.trim()
         if (apiKey.isBlank()) {
             return Result.failure(IllegalStateException("AI için API anahtarı tanımlı değil."))

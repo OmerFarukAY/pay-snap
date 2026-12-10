@@ -149,4 +149,40 @@ class ScannedReceiptDaoTest {
         assertEquals(1, loaded.sortedItems.size)
         assertEquals("Updated Item", loaded.sortedItems.first().name)
     }
+
+    @Test
+    fun deleteByGroupId_removesOnlyTargetGroupReceipts() = runBlocking {
+        dao.upsertReceiptWithItems(
+            sampleReceipt("exp_g1_a", groupId = "g1"),
+            listOf(sampleItem("i_g1", "exp_g1_a", 0, "Coffee", 10000L)),
+        )
+        dao.upsertReceiptWithItems(
+            sampleReceipt("exp_g2_a", groupId = "g2"),
+            listOf(sampleItem("i_g2", "exp_g2_a", 0, "Tea", 5000L)),
+        )
+
+        dao.deleteByGroupId("g1")
+
+        assertEquals(0, dao.getByGroupId("g1").size)
+        assertEquals(1, dao.getByGroupId("g2").size)
+    }
+
+    @Test
+    fun deleteAll_clearsAllReceiptsForSignOut() = runBlocking {
+        dao.upsertReceiptWithItems(
+            sampleReceipt("exp_a", groupId = "g1"),
+            listOf(sampleItem("ia", "exp_a", 0, "A", 1000L)),
+        )
+        dao.upsertReceiptWithItems(
+            sampleReceipt("exp_b", groupId = "g2"),
+            listOf(sampleItem("ib", "exp_b", 0, "B", 2000L)),
+        )
+
+        dao.deleteAll()
+
+        assertNull(dao.getByExpenseId("exp_a"))
+        assertNull(dao.getByExpenseId("exp_b"))
+        assertEquals(0, dao.getByGroupId("g1").size)
+        assertEquals(0, dao.getByGroupId("g2").size)
+    }
 }

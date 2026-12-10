@@ -47,6 +47,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -124,16 +125,22 @@ fun ReceiptItemSplitScreen(
         activeMembers.associate { it.uid to it.displayName }
     }
 
-    val snapshotResult = remember(confirmedReceipt) {
+    val rawSnapshotResult = remember(confirmedReceipt) {
         runCatching { ConfirmedReceiptSplitAdapter.adapt(confirmedReceipt) }
     }
-    val snapshot = snapshotResult.getOrNull()
+    val rawSnapshot = rawSnapshotResult.getOrNull()
 
     var currency by remember {
         mutableStateOf(Currency.fromCode(initialCurrencyCode ?: group.defaultCurrency))
     }
+
+    // Rescale 2-decimal receipt kurus into the active currency's minor unit (e.g. JPY minorUnitDigits == 0)
+    val snapshot = remember(rawSnapshot, currency) {
+        rawSnapshot?.let { snap -> scaleSnapshotForCurrency(snap, currency) }
+    }
+
     var titleText by remember {
-        mutableStateOf(confirmedReceipt.merchantName?.trim().orEmpty().ifBlank { "Receipt" })
+        mutableStateOf(confirmedReceipt.merchantName?.trim().orEmpty().ifBlank { "Receipt" }.take(100))
     }
     var category by remember { mutableStateOf(ExpenseCategory.FOOD) }
     var payerUid by remember(activeMembers) {
@@ -146,6 +153,13 @@ fun ReceiptItemSplitScreen(
     var tipText by remember { mutableStateOf("") }
     var isSaving by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
+    val pendingExpenseId = remember(rawSnapshot) { UUID.randomUUID().toString() }
+
+    LaunchedEffect(currency.minorUnitDigits) {
+        if (currency.minorUnitDigits == 0 && (tipText.contains('.') || tipText.contains(','))) {
+            tipText = tipText.replace(',', '.').substringBefore('.')
+        }
+    }
 
     // Per-item assigned member UIDs; default every item to split equally across all active members
     val itemAssignments = remember(snapshot, activeMembers) {
@@ -205,9 +219,10 @@ fun ReceiptItemSplitScreen(
     val savedToastText = stringResource(R.string.receipt_saved_toast)
 
     fun saveExpense() {
+        if (isSaving) return
         val snap = snapshot ?: return
         val summary = financialSummary ?: return
-        val cleanTitle = titleText.trim()
+        val cleanTitle = titleText.trim().take(100)
         if (cleanTitle.isEmpty()) {
             errorMessage = context.getString(R.string.error_enter_expense_title)
             return
@@ -228,8 +243,11 @@ fun ReceiptItemSplitScreen(
             return
         }
 
+        isSaving = true
+        errorMessage = null
+
         val now = Date()
-        val expenseId = UUID.randomUUID().toString()
+        val expenseId = pendingExpenseId
         val notesSummary = buildString {
             append("${snap.lineItems.size} items")
             if (snap.discountKurus > 0L) {
@@ -280,7 +298,9 @@ fun ReceiptItemSplitScreen(
             adjustmentMinor = tipMinor,
             adjustmentLabel = if (tipMinor > 0L) context.getString(R.string.receipt_split_adjustments) else null,
             finalTotalMinor = finalTotal,
-            detectedTotalMinor = confirmedReceipt.detectedTotalKurus,
+            detectedTotalMinor = confirmedReceipt.detectedTotalKurus?.let {
+                scaleKurusToCurrencyMinor(it, currency)
+            },
             imagePath = null,
             aiInsightNote = confirmedReceipt.aiInsightNote,
             createdAtEpochMs = now.time,
@@ -288,8 +308,6 @@ fun ReceiptItemSplitScreen(
         )
 
         scope.launch {
-            isSaving = true
-            errorMessage = null
             try {
                 onSaveReceiptExpense(
                     expense,
@@ -299,6 +317,8 @@ fun ReceiptItemSplitScreen(
                 AppHaptics.medium(view)
                 ToastManager.showSuccess(savedToastText)
                 onSaved()
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
             } catch (e: Throwable) {
                 errorMessage = context.localizedErrorMessage(e)
             } finally {
@@ -312,7 +332,7 @@ fun ReceiptItemSplitScreen(
         topBar = {
             TopAppBar(
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
+                    IconButton(onClick = onBack, enabled = !isSaving) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
                             contentDescription = stringResource(R.string.common_back),
@@ -667,4 +687,57 @@ fun ReceiptItemSplitScreen(
             }
         }
     }
+}
+
+/**
+ * Converts a 2-decimal receipt kurus value (divisor = 100) into [targetCurrency]'s minor units
+ * using half-up rounding when downscaling (e.g. JPY minorUnitDigits == 0: 500_00L -> 500L).
+ */
+internal fun scaleKurusToCurrencyMinor(kurus: Long, targetCurrency: Currency): Long {
+    val digits = targetCurrency.minorUnitDigits
+    if (digits == 2) return kurus
+    return if (digits < 2) {
+        var factor = 1L
+        repeat(2 - digits) { factor *= 10L }
+        val half = factor / 2L
+        if (kurus >= 0L) (kurus + half) / factor else (kurus - half) / factor
+    } else {
+        var factor = 1L
+        repeat(digits - 2) { factor *= 10L }
+        Math.multiplyExact(kurus, factor)
+    }
+}
+
+internal fun scaleSnapshotForCurrency(
+    snapshot: com.omerfarukay.paysnap.features.receipts.domain.receiptsplit.ReceiptSplitSnapshot,
+    targetCurrency: Currency,
+): com.omerfarukay.paysnap.features.receipts.domain.receiptsplit.ReceiptSplitSnapshot {
+    if (targetCurrency.minorUnitDigits == 2) return snapshot
+    val scaledItems = snapshot.lineItems.map { item ->
+        val scaledPrice = scaleKurusToCurrencyMinor(item.totalPriceKurus, targetCurrency).coerceAtLeast(1L)
+        com.omerfarukay.paysnap.features.receipts.domain.calculator.SplitLineItem(
+            id = item.id,
+            name = item.name,
+            quantity = item.quantity,
+            totalPriceKurus = scaledPrice,
+        )
+    }
+    val scaledGross = scaledItems.sumOf { it.totalPriceKurus }
+    val scaledDiscount = scaleKurusToCurrencyMinor(snapshot.discountKurus, targetCurrency)
+        .coerceIn(0L, scaledGross)
+    val scaledNet = (scaledGross - scaledDiscount).coerceAtLeast(0L)
+    val scaledDetected = snapshot.detectedTotalKurus?.let { scaleKurusToCurrencyMinor(it, targetCurrency) }
+    return com.omerfarukay.paysnap.features.receipts.domain.receiptsplit.ReceiptSplitSnapshot(
+        lineItems = scaledItems,
+        totalKurus = scaledNet,
+        detectedTotalKurus = scaledDetected,
+        sourceIsTotalMatched = snapshot.sourceIsTotalMatched,
+        confidenceWarningItemIds = snapshot.confidenceWarningItemIds,
+        totalWarnings = snapshot.totalWarnings,
+        merchantName = snapshot.merchantName,
+        aiInsightNote = snapshot.aiInsightNote,
+        discountKurus = scaledDiscount,
+        discountLabel = snapshot.discountLabel,
+        grossTotalKurus = scaledGross,
+    )
 }

@@ -150,8 +150,8 @@ class GroupsViewModel @Inject constructor(
         }
         return groupRepository.watchGroupMembers(group.id)
             .flatMapLatest { members ->
-                val isAdmin = members.any { it.uid == currentUserId && !it.hasLeft && it.isAdmin }
-                if (isAdmin) {
+                val isAdminOrOwner = members.any { it.uid == currentUserId && !it.hasLeft && (it.isAdmin || it.isOwner) }
+                if (isAdminOrOwner) {
                     groupRepository.watchGroupJoinRequests(group.id).map { it.size }
                 } else {
                     flowOf(0)

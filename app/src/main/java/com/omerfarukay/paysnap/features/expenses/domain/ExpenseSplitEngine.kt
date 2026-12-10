@@ -14,14 +14,15 @@ object ExpenseSplitEngine {
         totalMinor: Long,
         participantUids: List<String>,
     ): Map<String, Long> {
-        if (participantUids.isEmpty() || totalMinor <= 0L) return emptyMap()
+        val uniqueUids = participantUids.distinct()
+        if (uniqueUids.isEmpty() || totalMinor <= 0L) return emptyMap()
 
-        val count = participantUids.size.toLong()
+        val count = uniqueUids.size.toLong()
         val base = totalMinor / count
         val remainder = totalMinor % count
 
-        val splits = LinkedHashMap<String, Long>(participantUids.size)
-        participantUids.forEachIndexed { index, uid ->
+        val splits = LinkedHashMap<String, Long>(uniqueUids.size)
+        uniqueUids.forEachIndexed { index, uid ->
             val extra = if (index.toLong() < remainder) 1L else 0L
             splits[uid] = base + extra
         }
@@ -34,27 +35,50 @@ object ExpenseSplitEngine {
     ): Map<String, Long> {
         if (percentages.isEmpty() || totalMinor <= 0L) return emptyMap()
 
-        val totalPct = percentages.values.sum()
-        if (abs(totalPct - 100.0) > 0.1) {
+        var totalPct = 0.0
+        for ((_, pct) in percentages) {
+            if (!pct.isFinite() || pct < 0.0) {
+                throw AppException(
+                    message = "Percentages must be non-negative finite numbers.",
+                    code = "invalid-percentage-value",
+                )
+            }
+            totalPct += pct
+        }
+        if (!totalPct.isFinite() || abs(totalPct - 100.0) > 0.1) {
             throw AppException(
                 message = "The sum of all percentages must equal 100%.",
                 code = "invalid-percentage-sum",
             )
         }
 
-        val splits = LinkedHashMap<String, Long>(percentages.size)
-        var sumAllocated = 0L
+        // Largest-remainder (Hamilton) allocation normalized by totalPct:
+        // guarantees non-negative shares and exact conservation of totalMinor.
+        data class Entry(val uid: String, val floorAmt: Long, val frac: Double)
 
+        val entries = ArrayList<Entry>(percentages.size)
+        var sumFloors = 0L
         for ((uid, pct) in percentages) {
-            val amount = (totalMinor * pct / 100.0).roundToLong()
-            splits[uid] = amount
-            sumAllocated += amount
+            val exact = totalMinor.toDouble() * (pct / totalPct)
+            val floorAmt = kotlin.math.floor(exact).toLong().coerceAtLeast(0L)
+            entries.add(Entry(uid, floorAmt, exact - floorAmt))
+            sumFloors += floorAmt
         }
 
-        val diff = totalMinor - sumAllocated
-        if (diff != 0L && splits.isNotEmpty()) {
-            val firstKey = splits.keys.first()
-            splits[firstKey] = (splits[firstKey] ?: 0L) + diff
+        val remainder = (totalMinor - sumFloors).coerceAtLeast(0L)
+        val sortedForExtra = entries.indices.sortedByDescending { entries[it].frac }
+        val extras = LongArray(entries.size)
+        var rem = remainder
+        var idx = 0
+        while (rem > 0L && sortedForExtra.isNotEmpty()) {
+            extras[sortedForExtra[idx % sortedForExtra.size]] += 1L
+            rem--
+            idx++
+        }
+
+        val splits = LinkedHashMap<String, Long>(entries.size)
+        entries.forEachIndexed { i, entry ->
+            splits[entry.uid] = entry.floorAmt + extras[i]
         }
 
         return splits
@@ -84,7 +108,14 @@ object ExpenseSplitEngine {
                     code = "negative-payer-amount",
                 )
             }
-            sumPayers += value
+            sumPayers = try {
+                Math.addExact(sumPayers, value)
+            } catch (_: ArithmeticException) {
+                throw AppException(
+                    message = "Payer amounts overflow supported limit.",
+                    code = "invalid-amount",
+                )
+            }
         }
         if (sumPayers != totalMinor) {
             throw AppException(
@@ -112,7 +143,14 @@ object ExpenseSplitEngine {
                     code = "negative-split-amount",
                 )
             }
-            sumSplits += value
+            sumSplits = try {
+                Math.addExact(sumSplits, value)
+            } catch (_: ArithmeticException) {
+                throw AppException(
+                    message = "Participant allocations overflow supported limit.",
+                    code = "invalid-amount",
+                )
+            }
         }
         if (sumSplits != totalMinor) {
             throw AppException(

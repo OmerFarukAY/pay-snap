@@ -17,16 +17,20 @@ import com.omerfarukay.paysnap.features.auth.domain.AccountDeletionService
 import com.omerfarukay.paysnap.features.auth.domain.OwnedGroupBlock
 import com.omerfarukay.paysnap.features.auth.domain.UserProfile
 import com.omerfarukay.paysnap.features.groups.data.GroupRepository
+import com.omerfarukay.paysnap.features.receipts.data.ai.CloudAiConsentManager
+import com.omerfarukay.paysnap.features.receipts.data.local.ReceiptArchiveRepository
 import com.omerfarukay.paysnap.features.settings.data.PreferencesRepository
+import com.omerfarukay.paysnap.widget.WidgetSummaryStore
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
-import kotlinx.coroutines.withTimeout
 import java.util.Date
+import java.util.Locale
 import javax.inject.Inject
 
 data class AuthUiState(
@@ -42,11 +46,14 @@ data class AuthUiState(
 
 @HiltViewModel
 class AuthViewModel @Inject constructor(
+    @ApplicationContext private val appContext: Context,
     private val authRepository: AuthRepository,
     private val groupRepository: GroupRepository,
     private val accountDeletionService: AccountDeletionService,
     private val preferencesRepository: PreferencesRepository,
     private val firebaseProvider: FirebaseProvider,
+    private val receiptArchiveRepository: ReceiptArchiveRepository,
+    private val cloudAiConsentManager: CloudAiConsentManager,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(AuthUiState())
@@ -57,6 +64,9 @@ class AuthViewModel @Inject constructor(
 
     @Volatile
     private var isSwitchingAccount = false
+
+    @Volatile
+    private var isCreatingProfile = false
 
     private var userDocListener: ListenerRegistration? = null
 
@@ -85,11 +95,18 @@ class AuthViewModel @Inject constructor(
         }
         viewModelScope.launch {
             authRepository.authStateChanges.collect { uid ->
-                if (isSwitchingAccount) return@collect
+                if (isSwitchingAccount || isCreatingProfile) return@collect
                 attachUserDocDeletionWatcher(uid)
                 refreshProfileInternal()
             }
         }
+    }
+
+    private suspend fun clearAllLocalUserData() {
+        groupRepository.clearCache()
+        runCatching { receiptArchiveRepository.clearAllLocalReceipts() }
+        runCatching { cloudAiConsentManager.revokeConsent() }
+        runCatching { WidgetSummaryStore.clear(appContext) }
     }
 
     private fun attachUserDocDeletionWatcher(uid: String?) {
@@ -101,12 +118,16 @@ class AuthViewModel @Inject constructor(
         userDocListener = firestore.collection("users")
             .document(uid)
             .addSnapshotListener { snapshot, _ ->
-                if (snapshot != null && !snapshot.exists() &&
+                val isRemotelyDeleted = snapshot != null &&
+                    (!snapshot.exists() || snapshot.getString("status") == "deleted")
+                if (isRemotelyDeleted &&
                     _uiState.value.profile?.uid == uid &&
                     !isDeletingFullAccount &&
-                    !isSwitchingAccount
+                    !isSwitchingAccount &&
+                    !isCreatingProfile
                 ) {
                     viewModelScope.launch {
+                        clearAllLocalUserData()
                         authRepository.signOut()
                         refreshProfileInternal()
                     }
@@ -139,37 +160,45 @@ class AuthViewModel @Inject constructor(
                 code = "invalid-name",
             )
         }
-        val uid = authRepository.ensureAnonymousUser()
-        val now = Date()
-        val locale = LocaleManager.systemLocale()
-        val defaultCurr = Currency.getDefaultCurrencyForLocale(locale.language, locale.country).code
-        val defaultLang = locale.language.lowercase().ifEmpty { "en" }
+        isCreatingProfile = true
+        try {
+            val uid = authRepository.ensureAnonymousUser()
+            val now = Date()
+            val locale = LocaleManager.systemLocale()
+            val defaultCurr = Currency.getDefaultCurrencyForLocale(locale.language, locale.country).code
+            val defaultLang = locale.language.lowercase(Locale.ROOT).ifEmpty { "en" }
 
-        val newProfile = UserProfile(
-            uid = uid,
-            displayName = trimmed,
-            preferredCurrency = preferredCurrency ?: defaultCurr,
-            languageCode = languageCode ?: defaultLang,
-            createdAt = now,
-            updatedAt = now,
-        )
-        authRepository.saveUserProfile(newProfile)
-        _uiState.update {
-            it.copy(
-                isLoading = false,
-                profile = newProfile,
-                isAnonymous = authRepository.isAnonymous,
-                linkedProviderIds = authRepository.linkedProviderIds,
-                currentEmail = authRepository.currentEmail,
+            val newProfile = UserProfile(
+                uid = uid,
+                displayName = trimmed,
+                preferredCurrency = preferredCurrency ?: defaultCurr,
+                languageCode = languageCode ?: defaultLang,
+                createdAt = now,
+                updatedAt = now,
             )
+            authRepository.saveUserProfile(newProfile)
+            attachUserDocDeletionWatcher(uid)
+            _uiState.update {
+                it.copy(
+                    isLoading = false,
+                    profile = newProfile,
+                    isAnonymous = authRepository.isAnonymous,
+                    linkedProviderIds = authRepository.linkedProviderIds,
+                    currentEmail = authRepository.currentEmail,
+                )
+            }
+        } finally {
+            isCreatingProfile = false
         }
     }
 
     suspend fun signInWithGoogle(activityContext: Context) {
         if (_uiState.value.isGoogleSigningIn) return
         _uiState.update { it.copy(isGoogleSigningIn = true) }
+        isCreatingProfile = true
         try {
             authRepository.signInWithGoogle(activityContext)
+            attachUserDocDeletionWatcher(authRepository.currentUid)
             refreshProfileInternal()
         } catch (e: AuthCancelledException) {
             cleanupOrphanedOAuthSession()
@@ -178,6 +207,7 @@ class AuthViewModel @Inject constructor(
             cleanupOrphanedOAuthSession()
             throw e
         } finally {
+            isCreatingProfile = false
             _uiState.update { it.copy(isGoogleSigningIn = false) }
         }
     }
@@ -210,7 +240,7 @@ class AuthViewModel @Inject constructor(
     }
 
     suspend fun updatePreferredCurrency(currencyCode: String) {
-        val code = currencyCode.trim().uppercase()
+        val code = currencyCode.trim().uppercase(Locale.ROOT)
         val current = _uiState.value.profile
         runCatching { authRepository.updatePreferredCurrency(code) }
         if (current != null) {
@@ -251,22 +281,29 @@ class AuthViewModel @Inject constructor(
         try {
             val uid = authRepository.currentUid
             if (uid != null) {
-                accountDeletionService.cleanupUserGroups(uid)
-                firebaseProvider.firestoreOrNull?.let { fs ->
-                    runCatching {
-                        withTimeout(3000L) {
-                            fs.collection("users").document(uid).delete().await()
-                        }
-                    }.onFailure {
-                        Log.w(TAG, "Firestore hard-delete warning: ${it.message}")
-                    }
+                // Verify ownership blocks BEFORE deleting any anonymous user data
+                val blocks = accountDeletionService.analyzeOwnershipBlocks(uid)
+                if (blocks.isNotEmpty()) {
+                    throw AppException(
+                        message = "Ownership transfer required before switching accounts.",
+                        code = "ownership-transfer-required",
+                    )
+                }
+                accountDeletionService.cleanupUserGroups(uid = uid, continueOnError = false)
+                runCatching {
+                    authRepository.deleteUserDocument(uid)
+                }.onFailure {
+                    Log.w(TAG, "Firestore user document cleanup warning: ${it.message}")
                 }
             }
+            userDocListener?.remove()
+            userDocListener = null
             runCatching {
                 firebaseProvider.authOrNull?.currentUser?.delete()?.await()
             }
-            groupRepository.clearCache()
+            clearAllLocalUserData()
             authRepository.signInWithExistingCredential(credential)
+            attachUserDocDeletionWatcher(authRepository.currentUid)
             refreshProfileInternal()
         } finally {
             isSwitchingAccount = false
@@ -299,7 +336,9 @@ class AuthViewModel @Inject constructor(
             if (uid != null) {
                 accountDeletionService.executeFullDeletion(uid, activityContext)
             }
-            groupRepository.clearCache()
+            userDocListener?.remove()
+            userDocListener = null
+            clearAllLocalUserData()
             _uiState.update {
                 it.copy(
                     isLoading = false,
@@ -315,7 +354,9 @@ class AuthViewModel @Inject constructor(
     }
 
     suspend fun signOut() {
-        groupRepository.clearCache()
+        userDocListener?.remove()
+        userDocListener = null
+        clearAllLocalUserData()
         authRepository.signOut()
         _uiState.update {
             it.copy(
