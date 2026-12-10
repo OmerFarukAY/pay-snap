@@ -466,7 +466,7 @@ object ReceiptBitmapPreprocessor {
     }
 
     private const val MAX_DESKEW_DEGREES = 35f
-    private const val MAX_ENHANCE_TOTAL_PIXELS = 6_000_000L
+    private const val MAX_ENHANCE_TOTAL_PIXELS = 4_000_000L
 
     /**
      * Pass-2 deskew rotasyonu için güvenli açıyı belirler (3°..35° dışı ise 0f).
@@ -515,6 +515,10 @@ object ReceiptBitmapPreprocessor {
 
             val pixels = IntArray(w * h)
             working.getPixels(pixels, 0, w, 0, 0, w, h)
+            // Ara bitmap'i DSP dizileri ayrılmadan önce serbest bırakarak bellek zirvesini düşür
+            if (working !== source && !working.isRecycled) {
+                working.recycle()
+            }
             val enhancedPixels = enhanceForOcr(pixels, w, h)
             if (enhancedPixels.isEmpty()) {
                 source

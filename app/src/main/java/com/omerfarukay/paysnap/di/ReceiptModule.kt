@@ -27,7 +27,9 @@ object ReceiptModule {
         context,
         PaySnapReceiptDatabase::class.java,
         PaySnapReceiptDatabase.DATABASE_NAME,
-    ).build()
+    )
+        .fallbackToDestructiveMigrationOnDowngrade(dropAllTables = true)
+        .build()
 
     @Provides
     @Singleton

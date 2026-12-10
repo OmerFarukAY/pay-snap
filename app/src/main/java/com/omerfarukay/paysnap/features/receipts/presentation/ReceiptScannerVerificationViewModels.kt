@@ -65,7 +65,6 @@ class ReceiptVerificationViewModel @Inject constructor(
     private val _aiErrorEvent = Channel<String>(Channel.BUFFERED)
     val aiErrorEvent: Flow<String> = _aiErrorEvent.receiveAsFlow()
 
-    private val aiRequestMutex = Mutex()
     private var inFlightAiJob: Job? = null
     private var activeSessionId: String? = null
 
@@ -74,21 +73,34 @@ class ReceiptVerificationViewModel @Inject constructor(
 
     fun initialize(sessionId: String, receipt: ParsedReceipt, imageUri: String?) {
         if (activeSessionId == sessionId) return
+        cancelAiRepair()
         activeSessionId = sessionId
 
         val isSameSavedSession = savedStateHandle.get<String>(KEY_SESSION_ID) == sessionId
         val savedItemsJson: String? = if (isSameSavedSession) savedStateHandle[KEY_ITEMS] else null
-        val savedMerchantName: String? = if (isSameSavedSession) savedStateHandle[KEY_MERCHANT_NAME] else null
-        val savedDetectedTotal: Long? = if (isSameSavedSession) savedStateHandle[KEY_DETECTED_TOTAL] else null
+        val restoredMerchantName: String? = if (isSameSavedSession && savedStateHandle.contains(KEY_MERCHANT_NAME)) {
+            savedStateHandle[KEY_MERCHANT_NAME]
+        } else {
+            receipt.merchantName
+        }
+        val restoredDetectedTotal: Long? = if (isSameSavedSession && savedStateHandle.contains(KEY_DETECTED_TOTAL)) {
+            savedStateHandle[KEY_DETECTED_TOTAL]
+        } else {
+            receipt.detectedTotalKurus
+        }
         val savedImageUri: String? = if (isSameSavedSession) savedStateHandle[KEY_IMAGE_URI] else null
-        val savedInsightNote: String? = if (isSameSavedSession) savedStateHandle[KEY_AI_INSIGHT_NOTE] else null
+        val restoredInsightNote: String? = if (isSameSavedSession && savedStateHandle.contains(KEY_AI_INSIGHT_NOTE)) {
+            savedStateHandle[KEY_AI_INSIGHT_NOTE]
+        } else {
+            receipt.aiInsightNote
+        }
 
         editor = ReceiptEditor(
             ReceiptEditorState(
                 items = savedItemsJson?.let(::deserializeItems) ?: receipt.items,
-                merchantName = savedMerchantName ?: receipt.merchantName,
-                detectedTotalKurus = savedDetectedTotal ?: receipt.detectedTotalKurus,
-                aiInsightNote = savedInsightNote ?: receipt.aiInsightNote,
+                merchantName = restoredMerchantName,
+                detectedTotalKurus = restoredDetectedTotal,
+                aiInsightNote = restoredInsightNote,
             )
         )
         _editorState.value = editor.state
@@ -149,15 +161,19 @@ class ReceiptVerificationViewModel @Inject constructor(
             _showConsentDialog.value = true
             return
         }
-        if (!aiRequestMutex.tryLock()) return
+        if (inFlightAiJob?.isActive == true) return
 
         _isAiLoading.value = true
-        inFlightAiJob = viewModelScope.launch {
+        val launchedJob = viewModelScope.launch {
             try {
                 val imageBytes = imageUriString?.let { uriStr ->
-                    runCatching {
+                    try {
                         ReceiptImagePreparer.prepareImageBytes(getApplication(), Uri.parse(uriStr))
-                    }.getOrNull()
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        null
+                    }
                 }
                 if (imageBytes == null && rawOcrText.isBlank()) {
                     _aiErrorEvent.send("Unable to load receipt image or OCR text for AI repair.")
@@ -176,14 +192,19 @@ class ReceiptVerificationViewModel @Inject constructor(
             } catch (e: Exception) {
                 _aiErrorEvent.send(e.message ?: "Unexpected AI error.")
             } finally {
-                _isAiLoading.value = false
-                if (aiRequestMutex.isLocked) aiRequestMutex.unlock()
+                if (inFlightAiJob == coroutineContext[Job]) {
+                    inFlightAiJob = null
+                    _isAiLoading.value = false
+                }
             }
         }
+        inFlightAiJob = launchedJob
     }
 
     fun cancelAiRepair() {
-        inFlightAiJob?.cancel()
+        val activeJob = inFlightAiJob
+        inFlightAiJob = null
+        activeJob?.cancel()
         _isAiLoading.value = false
     }
 

@@ -2,6 +2,8 @@ package com.omerfarukay.paysnap.widget
 
 import android.content.Context
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -54,9 +56,11 @@ object WidgetActions {
 class PaySnapSummaryWidget : GlanceAppWidget() {
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
-        val summary = runCatching { WidgetSummaryStore.read(context) }.getOrDefault(WidgetSummaryData())
+        val initial = runCatching { WidgetSummaryStore.read(context) }.getOrDefault(WidgetSummaryData())
+        val summaryFlow = WidgetSummaryStore.observe(context)
 
         provideContent {
+            val summary by summaryFlow.collectAsState(initial = initial)
             GlanceTheme {
                 PaySnapWidgetContent(context = context, summary = summary)
             }

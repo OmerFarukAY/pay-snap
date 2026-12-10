@@ -92,7 +92,7 @@ data class ExpenseModel(
 
             val rawTotal = (map["totalMinor"] as? Number)?.toLong() ?: 1L
             val safeTotal = if (rawTotal > 0L) rawTotal else 1L
-            val rawCurrency = (map["currency"] as? String)?.trim()?.uppercase()
+            val rawCurrency = (map["currency"] as? String)?.trim()?.uppercase(java.util.Locale.ROOT)
             val safeCurrency = if (rawCurrency != null && rawCurrency.length == 3) rawCurrency else "TRY"
 
             return ExpenseModel(

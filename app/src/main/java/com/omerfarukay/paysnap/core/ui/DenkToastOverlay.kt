@@ -30,6 +30,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -47,9 +50,20 @@ import kotlinx.coroutines.delay
  * Top-center flat toast overlay mirroring Flutter's toastification ToastHelper.
  */
 @Composable
-fun DenkToastOverlay(modifier: Modifier = Modifier) {
+fun DenkToastOverlay(
+    modifier: Modifier = Modifier,
+    isOfflineBannerVisible: Boolean = false,
+) {
     val toast by ToastManager.currentToast.collectAsStateWithLifecycle()
     val colors = DenkThemeTokens.colors
+
+    // Retain display-only copy (without action lambda) so exit animation plays smoothly without leaking callbacks
+    var displayedToast by remember { mutableStateOf(toast) }
+    if (toast != null) {
+        displayedToast = toast
+    } else if (displayedToast?.onAction != null) {
+        displayedToast = displayedToast?.copy(onAction = null)
+    }
 
     LaunchedEffect(toast?.id) {
         val current = toast ?: return@LaunchedEffect
@@ -61,7 +75,12 @@ fun DenkToastOverlay(modifier: Modifier = Modifier) {
         modifier = modifier
             .fillMaxSize()
             .statusBarsPadding()
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+            .padding(
+                start = 16.dp,
+                end = 16.dp,
+                top = if (isOfflineBannerVisible) 48.dp else 12.dp,
+                bottom = 12.dp,
+            ),
         contentAlignment = Alignment.TopCenter,
     ) {
         AnimatedVisibility(
@@ -69,7 +88,7 @@ fun DenkToastOverlay(modifier: Modifier = Modifier) {
             enter = fadeIn() + slideInVertically(initialOffsetY = { -it }),
             exit = fadeOut() + slideOutVertically(targetOffsetY = { -it }),
         ) {
-            val item = toast ?: return@AnimatedVisibility
+            val item = displayedToast ?: return@AnimatedVisibility
             val (accent, icon) = when (item.type) {
                 ToastType.SUCCESS -> colors.positiveFg to Icons.Rounded.CheckCircle
                 ToastType.ERROR -> colors.negativeFg to Icons.Rounded.Error

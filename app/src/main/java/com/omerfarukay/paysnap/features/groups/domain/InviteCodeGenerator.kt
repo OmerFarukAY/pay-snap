@@ -1,6 +1,7 @@
 package com.omerfarukay.paysnap.features.groups.domain
 
 import java.security.SecureRandom
+import java.util.Locale
 
 /**
  * Helper for generating and sanitizing high-entropy human-friendly invite codes.
@@ -21,7 +22,7 @@ object InviteCodeGenerator {
     }
 
     fun sanitize(input: String): String {
-        var clean = input.trim().uppercase().replace(" ", "").replace("-", "")
+        var clean = input.trim().uppercase(Locale.ROOT).replace(" ", "").replace("-", "")
         if (clean.startsWith("DNK")) {
             clean = clean.substring(3)
         }

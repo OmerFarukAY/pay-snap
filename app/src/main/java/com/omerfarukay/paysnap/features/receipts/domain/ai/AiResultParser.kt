@@ -15,6 +15,7 @@ import kotlin.math.abs
 object AiResultParser {
 
     private const val MAX_STRING_LENGTH = 100
+    private const val MAX_ITEMS = 200
     private const val MAX_PRICE_KURUS = 100_000_000L // 1.000.000,00 ₺ tavan sınır (reddetme)
     private const val MAX_REASONABLE_ITEM_PRICE_KURUS = 100_000_00L // 100.000,00 ₺ üzeri şüpheli
 
@@ -43,18 +44,19 @@ object AiResultParser {
             val cleanJson = extractJsonContent(rawResponse.trim())
             val root = JSONObject(cleanJson)
 
-            val rawMerchant = root.optString("merchantName", "").trim()
+            val rawMerchant = root.optNonNullString("merchantName").trim()
             val merchantName = if (rawMerchant.isNotBlank()) {
                 rawMerchant.take(MAX_STRING_LENGTH)
             } else {
                 null
             }
 
-            val rawTotalText = root.optString("detectedTotalText", "")
-                .ifBlank { root.optString("detectedTotal", "") }
-                .ifBlank { root.optString("totalText", "") }
+            val rawTotalText = root.optNonNullString("detectedTotalText")
+                .ifBlank { root.optNonNullString("detectedTotal") }
+                .ifBlank { root.optNonNullString("totalText") }
             val detectedTotalKurus = if (rawTotalText.isNotBlank()) {
                 ReceiptTextTokenizer.parsePriceKurus(rawTotalText)?.kurus
+                    ?.takeIf { it in 1L..MAX_PRICE_KURUS }
             } else {
                 null
             }
@@ -65,11 +67,12 @@ object AiResultParser {
             }
 
             val candidates = mutableListOf<CandidateAiItem>()
+            val limit = minOf(itemsArray.length(), MAX_ITEMS)
 
-            for (i in 0 until itemsArray.length()) {
+            for (i in 0 until limit) {
                 val itemObj = itemsArray.optJSONObject(i) ?: continue
 
-                val rawName = itemObj.optString("name", "")
+                val rawName = itemObj.optNonNullString("name")
                     .map { ch -> if (Character.isISOControl(ch)) ' ' else ch }
                     .joinToString("")
                     .replace(Regex("""\s+"""), " ")
@@ -78,15 +81,11 @@ object AiResultParser {
                 val name = rawName.take(MAX_STRING_LENGTH).trim()
                 if (name.isBlank()) continue
 
-                val quantity = itemObj.optInt("quantity", -1)
-                // Kural: Geçersiz adetler sessizce yuvarlanmaz, doğrudan reddedilir
-                if (quantity < 1 || quantity > 99) {
-                    continue
-                }
+                val quantity = parseStrictQuantity(itemObj) ?: continue
 
-                val priceText = itemObj.optString("priceText", "")
-                    .ifBlank { itemObj.optString("totalPriceText", "") }
-                    .ifBlank { itemObj.optString("price", "") }
+                val priceText = itemObj.optNonNullString("priceText")
+                    .ifBlank { itemObj.optNonNullString("totalPriceText") }
+                    .ifBlank { itemObj.optNonNullString("price") }
 
                 if (priceText.isBlank()) continue
 
@@ -162,6 +161,33 @@ object AiResultParser {
         } catch (e: Exception) {
             Result.failure(IllegalArgumentException("Yapay zeka yanıtı JSON şemasına uymuyor: ${e.message}", e))
         }
+    }
+
+    private fun JSONObject.optNonNullString(key: String): String {
+        if (isNull(key)) return ""
+        return optString(key, "")
+    }
+
+    /**
+     * Kural: Kesirli (ör. 1.5), string veya 1..99 dışı adetler sessizce yuvarlanmaz; reddedilir.
+     */
+    private fun parseStrictQuantity(itemObj: JSONObject): Int? {
+        if (itemObj.isNull("quantity")) return null
+        val raw = itemObj.opt("quantity") ?: return null
+        val intVal = when (raw) {
+            is Int -> raw
+            is Long -> if (raw in 1L..99L) raw.toInt() else return null
+            is Double -> {
+                if (!raw.isFinite() || raw % 1.0 != 0.0) return null
+                raw.toInt()
+            }
+            is Float -> {
+                if (!raw.isFinite() || raw % 1.0f != 0.0f) return null
+                raw.toInt()
+            }
+            else -> return null
+        }
+        return intVal.takeIf { it in 1..99 }
     }
 
     private fun isUncertaintyPlaceholder(name: String): Boolean {

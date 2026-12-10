@@ -11,7 +11,7 @@ object LocaleManager {
         val locales = if (languageCode.isNullOrBlank() || languageCode == "system") {
             LocaleListCompat.getEmptyLocaleList()
         } else {
-            LocaleListCompat.forLanguageTags(languageCode.lowercase())
+            LocaleListCompat.forLanguageTags(languageCode.lowercase(Locale.ROOT))
         }
         AppCompatDelegate.setApplicationLocales(locales)
     }
@@ -22,7 +22,7 @@ object LocaleManager {
             appLocales[0]?.language
         } else {
             Locale.getDefault().language
-        }?.lowercase()
+        }?.lowercase(Locale.ROOT)
         return if (lang != null && lang in supportedLanguageCodes) lang else "en"
     }
 

@@ -79,7 +79,9 @@ class AuthViewModel @Inject constructor(
         viewModelScope.launch {
             preferencesRepository.languageCodeFlow.collect { lang ->
                 _uiState.update { it.copy(languageCode = lang) }
-                LocaleManager.applyLanguage(lang)
+                if (!lang.isNullOrBlank()) {
+                    LocaleManager.applyLanguage(lang)
+                }
             }
         }
         viewModelScope.launch {

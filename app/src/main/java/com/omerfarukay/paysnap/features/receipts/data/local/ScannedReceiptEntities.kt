@@ -121,15 +121,25 @@ internal object ReceiptArchiveMapper {
             createdAtEpochMs = record.createdAtEpochMs,
         )
         val itemEntities = record.items.mapIndexed { index, item ->
+            val prefix = "${record.expenseId}_"
+            val stableId = if (item.id.startsWith(prefix)) {
+                item.id
+            } else {
+                "${prefix}${item.id}_$index"
+            }
             ScannedReceiptItemEntity(
-                id = "${record.expenseId}_${item.id}_$index",
+                id = stableId,
                 expenseId = record.expenseId,
                 sortOrder = index,
                 name = item.name,
                 quantity = item.quantity,
                 totalMinor = item.totalMinor,
-                assignedMemberIdsJoined = item.assignedMemberIds.joinToString(DELIMITER),
-                assignedMemberNamesJoined = item.assignedMemberNames.joinToString(DELIMITER),
+                assignedMemberIdsJoined = item.assignedMemberIds
+                    .map { it.replace(DELIMITER, "") }
+                    .joinToString(DELIMITER),
+                assignedMemberNamesJoined = item.assignedMemberNames
+                    .map { it.replace(DELIMITER, " ") }
+                    .joinToString(DELIMITER),
             )
         }
         return header to itemEntities

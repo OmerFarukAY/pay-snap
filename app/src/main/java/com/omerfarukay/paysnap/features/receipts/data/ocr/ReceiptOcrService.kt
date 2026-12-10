@@ -226,21 +226,22 @@ class ReceiptOcrService : Closeable {
             }
 
             val appliedDeskewDegrees = ReceiptBitmapPreprocessor.resolveAppliedDeskewDegrees(pass1Ocr.skewAngleDegrees)
-            enhancedBitmap = withContext(Dispatchers.Default) {
-                ReceiptBitmapPreprocessor.enhanceBitmapForOcr(
-                    source = naturalBitmap,
-                    skewAngleDegrees = pass1Ocr.skewAngleDegrees
-                )
-            }
-            if (enhancedBitmap !== naturalBitmap) {
-                naturalBitmap.recycle()
-                naturalBitmap = null
-            }
-
             return@withContext try {
-                val enhancedWidth = enhancedBitmap.width
-                val enhancedHeight = enhancedBitmap.height
-                val pass2Input = InputImage.fromBitmap(enhancedBitmap, 0)
+                enhancedBitmap = withContext(Dispatchers.Default) {
+                    ReceiptBitmapPreprocessor.enhanceBitmapForOcr(
+                        source = naturalBitmap,
+                        skewAngleDegrees = pass1Ocr.skewAngleDegrees
+                    )
+                }
+                if (enhancedBitmap !== naturalBitmap) {
+                    naturalBitmap.recycle()
+                    naturalBitmap = null
+                }
+
+                val activeEnhanced = enhancedBitmap ?: return@withContext Result.success(pass1Ocr)
+                val enhancedWidth = activeEnhanced.width
+                val enhancedHeight = activeEnhanced.height
+                val pass2Input = InputImage.fromBitmap(activeEnhanced, 0)
                 val task2 = recognizer.process(pass2Input)
                 enhancedInFlightTask = task2
                 val visionText2 = task2.awaitCancellable()
@@ -255,7 +256,12 @@ class ReceiptOcrService : Closeable {
                     pass2Ocr = pass2OcrRaw,
                     pass2Parsed = pass2Parsed
                 )
-                val finalOcr = if (selected === pass2OcrRaw && appliedDeskewDegrees != 0f) {
+                val needsInverseMapping = selected === pass2OcrRaw && (
+                    appliedDeskewDegrees != 0f ||
+                        enhancedWidth != naturalWidth ||
+                        enhancedHeight != naturalHeight
+                    )
+                val finalOcr = if (needsInverseMapping) {
                     mapDeskewedOcrBackToNaturalSpace(
                         deskewedOcr = pass2OcrRaw,
                         appliedDeskewDegrees = appliedDeskewDegrees,
@@ -267,10 +273,11 @@ class ReceiptOcrService : Closeable {
                     selected
                 }
                 Result.success(finalOcr)
-            } catch (e: Exception) {
-                if (e is CancellationException) {
-                    throw e
-                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: OutOfMemoryError) {
+                Result.success(pass1Ocr)
+            } catch (_: Exception) {
                 Result.success(pass1Ocr)
             }
         } catch (e: Exception) {
@@ -293,74 +300,6 @@ class ReceiptOcrService : Closeable {
         } else {
             bitmap.recycle()
         }
-    }
-
-    private fun mapDeskewedOcrBackToNaturalSpace(
-        deskewedOcr: OcrResult,
-        appliedDeskewDegrees: Float,
-        naturalWidth: Int,
-        naturalHeight: Int,
-        originalSkewDegrees: Float
-    ): OcrResult {
-        val rad = Math.toRadians(appliedDeskewDegrees.toDouble())
-        val cosA = kotlin.math.cos(rad)
-        val sinA = kotlin.math.sin(rad)
-        val srcCx = deskewedOcr.imageWidth / 2.0
-        val srcCy = deskewedOcr.imageHeight / 2.0
-        val dstCx = naturalWidth / 2.0
-        val dstCy = naturalHeight / 2.0
-
-        fun inversePoint(x: Int, y: Int): OcrPoint {
-            val dx = x - srcCx
-            val dy = y - srcCy
-            val rx = (dx * cosA - dy * sinA + dstCx).toInt().coerceIn(0, naturalWidth)
-            val ry = (dx * sinA + dy * cosA + dstCy).toInt().coerceIn(0, naturalHeight)
-            return OcrPoint(rx, ry)
-        }
-
-        fun inverseBox(box: OcrBox?): OcrBox? {
-            if (box == null) return null
-            val pts = listOf(
-                inversePoint(box.left, box.top),
-                inversePoint(box.right, box.top),
-                inversePoint(box.right, box.bottom),
-                inversePoint(box.left, box.bottom)
-            )
-            return OcrBox(
-                left = pts.minOf { it.x },
-                top = pts.minOf { it.y },
-                right = pts.maxOf { it.x },
-                bottom = pts.maxOf { it.y }
-            )
-        }
-
-        fun mapLine(line: OcrLine): OcrLine = line.copy(
-            box = inverseBox(line.box),
-            angleDegrees = originalSkewDegrees,
-            cornerPoints = line.cornerPoints.map { inversePoint(it.x, it.y) },
-            elements = line.elements.map { el ->
-                el.copy(
-                    box = inverseBox(el.box),
-                    angleDegrees = originalSkewDegrees,
-                    cornerPoints = el.cornerPoints.map { inversePoint(it.x, it.y) }
-                )
-            }
-        )
-
-        val mappedBlocks = deskewedOcr.blocks.map { block ->
-            block.copy(
-                lines = block.lines.map(::mapLine),
-                box = inverseBox(block.box),
-                cornerPoints = block.cornerPoints.map { inversePoint(it.x, it.y) }
-            )
-        }
-        return deskewedOcr.copy(
-            blocks = mappedBlocks,
-            lines = deskewedOcr.lines.map(::mapLine),
-            imageWidth = naturalWidth,
-            imageHeight = naturalHeight,
-            skewAngleDegrees = originalSkewDegrees
-        )
     }
 
     private fun mapCornerPoints(points: Array<Point>?): List<OcrPoint> {
@@ -440,6 +379,85 @@ class ReceiptOcrService : Closeable {
 
     override fun close() {
         recognizer.close()
+    }
+
+    companion object {
+        internal fun mapDeskewedOcrBackToNaturalSpace(
+            deskewedOcr: OcrResult,
+            appliedDeskewDegrees: Float,
+            naturalWidth: Int,
+            naturalHeight: Int,
+            originalSkewDegrees: Float
+        ): OcrResult {
+            val rad = Math.toRadians(appliedDeskewDegrees.toDouble())
+            val cosA = kotlin.math.cos(rad)
+            val sinA = kotlin.math.sin(rad)
+            val absCos = kotlin.math.abs(cosA)
+            val absSin = kotlin.math.abs(sinA)
+
+            // Rotasyon sonrası (downscale öncesi) beklenen bounding-box boyutları
+            val rotatedW = naturalWidth * absCos + naturalHeight * absSin
+            val rotatedH = naturalWidth * absSin + naturalHeight * absCos
+            val scaleX = if (deskewedOcr.imageWidth > 0) rotatedW / deskewedOcr.imageWidth.toDouble() else 1.0
+            val scaleY = if (deskewedOcr.imageHeight > 0) rotatedH / deskewedOcr.imageHeight.toDouble() else 1.0
+
+            val srcCx = deskewedOcr.imageWidth / 2.0
+            val srcCy = deskewedOcr.imageHeight / 2.0
+            val dstCx = naturalWidth / 2.0
+            val dstCy = naturalHeight / 2.0
+
+            fun inversePoint(x: Int, y: Int): OcrPoint {
+                val dx = (x - srcCx) * scaleX
+                val dy = (y - srcCy) * scaleY
+                val rx = (dx * cosA - dy * sinA + dstCx).toInt().coerceIn(0, naturalWidth)
+                val ry = (dx * sinA + dy * cosA + dstCy).toInt().coerceIn(0, naturalHeight)
+                return OcrPoint(rx, ry)
+            }
+
+            fun inverseBox(box: OcrBox?): OcrBox? {
+                if (box == null) return null
+                val pts = listOf(
+                    inversePoint(box.left, box.top),
+                    inversePoint(box.right, box.top),
+                    inversePoint(box.right, box.bottom),
+                    inversePoint(box.left, box.bottom)
+                )
+                return OcrBox(
+                    left = pts.minOf { it.x },
+                    top = pts.minOf { it.y },
+                    right = pts.maxOf { it.x },
+                    bottom = pts.maxOf { it.y }
+                )
+            }
+
+            fun mapLine(line: OcrLine): OcrLine = line.copy(
+                box = inverseBox(line.box),
+                angleDegrees = originalSkewDegrees,
+                cornerPoints = line.cornerPoints.map { inversePoint(it.x, it.y) },
+                elements = line.elements.map { el ->
+                    el.copy(
+                        box = inverseBox(el.box),
+                        angleDegrees = originalSkewDegrees,
+                        cornerPoints = el.cornerPoints.map { inversePoint(it.x, it.y) }
+                    )
+                }
+            )
+
+            val mappedBlocks = deskewedOcr.blocks.map { block ->
+                block.copy(
+                    lines = block.lines.map(::mapLine),
+                    box = inverseBox(block.box),
+                    cornerPoints = block.cornerPoints.map { inversePoint(it.x, it.y) }
+                )
+            }
+            return deskewedOcr.copy(
+                blocks = mappedBlocks,
+                lines = deskewedOcr.lines.map(::mapLine),
+                imageWidth = naturalWidth,
+                imageHeight = naturalHeight,
+                skewAngleDegrees = originalSkewDegrees
+            )
+        }
     }
 }
 

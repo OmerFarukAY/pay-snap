@@ -190,11 +190,12 @@ object ImageUtils {
 
                 if (exifTransform.flipHorizontal || exifTransform.rotationDegrees != 0f) {
                     val matrix = Matrix().apply {
-                        if (exifTransform.flipHorizontal) {
-                            postScale(-1f, 1f)
-                        }
+                        // EXIF standard: rotate first, then apply horizontal flip (fixes TRANSPOSE / TRANSVERSE)
                         if (exifTransform.rotationDegrees != 0f) {
                             postRotate(exifTransform.rotationDegrees)
+                        }
+                        if (exifTransform.flipHorizontal) {
+                            postScale(-1f, 1f)
                         }
                     }
                     val rotated = Bitmap.createBitmap(current, 0, 0, current.width, current.height, matrix, true)

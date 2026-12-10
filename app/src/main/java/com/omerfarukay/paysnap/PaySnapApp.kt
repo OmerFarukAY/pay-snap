@@ -48,6 +48,7 @@ import com.omerfarukay.paysnap.features.settings.presentation.SettingsScreen
 import com.omerfarukay.paysnap.features.settlements.presentation.SettlementViewModel
 import com.omerfarukay.paysnap.features.splash.presentation.SplashScreen
 import com.omerfarukay.paysnap.widget.WidgetActions
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.firstOrNull
 import java.util.UUID
 
@@ -116,8 +117,9 @@ fun PaySnapApp(
                     }
                 }
 
-                OfflineBanner(isOffline = splashDone && !isOnline)
-                DenkToastOverlay()
+                val showOfflineBanner = splashDone && !isOnline
+                OfflineBanner(isOffline = showOfflineBanner)
+                DenkToastOverlay(isOfflineBannerVisible = showOfflineBanner)
             }
         }
     }
@@ -137,17 +139,29 @@ private fun AuthenticatedNavGraph(
     val navController = rememberNavController()
     val groupsState by groupsViewModel.uiState.collectAsStateWithLifecycle()
 
+    var activeGroupId by rememberSaveable { mutableStateOf<String?>(null) }
     var activeGroup by remember { mutableStateOf<GroupModel?>(null) }
     var activeExpenseMembers by remember { mutableStateOf<List<GroupMember>>(emptyList()) }
-    var activeExpenseCurrency by remember { mutableStateOf<String?>(null) }
+    var activeExpenseCurrency by rememberSaveable { mutableStateOf<String?>(null) }
+    var editingExpenseId by rememberSaveable { mutableStateOf<String?>(null) }
     var editingExpense by remember { mutableStateOf<ExpenseModel?>(null) }
+    var detailExpenseId by rememberSaveable { mutableStateOf<String?>(null) }
     var detailExpense by remember { mutableStateOf<ExpenseModel?>(null) }
 
+    // Rehydrate activeGroup after process death once groups finish loading
+    LaunchedEffect(activeGroupId, groupsState.groups) {
+        val targetId = activeGroupId ?: return@LaunchedEffect
+        val found = groupsState.groups.firstOrNull { it.id == targetId }
+        if (found != null && activeGroup?.id != found.id) {
+            activeGroup = found
+        }
+    }
+
     // Receipt OCR -> Verify -> Item Split flow handoff state
-    var pendingVerifySessionId by remember { mutableStateOf("") }
+    var pendingVerifySessionId by rememberSaveable { mutableStateOf("") }
     var pendingParsedReceipt by remember { mutableStateOf<ParsedReceipt?>(null) }
-    var pendingReceiptImageUri by remember { mutableStateOf<String?>(null) }
-    var pendingAutoTriggerAi by remember { mutableStateOf(false) }
+    var pendingReceiptImageUri by rememberSaveable { mutableStateOf<String?>(null) }
+    var pendingAutoTriggerAi by rememberSaveable { mutableStateOf(false) }
     var pendingConfirmedReceipt by remember { mutableStateOf<ConfirmedReceipt?>(null) }
 
     // Handle one-tap quick actions from the Jetpack Glance home-screen widget
@@ -157,17 +171,28 @@ private fun AuthenticatedNavGraph(
 
         val targetGroup = groupsState.groups.firstOrNull { it.id == cmd.groupId }
             ?: groupsState.groups.firstOrNull()
-        onWidgetCommandConsumed()
-        if (targetGroup == null) return@LaunchedEffect
+        if (targetGroup == null) {
+            onWidgetCommandConsumed()
+            return@LaunchedEffect
+        }
 
-        val dashboard = runCatching {
+        // Load members BEFORE consuming widgetCommand so the LaunchedEffect is not cancelled mid-flight
+        val dashboard = try {
             groupsViewModel.watchGroupDashboardData(targetGroup.id).firstOrNull()
-        }.getOrNull()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
+        }
 
+        activeGroupId = targetGroup.id
         activeGroup = targetGroup
         activeExpenseMembers = dashboard?.members.orEmpty()
         activeExpenseCurrency = targetGroup.defaultCurrency
+        editingExpenseId = null
         editingExpense = null
+
+        onWidgetCommandConsumed()
 
         navController.popBackStack(AppRoutes.MAIN, inclusive = false)
         navController.navigate(AppRoutes.GROUP_DASHBOARD)
@@ -188,6 +213,7 @@ private fun AuthenticatedNavGraph(
                         currentUser = currentUser,
                         groupsViewModel = groupsViewModel,
                         onGroupSelected = { group ->
+                            activeGroupId = group.id
                             activeGroup = group
                             navController.navigate(AppRoutes.GROUP_DASHBOARD)
                         },
@@ -200,7 +226,9 @@ private fun AuthenticatedNavGraph(
         }
 
         composable(AppRoutes.GROUP_DASHBOARD) {
-            val group = activeGroup
+            val group = activeGroup ?: activeGroupId?.let { id ->
+                groupsState.groups.firstOrNull { it.id == id }
+            }
             if (group != null) {
                 GroupDashboardScreen(
                     group = group,
@@ -211,6 +239,7 @@ private fun AuthenticatedNavGraph(
                     onOpenAddExpense = { members, currencyCode ->
                         activeExpenseMembers = members
                         activeExpenseCurrency = currencyCode
+                        editingExpenseId = null
                         editingExpense = null
                         navController.navigate(AppRoutes.ADD_EXPENSE)
                     },
@@ -220,6 +249,7 @@ private fun AuthenticatedNavGraph(
                         navController.navigate(AppRoutes.RECEIPT_SCANNER)
                     },
                     onOpenExpenseDetail = { expense, members ->
+                        detailExpenseId = expense.id
                         detailExpense = expense
                         activeExpenseMembers = members
                         navController.navigate(AppRoutes.EXPENSE_DETAIL)
@@ -231,11 +261,19 @@ private fun AuthenticatedNavGraph(
                         settlementViewModel.deleteSettlement(groupId, settlementId)
                     },
                 )
+            } else if (activeGroupId != null && groupsState.isLoading) {
+                DenkLoadingView()
+            } else {
+                LaunchedEffect(Unit) {
+                    navController.popBackStack(AppRoutes.MAIN, inclusive = false)
+                }
             }
         }
 
         composable(AppRoutes.GROUP_SETTINGS) {
-            val group = activeGroup
+            val group = activeGroup ?: activeGroupId?.let { id ->
+                groupsState.groups.firstOrNull { it.id == id }
+            }
             if (group != null) {
                 GroupSettingsScreen(
                     group = group,
@@ -243,69 +281,148 @@ private fun AuthenticatedNavGraph(
                     groupsViewModel = groupsViewModel,
                     onBack = { navController.popBackStack() },
                     onExitedGroup = {
+                        activeGroupId = null
                         activeGroup = null
                         navController.popBackStack(AppRoutes.MAIN, inclusive = false)
                     },
                 )
+            } else if (activeGroupId != null && groupsState.isLoading) {
+                DenkLoadingView()
+            } else {
+                LaunchedEffect(Unit) {
+                    navController.popBackStack(AppRoutes.MAIN, inclusive = false)
+                }
             }
         }
 
         composable(AppRoutes.ADD_EXPENSE) {
-            val group = activeGroup
+            val group = activeGroup ?: activeGroupId?.let { id ->
+                groupsState.groups.firstOrNull { it.id == id }
+            }
             if (group != null) {
-                AddExpenseScreen(
-                    group = group,
-                    members = activeExpenseMembers,
-                    currentUserId = currentUser.uid,
-                    initialExpense = editingExpense,
-                    initialCurrency = activeExpenseCurrency,
-                    onScanReceipt = if (editingExpense == null) {
-                        { navController.navigate(AppRoutes.RECEIPT_SCANNER) }
-                    } else null,
-                    onSaveExpense = { expense, isEdit ->
-                        if (isEdit) {
-                            expenseViewModel.updateExpense(expense)
-                        } else {
-                            expenseViewModel.addExpense(expense)
+                var rehydrating by remember(group.id, editingExpenseId) {
+                    mutableStateOf(activeExpenseMembers.isEmpty() || (editingExpenseId != null && editingExpense == null))
+                }
+                LaunchedEffect(group.id, editingExpenseId, rehydrating) {
+                    if (!rehydrating) return@LaunchedEffect
+                    val dashboard = try {
+                        groupsViewModel.watchGroupDashboardData(group.id).firstOrNull()
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        null
+                    }
+                    if (dashboard != null) {
+                        activeExpenseMembers = dashboard.members
+                        val editId = editingExpenseId
+                        if (editId != null && editingExpense == null) {
+                            editingExpense = dashboard.expenses.firstOrNull { it.id == editId }
                         }
-                    },
-                    onDismiss = { saved ->
-                        val wasEditing = editingExpense != null
-                        editingExpense = null
-                        if (saved && wasEditing) {
-                            navController.popBackStack(AppRoutes.GROUP_DASHBOARD, inclusive = false)
-                        } else {
-                            navController.popBackStack()
-                        }
-                    },
-                )
+                    }
+                    rehydrating = false
+                }
+                if (rehydrating) {
+                    DenkLoadingView()
+                } else {
+                    AddExpenseScreen(
+                        group = group,
+                        members = activeExpenseMembers,
+                        currentUserId = currentUser.uid,
+                        initialExpense = editingExpense,
+                        initialCurrency = activeExpenseCurrency,
+                        onScanReceipt = if (editingExpense == null) {
+                            { navController.navigate(AppRoutes.RECEIPT_SCANNER) }
+                        } else null,
+                        onSaveExpense = { expense, isEdit ->
+                            if (isEdit) {
+                                expenseViewModel.updateExpense(expense)
+                            } else {
+                                expenseViewModel.addExpense(expense)
+                            }
+                        },
+                        onDismiss = { saved ->
+                            val wasEditing = editingExpense != null
+                            editingExpenseId = null
+                            editingExpense = null
+                            if (saved && wasEditing) {
+                                navController.popBackStack(AppRoutes.GROUP_DASHBOARD, inclusive = false)
+                            } else {
+                                navController.popBackStack()
+                            }
+                        },
+                    )
+                }
+            } else if (activeGroupId != null && groupsState.isLoading) {
+                DenkLoadingView()
+            } else {
+                LaunchedEffect(Unit) {
+                    navController.popBackStack(AppRoutes.MAIN, inclusive = false)
+                }
             }
         }
 
         composable(AppRoutes.EXPENSE_DETAIL) {
-            val group = activeGroup
-            val expense = detailExpense
-            if (group != null && expense != null) {
-                val archivedReceipt by remember(expense.id) {
-                    receiptArchiveViewModel.observeReceiptForExpense(expense.id)
-                }.collectAsStateWithLifecycle(initialValue = null)
+            val group = activeGroup ?: activeGroupId?.let { id ->
+                groupsState.groups.firstOrNull { it.id == id }
+            }
+            if (group != null) {
+                var rehydrating by remember(group.id, detailExpenseId) {
+                    mutableStateOf(detailExpense == null || activeExpenseMembers.isEmpty())
+                }
+                LaunchedEffect(group.id, detailExpenseId, rehydrating) {
+                    if (!rehydrating) return@LaunchedEffect
+                    val dashboard = try {
+                        groupsViewModel.watchGroupDashboardData(group.id).firstOrNull()
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        null
+                    }
+                    if (dashboard != null) {
+                        activeExpenseMembers = dashboard.members
+                        val targetExpenseId = detailExpenseId
+                        if (targetExpenseId != null) {
+                            detailExpense = dashboard.expenses.firstOrNull { it.id == targetExpenseId }
+                        }
+                    }
+                    rehydrating = false
+                }
+                val expense = detailExpense
+                if (rehydrating) {
+                    DenkLoadingView()
+                } else if (expense != null) {
+                    val archivedReceipt by remember(expense.id) {
+                        receiptArchiveViewModel.observeReceiptForExpense(expense.id)
+                    }.collectAsStateWithLifecycle(initialValue = null)
 
-                ExpenseDetailScreen(
-                    expense = expense,
-                    group = group,
-                    members = activeExpenseMembers,
-                    archivedReceipt = archivedReceipt,
-                    onEdit = {
-                        editingExpense = expense
-                        activeExpenseCurrency = expense.currency
-                        navController.navigate(AppRoutes.ADD_EXPENSE)
-                    },
-                    onDelete = {
-                        expenseViewModel.deleteExpense(group.id, expense.id)
-                        receiptArchiveViewModel.deleteReceiptForExpense(expense.id)
-                    },
-                    onBack = { navController.popBackStack() },
-                )
+                    ExpenseDetailScreen(
+                        expense = expense,
+                        group = group,
+                        members = activeExpenseMembers,
+                        archivedReceipt = archivedReceipt,
+                        onEdit = {
+                            editingExpenseId = expense.id
+                            editingExpense = expense
+                            activeExpenseCurrency = expense.currency
+                            navController.navigate(AppRoutes.ADD_EXPENSE)
+                        },
+                        onDelete = {
+                            expenseViewModel.deleteExpense(group.id, expense.id)
+                            receiptArchiveViewModel.deleteReceiptForExpense(expense.id)
+                        },
+                        onBack = { navController.popBackStack() },
+                    )
+                } else {
+                    LaunchedEffect(Unit) {
+                        navController.popBackStack()
+                    }
+                }
+            } else if (activeGroupId != null && groupsState.isLoading) {
+                DenkLoadingView()
+            } else {
+                LaunchedEffect(Unit) {
+                    navController.popBackStack(AppRoutes.MAIN, inclusive = false)
+                }
             }
         }
 
@@ -337,11 +454,19 @@ private fun AuthenticatedNavGraph(
                         navController.navigate(AppRoutes.RECEIPT_SPLIT)
                     },
                 )
+            } else {
+                LaunchedEffect(Unit) {
+                    if (!navController.popBackStack(AppRoutes.RECEIPT_SCANNER, inclusive = false)) {
+                        navController.popBackStack(AppRoutes.MAIN, inclusive = false)
+                    }
+                }
             }
         }
 
         composable(AppRoutes.RECEIPT_SPLIT) {
-            val group = activeGroup
+            val group = activeGroup ?: activeGroupId?.let { id ->
+                groupsState.groups.firstOrNull { it.id == id }
+            }
             val confirmed = pendingConfirmedReceipt
             if (group != null && confirmed != null) {
                 ReceiptItemSplitScreen(
@@ -363,6 +488,14 @@ private fun AuthenticatedNavGraph(
                         navController.popBackStack(AppRoutes.GROUP_DASHBOARD, inclusive = false)
                     },
                 )
+            } else if (confirmed != null && activeGroupId != null && groupsState.isLoading) {
+                DenkLoadingView()
+            } else {
+                LaunchedEffect(Unit) {
+                    if (!navController.popBackStack(AppRoutes.GROUP_DASHBOARD, inclusive = false)) {
+                        navController.popBackStack(AppRoutes.MAIN, inclusive = false)
+                    }
+                }
             }
         }
     }

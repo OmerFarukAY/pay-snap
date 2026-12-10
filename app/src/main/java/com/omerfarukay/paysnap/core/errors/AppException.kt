@@ -1,6 +1,11 @@
 package com.omerfarukay.paysnap.core.errors
 
 import com.google.firebase.auth.AuthCredential
+import com.google.firebase.firestore.FirebaseFirestoreException
+import java.io.IOException
+import java.net.SocketException
+import java.net.UnknownHostException
+import java.util.Locale
 
 open class AppException(
     override val message: String,
@@ -13,14 +18,50 @@ open class AppException(
     companion object {
         fun fromFirebase(error: Throwable): AppException {
             if (error is AppException) return error
-            val errorStr = "${error.javaClass.simpleName} ${error.message.orEmpty()}".lowercase()
 
-            if (errorStr.contains("1001") ||
-                errorStr.contains("user-cancelled") ||
+            // R8-safe explicit exception type matching (survives class name obfuscation)
+            if (error is FirebaseFirestoreException) {
+                return when (error.code) {
+                    FirebaseFirestoreException.Code.PERMISSION_DENIED -> AppException(
+                        message = "Access restricted. You might not have permission for this group or action.",
+                        code = "permission-denied",
+                        originalError = error,
+                    )
+                    FirebaseFirestoreException.Code.UNAVAILABLE,
+                    FirebaseFirestoreException.Code.DEADLINE_EXCEEDED -> AppException(
+                        message = "No internet connection. Please check your network and try again.",
+                        code = "network-unavailable",
+                        originalError = error,
+                    )
+                    FirebaseFirestoreException.Code.NOT_FOUND -> AppException(
+                        message = "The requested group or record could not be found.",
+                        code = "not-found",
+                        originalError = error,
+                    )
+                    FirebaseFirestoreException.Code.CANCELLED -> AuthCancelledException(originalError = error)
+                    else -> AppException(
+                        message = "An unexpected error occurred, please try again.",
+                        code = "unknown",
+                        originalError = error,
+                    )
+                }
+            }
+            if (error is UnknownHostException || error is SocketException) {
+                return AppException(
+                    message = "No internet connection. Please check your network and try again.",
+                    code = "network-unavailable",
+                    originalError = error,
+                )
+            }
+
+            val errorStr = error.message.orEmpty().lowercase(Locale.ROOT)
+
+            if (errorStr.contains("user-cancelled") ||
                 errorStr.contains("sign_in_canceled") ||
                 errorStr.contains("web-context-cancelled") ||
-                errorStr.contains("canceled") ||
-                errorStr.contains("cancelled")
+                errorStr.contains("credential_canceled") ||
+                errorStr.contains("canceled by user") ||
+                errorStr.contains("cancelled by user")
             ) {
                 return AuthCancelledException(originalError = error)
             }
@@ -36,7 +77,8 @@ open class AppException(
                 )
             }
 
-            if (errorStr.contains("unavailable") ||
+            if (error is IOException ||
+                errorStr.contains("unavailable") ||
                 errorStr.contains("network") ||
                 errorStr.contains("socketexception") ||
                 errorStr.contains("unknownhost") ||

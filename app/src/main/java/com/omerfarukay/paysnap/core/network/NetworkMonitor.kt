@@ -5,10 +5,16 @@ import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.shareIn
+import java.util.Collections
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -24,6 +30,8 @@ class ConnectivityNetworkMonitor @Inject constructor(
     @ApplicationContext private val context: Context,
 ) : NetworkMonitor {
 
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
     override val isOnline: Flow<Boolean> = callbackFlow {
         val connectivityManager =
             context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
@@ -34,32 +42,49 @@ class ConnectivityNetworkMonitor @Inject constructor(
             return@callbackFlow
         }
 
-        fun checkCurrentConnection(): Boolean {
-            val activeNetwork = connectivityManager.activeNetwork ?: return false
-            val capabilities = connectivityManager.getNetworkCapabilities(activeNetwork) ?: return false
-            return capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+        val validatedNetworks = Collections.synchronizedSet(mutableSetOf<Network>())
+
+        fun isValidated(capabilities: NetworkCapabilities?): Boolean =
+            capabilities != null &&
+                capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
                 capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+
+        fun seedActiveNetwork(): Boolean {
+            val active = connectivityManager.activeNetwork
+            val caps = active?.let { connectivityManager.getNetworkCapabilities(it) }
+            if (active != null && isValidated(caps)) {
+                validatedNetworks.add(active)
+                return true
+            }
+            return false
         }
 
-        trySend(checkCurrentConnection())
+        trySend(seedActiveNetwork())
 
         val callback = object : ConnectivityManager.NetworkCallback() {
             override fun onAvailable(network: Network) {
-                trySend(checkCurrentConnection())
+                val caps = connectivityManager.getNetworkCapabilities(network)
+                if (isValidated(caps)) {
+                    validatedNetworks.add(network)
+                }
+                trySend(validatedNetworks.isNotEmpty())
             }
 
             override fun onLost(network: Network) {
-                trySend(checkCurrentConnection())
+                validatedNetworks.remove(network)
+                trySend(validatedNetworks.isNotEmpty())
             }
 
             override fun onCapabilitiesChanged(
                 network: Network,
                 networkCapabilities: NetworkCapabilities,
             ) {
-                val hasInternet =
-                    networkCapabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
-                        networkCapabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
-                trySend(hasInternet)
+                if (isValidated(networkCapabilities)) {
+                    validatedNetworks.add(network)
+                } else {
+                    validatedNetworks.remove(network)
+                }
+                trySend(validatedNetworks.isNotEmpty())
             }
         }
 
@@ -72,5 +97,11 @@ class ConnectivityNetworkMonitor @Inject constructor(
                 runCatching { connectivityManager.unregisterNetworkCallback(callback) }
             }
         }
-    }.distinctUntilChanged()
+    }
+        .distinctUntilChanged()
+        .shareIn(
+            scope = scope,
+            started = SharingStarted.WhileSubscribed(stopTimeoutMillis = 5_000L),
+            replay = 1,
+        )
 }

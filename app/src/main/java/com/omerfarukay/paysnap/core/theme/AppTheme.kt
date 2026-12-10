@@ -13,6 +13,7 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import java.util.Locale
 
 enum class AppThemeMode(val storageKey: String) {
     SYSTEM("system"),
@@ -20,7 +21,7 @@ enum class AppThemeMode(val storageKey: String) {
     DARK("dark");
 
     companion object {
-        fun fromKey(key: String?): AppThemeMode = when (key?.lowercase()) {
+        fun fromKey(key: String?): AppThemeMode = when (key?.lowercase(Locale.ROOT)) {
             "light" -> LIGHT
             "dark" -> DARK
             else -> SYSTEM

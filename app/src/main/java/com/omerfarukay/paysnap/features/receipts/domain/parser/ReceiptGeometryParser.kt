@@ -33,11 +33,11 @@ object ReceiptGeometryParser {
     private const val MAX_DE_ROTATE_SKEW_DEGREES = 45.0f
     private const val MIN_ACTIVE_SKEW_DEGREES = 0.5f
 
-    private val SPLIT_DECIMAL_REGEX = Regex("""(\d+)\s*([.,])\s*(\d{2})(?=\s|$|(?i:TL|TI|T1)|₺|\*)""")
+    private val SPLIT_DECIMAL_REGEX = Regex("""(\d+)\s*([.,])\s*(\d{2})(?=\s|$|(?i:TRY|USD|EUR|GBP|TL|TI|T1)|[₺€$£¥*])""")
     private val DISCOUNT_MINUS_SPACE_REGEX = Regex("""([*\s]|^)-\s+(\d)""")
     private val DATE_TOKEN_REGEX = Regex("""^\d{2}[./]\d{2}[./]\d{2,4}$""")
     private val KDV_COLUMN_REGEX = Regex("""^(?:%?\s*(?:0|1|8|10|18|20)|[xX]\s*(?:0|1|8|10|18|20))$""")
-    private val CURRENCY_EDGE_REGEX = Regex("""^(?:[*\s₺\-]|(?i:TL|TI|T1))+|(?:[*\s₺\-]|(?i:TL|TI|T1))+$""")
+    private val CURRENCY_EDGE_REGEX = Regex("""^(?:[*\s₺€$£¥\-]|(?i:TRY|USD|EUR|GBP|TL|TI|T1))+|(?:[*\s₺€$£¥\-]|(?i:TRY|USD|EUR|GBP|TL|TI|T1))+$""")
 
     private data class SkewSample(
         val angleDeg: Float,
@@ -151,11 +151,21 @@ object ReceiptGeometryParser {
             }
 
             val rowText = buildRowTextForItemExtraction(currentRow, thetaDeg, pivotX, pivotY)
-            val priceResult = extractPriceFromRow(rowText)
+            // Önce "2 x 140,00 = 280,00 KEBAP" gibi fiyatın ürün adından önce geldiği satırları kontrol et
+            val directQtyName = ReceiptTextTokenizer.extractQuantityAndName(normalizeRowForPriceExtraction(rowText))
+            val priceResult = if (directQtyName.explicitTotalKurus != null) {
+                ExtractedPrice(directQtyName.explicitTotalKurus, "", false)
+            } else {
+                extractPriceFromRow(rowText)
+            }
 
             if (priceResult != null) {
-                val nameAndQtyPart = removePriceFromRow(rowText, priceResult.rawToken)
-                val qtyName = ReceiptTextTokenizer.extractQuantityAndName(nameAndQtyPart)
+                val qtyName = if (directQtyName.explicitTotalKurus != null) {
+                    directQtyName
+                } else {
+                    val nameAndQtyPart = removePriceFromRow(rowText, priceResult.rawToken)
+                    ReceiptTextTokenizer.extractQuantityAndName(nameAndQtyPart)
+                }
 
                 val hasEnoughLetters = qtyName.name.count { it.isLetter() } >= 2 ||
                     ReceiptTextTokenizer.isKnownShortItemName(qtyName.name)
@@ -194,18 +204,26 @@ object ReceiptGeometryParser {
                     val nextRow = clusteredRows[i + 1]
                     val nextRawText = nextRow.rowText.trim()
                     if (!ReceiptTextTokenizer.isTotalLine(nextRawText) &&
-                        !ReceiptTextTokenizer.isBlacklistedHeaderOrFooter(nextRawText)
+                        !ReceiptTextTokenizer.isPosOrLoyaltyFooterCutoff(nextRawText)
                     ) {
                         val nextText = buildRowTextForItemExtraction(nextRow, thetaDeg, pivotX, pivotY)
                         val nextPriceResult = extractPriceFromRow(nextText)
 
                         if (nextPriceResult != null) {
                             val nextNamePart = removePriceFromRow(nextText, nextPriceResult.rawToken)
+                            if (nextNamePart.count { it.isLetter() } >= 2 &&
+                                ReceiptTextTokenizer.isBlacklistedHeaderOrFooter(nextRawText)
+                            ) {
+                                i++
+                                continue
+                            }
                             val nextQtyName = ReceiptTextTokenizer.extractQuantityAndName(nextNamePart)
 
                             // Devam satırı olması için ikinci satırın kendi müstakil ürün adı olmamalıdır
                             if (nextQtyName.name.isBlank() || nextQtyName.name.length <= 2) {
-                                val combinedName = ReceiptTextTokenizer.cleanItemName(rowText)
+                                val firstQtyName = ReceiptTextTokenizer.extractQuantityAndName(rowText)
+                                val combinedName = firstQtyName.name
+                                val combinedQty = if (firstQtyName.quantity > 1) firstQtyName.quantity else nextQtyName.quantity
                                 val hasCombinedLetters = combinedName.count { it.isLetter() } >= 2 ||
                                     ReceiptTextTokenizer.isKnownShortItemName(combinedName)
                                 if (combinedName.length >= 2 && hasCombinedLetters) {
@@ -213,7 +231,7 @@ object ReceiptGeometryParser {
                                     items.add(
                                         ReceiptItem(
                                             name = combinedName,
-                                            quantity = nextQtyName.quantity,
+                                            quantity = combinedQty,
                                             totalPriceKurus = mergedPrice,
                                             confidenceWarning = true // Multi-line birleştirme uyarısı
                                         )
@@ -758,9 +776,20 @@ object ReceiptGeometryParser {
 
     private fun removePriceFromRow(rowText: String, priceToken: String): String {
         val normalizedRow = normalizeRowForPriceExtraction(rowText)
+        if (priceToken.isEmpty()) return normalizedRow
         val lastIdx = normalizedRow.lastIndexOf(priceToken)
         return if (lastIdx != -1) {
-            normalizedRow.substring(0, lastIdx).trim()
+            val before = normalizedRow.substring(0, lastIdx).trim()
+            val after = normalizedRow.substring(lastIdx + priceToken.length).trim()
+                .replace(CURRENCY_EDGE_REGEX, "")
+                .trim()
+            val hasMeaningfulAfter = after.count { it.isLetter() } >= 2
+            when {
+                before.isNotBlank() && hasMeaningfulAfter -> "$before $after"
+                before.isNotBlank() -> before
+                hasMeaningfulAfter -> after
+                else -> ""
+            }
         } else {
             normalizedRow.replace(priceToken, "").trim()
         }

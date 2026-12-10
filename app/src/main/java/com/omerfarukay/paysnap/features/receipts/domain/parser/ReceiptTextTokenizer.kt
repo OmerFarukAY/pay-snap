@@ -24,18 +24,19 @@ object ReceiptTextTokenizer {
         "MERSIS", "VERGI", "VKN", "TCKN", "KASIYER", "TOPKDV",
         "KDV", "EKU", "ZNO", "TARIH", "TARIK", "SAAT", "KREDIKARTI",
         "MASA", "ADISYON", "GARSON", "POS", "ONAY", "BANKA",
-        "MATRAH", "PARA", "USTU", "EARSIV", "ARSIV", "EFATURA", "ETTN", "TEL",
+        "MATRAH", "PARA", "USTU", "EARSIV", "ARSIV", "EFATURA", "ETTN", "TELEFON",
         "FATURA", "IRSALIYE", "SERI", "SIRA", "MUSTERI", "ISYERI", "ISLETME",
         "TERM", "TERMINAL", "BOLUM", "SATIS", "MAXIPUAN", "KAZANILAN",
         "REFERANS", "REF", "KAREKOD", "TRKAREKOD", "BELGEYI", "SAKLAYINIZ",
         "MONEY", "INDIRIMLI", "ALISVERIS", "FISINIZDE", "TEBRIKLER", "BILGI", "IBAN",
         "PROVIZYON", "TEMASSIZ", "SLIP", "VISA", "MASTERCARD", "TROY",
-        "MALI", "DEGERI", "YOKTUR"
+        "MALI", "DEGERI", "YOKTUR",
+        "SUBTOTAL", "TAX", "VAT", "CASH", "CHANGE"
     )
 
     private val FOOD_OR_ITEM_KEYWORDS = setOf(
         "CORBA", "CORBASI", "DONER", "PIZZA", "KEBAP", "KEBABI", "TAVUK", "ET",
-        "SALATA", "BURGER", "KOFTE", "PILAV", "TATLI", "KAHVE", "CAY",
+        "SALATA", "BURGER", "KOFTE", "PILAV", "TATLI", "KAHVE", "CAY", "KADAYIF",
         "POSET", "POSETI", "POSTA", "SU", "AYRAN", "KOLA", "FANTA", "SODA"
     )
 
@@ -68,15 +69,18 @@ object ReceiptTextTokenizer {
         var text = rawToken.trim()
         if (text.isEmpty()) return null
 
-        // Para birimi sembolleri ve yıldızları önce temizle ki "*-25,35" ve "15,00- TL" negatif olarak algılansın
-        text = text.replace(Regex("""^(?:[*\s₺]|(?i:TL|TI|T1))+"""), "")
-        text = text.replace(Regex("""(?:[*\s₺]|(?i:TL|TI|T1))+$"""), "")
+        // "50,00 I" veya "50,00 S" gibi boşlukla ayrılmış OCR yanlış ₺ okumalarını boşluk silmeden önce temizle
+        text = text.replace(Regex("""(\d[.,]\d{2})\s+[Il|StLT₺€$£¥]+$"""), "$1")
+
+        // Para birimi sembolleri ve yıldızları önce temizle ki "*-25,35", "$12.50" ve "15,00- TL" doğru algılansın
+        text = text.replace(Regex("""^(?:[*\s₺€$£¥]|(?i:TRY|USD|EUR|GBP|TL|TI|T1))+"""), "")
+        text = text.replace(Regex("""(?:[*\s₺€$£¥]|(?i:TRY|USD|EUR|GBP|TL|TI|T1))+$"""), "")
         text = text.trim()
 
         val isNegative = text.startsWith("-") || text.endsWith("-")
 
-        text = text.replace(Regex("""^(?:[*\s₺\-]|(?i:TL|TI|T1))+"""), "")
-        text = text.replace(Regex("""(?:[*\s₺\-]|(?i:TL|TI|T1))+$"""), "")
+        text = text.replace(Regex("""^(?:[*\s₺€$£¥\-]|(?i:TRY|USD|EUR|GBP|TL|TI|T1))+"""), "")
+        text = text.replace(Regex("""(?:[*\s₺€$£¥\-]|(?i:TRY|USD|EUR|GBP|TL|TI|T1))+$"""), "")
         text = text.replace(Regex("""\s+"""), "")
 
         if (text.isEmpty()) return null
@@ -270,6 +274,9 @@ object ReceiptTextTokenizer {
         // Çok kelimeli kesin başlık/alt bilgi, maskeli kart, tarih veya tekrarlayan OCR gürültüsü
         // (yemek/ürün koruması öncesinde kontrol edilir; örn. "ET KEBAP VERGI DAIRESI", "KAHVE DUNYASI 25/11/2026")
         if (normalized.contains("ARA TOPLAM") ||
+            normalized.contains("SUB TOTAL") ||
+            normalized.contains("CREDIT CARD") ||
+            normalized.contains("CHANGE DUE") ||
             normalized.contains("KREDI KARTI") ||
             normalized.contains("FIS NO") ||
             normalized.contains("VERGI DAIRESI") ||
@@ -285,6 +292,7 @@ object ReceiptTextTokenizer {
             normalized.contains("ISYERI NO") ||
             normalized.contains("TERM NO") ||
             normalized.contains("PARA USTU") ||
+            Regex("""\bTEL\s*[:.]?\s*\+?\d""").containsMatchIn(normalized) ||
             tokens.any { it == "MERSIS" || it == "VKN" || it == "TCKN" || it == "ETTN" } ||
             lineText.contains("****") ||
             lineText.contains("XXXX", ignoreCase = true) ||
@@ -347,6 +355,11 @@ object ReceiptTextTokenizer {
 
         // Ara toplam, KDV, indirim, puan veya ödeme türü toplamları resmi genel toplam değildir
         if (normalized.contains("ARA TOPLAM") ||
+            normalized.contains("SUBTOTAL") ||
+            normalized.contains("SUB TOTAL") ||
+            normalized.contains("TOTAL TAX") ||
+            normalized.contains("TOTAL VAT") ||
+            normalized.contains("TOTAL ITEMS") ||
             normalized.contains("TOPKDV") ||
             normalized.contains("TOP KDV") ||
             normalized.contains("TOPLAM KDV") ||
@@ -368,12 +381,17 @@ object ReceiptTextTokenizer {
         }
 
         val noSpaces = normalized.replace(" ", "")
+        val tokens = normalized.split(Regex("""[^A-Z0-9]+""")).filter { it.isNotBlank() }
 
         return noSpaces.contains("TOPLAM") ||
             noSpaces.contains("GENELTOPLAM") ||
             noSpaces.contains("GENELTOP") ||
             noSpaces.contains("G.TOP") ||
-            normalized.contains("ODENECEK")
+            normalized.contains("ODENECEK") ||
+            normalized.contains("GRAND TOTAL") ||
+            normalized.contains("AMOUNT DUE") ||
+            normalized.contains("BALANCE DUE") ||
+            tokens.contains("TOTAL")
     }
 
     /**

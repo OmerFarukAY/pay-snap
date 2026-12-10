@@ -51,12 +51,12 @@ object GroupBalanceCalculator {
         userPreferredCurrency: String? = null,
     ): Map<String, GroupFinancialSummary> {
         val usedCurrencies = LinkedHashSet<String>()
-        usedCurrencies.add(defaultCurrency.uppercase())
+        usedCurrencies.add(defaultCurrency.uppercase(java.util.Locale.ROOT))
         if (!userPreferredCurrency.isNullOrBlank()) {
-            usedCurrencies.add(userPreferredCurrency.trim().uppercase())
+            usedCurrencies.add(userPreferredCurrency.trim().uppercase(java.util.Locale.ROOT))
         }
-        expenses.forEach { usedCurrencies.add(it.currency.uppercase()) }
-        settlements.forEach { usedCurrencies.add(it.currency.uppercase()) }
+        expenses.forEach { usedCurrencies.add(it.currency.uppercase(java.util.Locale.ROOT)) }
+        settlements.forEach { usedCurrencies.add(it.currency.uppercase(java.util.Locale.ROOT)) }
 
         val summaries = LinkedHashMap<String, GroupFinancialSummary>()
 
@@ -77,7 +77,7 @@ object GroupBalanceCalculator {
             }
 
             for (expense in expenses) {
-                if (expense.currency.uppercase() == currCode) {
+                if (expense.currency.uppercase(java.util.Locale.ROOT) == currCode) {
                     totalSpending += expense.totalMinor
                     expense.payers.forEach { (uid, paid) ->
                         paidByMember[uid] = (paidByMember[uid] ?: 0L) + paid
@@ -89,7 +89,7 @@ object GroupBalanceCalculator {
             }
 
             for (settlement in settlements) {
-                if (settlement.currency.uppercase() == currCode) {
+                if (settlement.currency.uppercase(java.util.Locale.ROOT) == currCode) {
                     settledOutByMember[settlement.fromUid] =
                         (settledOutByMember[settlement.fromUid] ?: 0L) + settlement.amountMinor
                     settledInByMember[settlement.toUid] =

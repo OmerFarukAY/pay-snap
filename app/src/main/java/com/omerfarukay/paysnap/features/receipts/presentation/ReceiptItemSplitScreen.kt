@@ -117,7 +117,21 @@ fun ReceiptItemSplitScreen(
     val view = LocalView.current
     val scope = rememberCoroutineScope()
 
-    val activeMembers = remember(members) { members.filter { !it.hasLeft }.take(20) }
+    val allActiveMembers = remember(members) { members.filter { !it.hasLeft } }
+    val activeMembers = remember(allActiveMembers, currentUserId) {
+        if (allActiveMembers.size <= 20) {
+            allActiveMembers
+        } else {
+            val currentMember = allActiveMembers.firstOrNull { it.uid == currentUserId }
+            val others = allActiveMembers.filter { it.uid != currentUserId }
+            if (currentMember != null) {
+                listOf(currentMember) + others.take(19)
+            } else {
+                allActiveMembers.take(20)
+            }
+        }
+    }
+    val truncatedMemberCount = (allActiveMembers.size - activeMembers.size).coerceAtLeast(0)
     val participants = remember(activeMembers) {
         activeMembers.map { m -> SplitParticipant(id = m.uid) }
     }
@@ -180,7 +194,7 @@ fun ReceiptItemSplitScreen(
     }
 
     // Compute exact per-member breakdown using Gökmen's ItemAssignmentState + BillAdjustmentCalculator
-    val financialSummary = remember(snapshot, participants, itemAssignments.toMap(), tipMinor) {
+    val financialSummaryResult = remember(snapshot, participants, itemAssignments.toMap(), tipMinor) {
         if (snapshot == null || participants.isEmpty()) return@remember null
         runCatching {
             val allocations = LinkedHashMap<String, ItemAllocation>()
@@ -212,8 +226,12 @@ fun ReceiptItemSplitScreen(
                 discount = discountPolicy,
                 tip = tipPolicy,
             )
-        }.getOrNull()
+        }
     }
+    val financialSummary = financialSummaryResult?.getOrNull()
+    val effectiveErrorMessage = errorMessage
+        ?: rawSnapshotResult.exceptionOrNull()?.message
+        ?: financialSummaryResult?.exceptionOrNull()?.message
 
     val currencyItems = remember { DenkCurrencyPicker.buildCurrencyItems() }
     val savedToastText = stringResource(R.string.receipt_saved_toast)
@@ -384,7 +402,7 @@ fun ReceiptItemSplitScreen(
                 .padding(horizontal = 20.dp, vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            if (errorMessage != null) {
+            if (effectiveErrorMessage != null) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -402,10 +420,17 @@ fun ReceiptItemSplitScreen(
                     )
                     Spacer(Modifier.width(10.dp))
                     Text(
-                        text = errorMessage!!,
+                        text = effectiveErrorMessage,
                         style = AppTypography.BodySmall.copy(color = colors.negativeFg),
                     )
                 }
+            }
+
+            if (truncatedMemberCount > 0) {
+                Text(
+                    text = stringResource(R.string.receipt_split_members_capped, 20, truncatedMemberCount),
+                    style = AppTypography.Caption.copy(color = colors.textSecondary),
+                )
             }
 
             // 1. Expense Title, Currency & Category Card
@@ -418,7 +443,7 @@ fun ReceiptItemSplitScreen(
                     ) {
                         OutlinedTextField(
                             value = titleText,
-                            onValueChange = { titleText = it },
+                            onValueChange = { titleText = it.take(100) },
                             label = { Text(stringResource(R.string.expense_title)) },
                             singleLine = true,
                             modifier = Modifier.weight(1f),

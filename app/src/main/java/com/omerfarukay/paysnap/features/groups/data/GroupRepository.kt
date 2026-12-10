@@ -192,7 +192,7 @@ class FirestoreGroupRepository @Inject constructor(
             }
 
             val now = Date()
-            val upperCurrency = defaultCurrency.uppercase()
+            val upperCurrency = defaultCurrency.uppercase(java.util.Locale.ROOT)
             val newGroup = GroupModel(
                 id = groupId,
                 name = trimmedName,

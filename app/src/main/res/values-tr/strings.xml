@@ -395,4 +395,6 @@
     <string name="widget_spending_meta">Toplam %1$s • %2$d transfer</string>
     <string name="widget_quick_add_expense">+ Harcama</string>
     <string name="widget_quick_scan_receipt">Fiş Tara</string>
+    <string name="receipt_ai_undo_confirm_message">Yapay zeka onarımı sonrasında yapılan manuel değişiklikler geri alınacak ve önceki liste yüklenecek.</string>
+    <string name="receipt_split_members_capped">En fazla %1$d katılımcı gösteriliyor (%2$d üye hariç tutuldu).</string>
 </resources>

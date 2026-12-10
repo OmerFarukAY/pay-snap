@@ -2,6 +2,7 @@ package com.omerfarukay.paysnap.features.receipts.data.local
 
 import android.content.Context
 import android.net.Uri
+import com.omerfarukay.paysnap.features.receipts.data.ai.ReceiptImagePreparer
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -27,7 +28,15 @@ class ReceiptArchiveRepository @Inject constructor(
             ?: record.imagePath
         val finalRecord = record.copy(imagePath = persistedPath)
         val (header, items) = ReceiptArchiveMapper.toEntities(finalRecord)
-        dao.upsertReceiptWithItems(header, items)
+        try {
+            dao.upsertReceiptWithItems(header, items)
+        } catch (e: Throwable) {
+            if (sourceImageUri != null && persistedPath != null) {
+                deleteArchiveFileSafely(persistedPath)
+            }
+            throw e
+        }
+        cleanupStaleTempCameraFiles()
     }
 
     fun observeReceiptForExpense(expenseId: String): Flow<ArchivedReceiptRecord?> =
@@ -70,17 +79,42 @@ class ReceiptArchiveRepository @Inject constructor(
         }
     }
 
-    private fun persistReceiptPhoto(expenseId: String, sourceUri: Uri): String? {
+    private suspend fun persistReceiptPhoto(expenseId: String, sourceUri: Uri): String? {
         return runCatching {
             val archiveDir = File(context.filesDir, "receipts_archive").apply { mkdirs() }
             val safeName = expenseId.replace(Regex("[^a-zA-Z0-9_-]"), "")
             val destFile = File(archiveDir, "receipt_${safeName}.jpg")
-            context.contentResolver.openInputStream(sourceUri)?.use { input ->
+            // Strip EXIF/GPS metadata and compress down to <=1600px JPEG before storing
+            val preparedBytes = ReceiptImagePreparer.prepareImageBytes(context, sourceUri)
+            if (preparedBytes != null && preparedBytes.isNotEmpty()) {
                 destFile.outputStream().use { output ->
-                    input.copyTo(output)
+                    output.write(preparedBytes)
                 }
-            } ?: return null
+            } else {
+                context.contentResolver.openInputStream(sourceUri)?.use { input ->
+                    destFile.outputStream().use { output ->
+                        input.copyTo(output)
+                    }
+                } ?: return null
+            }
             if (destFile.length() > 0L) destFile.absolutePath else null
         }.getOrNull()
+    }
+
+    private fun cleanupStaleTempCameraFiles() {
+        runCatching {
+            val tempDir = File(context.cacheDir, "receipts")
+            if (!tempDir.exists()) return@runCatching
+            val cutoffMs = System.currentTimeMillis() - TEMP_FILE_MAX_AGE_MS
+            tempDir.listFiles()?.forEach { file ->
+                if (file.isFile && file.name != "sample_receipt.jpg" && file.lastModified() < cutoffMs) {
+                    file.delete()
+                }
+            }
+        }
+    }
+
+    companion object {
+        private const val TEMP_FILE_MAX_AGE_MS = 24L * 60L * 60L * 1000L
     }
 }

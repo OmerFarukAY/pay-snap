@@ -395,4 +395,6 @@
     <string name="widget_spending_meta">Total %1$s • %2$d virements</string>
     <string name="widget_quick_add_expense">+ Dépense</string>
     <string name="widget_quick_scan_receipt">Scanner</string>
+    <string name="receipt_ai_undo_confirm_message">Les modifications manuelles effectuées après l\'IA seront annulées et la liste précédente sera restaurée.</string>
+    <string name="receipt_split_members_capped">Affichage de %1$d participants (%2$d masqués, limite de 20 par dépense).</string>
 </resources>

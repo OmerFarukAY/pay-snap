@@ -2,23 +2,29 @@ package com.omerfarukay.paysnap.features.settings.data
 
 import android.content.Context
 import androidx.datastore.core.DataStore
+import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.omerfarukay.paysnap.core.theme.AppThemeMode
 import com.omerfarukay.paysnap.features.auth.domain.UserProfile
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import org.json.JSONObject
+import java.io.IOException
 import java.util.Date
+import java.util.Locale
 import javax.inject.Inject
 import javax.inject.Singleton
 
 private val Context.denkDataStore: DataStore<Preferences> by preferencesDataStore(
-    name = "denk_preferences"
+    name = "denk_preferences",
+    corruptionHandler = ReplaceFileCorruptionHandler { emptyPreferences() },
 )
 
 @Singleton
@@ -27,11 +33,15 @@ class PreferencesRepository @Inject constructor(
 ) {
     private val dataStore = context.denkDataStore
 
-    val languageCodeFlow: Flow<String?> = dataStore.data.map { prefs ->
+    private val safeDataFlow: Flow<Preferences> = dataStore.data.catch { e ->
+        if (e is IOException) emit(emptyPreferences()) else throw e
+    }
+
+    val languageCodeFlow: Flow<String?> = safeDataFlow.map { prefs ->
         prefs[KEY_LANGUAGE]?.takeIf { it.isNotBlank() }
     }
 
-    val themeModeFlow: Flow<AppThemeMode> = dataStore.data.map { prefs ->
+    val themeModeFlow: Flow<AppThemeMode> = safeDataFlow.map { prefs ->
         AppThemeMode.fromKey(prefs[KEY_THEME_MODE])
     }
 
@@ -40,7 +50,7 @@ class PreferencesRepository @Inject constructor(
             if (code.isNullOrBlank() || code == "system") {
                 prefs.remove(KEY_LANGUAGE)
             } else {
-                prefs[KEY_LANGUAGE] = code.lowercase()
+                prefs[KEY_LANGUAGE] = code.lowercase(Locale.ROOT)
             }
         }
     }
@@ -68,7 +78,7 @@ class PreferencesRepository @Inject constructor(
     }
 
     suspend fun readCachedUserProfile(): UserProfile? = runCatching {
-        val raw = dataStore.data.first()[KEY_CACHED_PROFILE] ?: return@runCatching null
+        val raw = safeDataFlow.first()[KEY_CACHED_PROFILE] ?: return@runCatching null
         if (raw.isBlank()) return@runCatching null
         val json = JSONObject(raw)
         UserProfile(

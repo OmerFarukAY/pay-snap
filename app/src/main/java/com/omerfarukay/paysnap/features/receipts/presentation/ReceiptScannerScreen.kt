@@ -116,13 +116,14 @@ fun ReceiptScannerScreen(
     val parsedReceipt by viewModel.parsedReceipt.collectAsStateWithLifecycle()
     val showSummarySheet by viewModel.showSummarySheet.collectAsStateWithLifecycle()
 
-    var pendingCameraUri by remember { mutableStateOf<Uri?>(null) }
+    var pendingCameraUriString by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
 
     val takePictureLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.TakePicture(),
     ) { success ->
-        if (success) {
-            viewModel.onImageSelected(pendingCameraUri)
+        val capturedUri = pendingCameraUriString?.let { Uri.parse(it) }
+        if (success && capturedUri != null) {
+            viewModel.onImageSelected(capturedUri)
         }
     }
 
@@ -137,7 +138,7 @@ fun ReceiptScannerScreen(
     fun launchCamera() {
         AppHaptics.selection(view)
         val tempUri = ImageUtils.createTempReceiptImageUri(context)
-        pendingCameraUri = tempUri
+        pendingCameraUriString = tempUri.toString()
         takePictureLauncher.launch(tempUri)
     }
 

@@ -6,6 +6,7 @@ import android.graphics.BitmapFactory
 import android.graphics.Matrix
 import android.media.ExifInterface
 import android.net.Uri
+import com.omerfarukay.paysnap.features.receipts.util.ImageUtils
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
@@ -22,27 +23,23 @@ object ReceiptImagePreparer {
     private const val JPEG_QUALITY = 80
 
     suspend fun prepareImageBytes(context: Context, imageUri: Uri): ByteArray? = withContext(Dispatchers.IO) {
+        var currentBitmap: Bitmap? = null
         try {
             val contentResolver = context.contentResolver
 
-            // 1. EXIF rotasyonunu oku
+            // 1. EXIF rotasyon ve çevirme (flip) dönüşümünü oku (tüm 8 EXIF yönelimi desteklenir)
             val orientation = contentResolver.openInputStream(imageUri)?.use { stream ->
                 val exif = ExifInterface(stream)
                 exif.getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)
             } ?: ExifInterface.ORIENTATION_NORMAL
-
-            val rotationDegrees = when (orientation) {
-                ExifInterface.ORIENTATION_ROTATE_90 -> 90f
-                ExifInterface.ORIENTATION_ROTATE_180 -> 180f
-                ExifInterface.ORIENTATION_ROTATE_270 -> 270f
-                else -> 0f
-            }
+            val exifTransform = ImageUtils.exifOrientationToTransform(orientation)
 
             // 2. Boyutları öğren ve sampleSize belirle
             val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
             contentResolver.openInputStream(imageUri)?.use { stream ->
                 BitmapFactory.decodeStream(stream, null, options)
             }
+            if (options.outWidth <= 0 || options.outHeight <= 0) return@withContext null
 
             val maxOriginalDim = max(options.outWidth, options.outHeight)
             var sampleSize = 1
@@ -52,41 +49,50 @@ object ReceiptImagePreparer {
 
             // 3. Bitmap'i decode et
             val decodeOptions = BitmapFactory.Options().apply { inSampleSize = sampleSize }
-            val decodedBitmap = contentResolver.openInputStream(imageUri)?.use { stream ->
+            currentBitmap = contentResolver.openInputStream(imageUri)?.use { stream ->
                 BitmapFactory.decodeStream(stream, null, decodeOptions)
             } ?: return@withContext null
 
             // 4. Boyutlandırma (Uzun kenar max 1600px)
-            val currentMaxDim = max(decodedBitmap.width, decodedBitmap.height)
-            val scaledBitmap = if (currentMaxDim > MAX_DIMENSION) {
+            val decoded = currentBitmap
+            val currentMaxDim = max(decoded.width, decoded.height)
+            if (currentMaxDim > MAX_DIMENSION) {
                 val scale = MAX_DIMENSION.toFloat() / currentMaxDim.toFloat()
-                val targetW = (decodedBitmap.width * scale).toInt().coerceAtLeast(1)
-                val targetH = (decodedBitmap.height * scale).toInt().coerceAtLeast(1)
-                Bitmap.createScaledBitmap(decodedBitmap, targetW, targetH, true).also {
-                    if (it != decodedBitmap) decodedBitmap.recycle()
-                }
-            } else {
-                decodedBitmap
+                val targetW = (decoded.width * scale).toInt().coerceAtLeast(1)
+                val targetH = (decoded.height * scale).toInt().coerceAtLeast(1)
+                val scaled = Bitmap.createScaledBitmap(decoded, targetW, targetH, true)
+                if (scaled !== decoded && !decoded.isRecycled) decoded.recycle()
+                currentBitmap = scaled
             }
 
-            // 5. EXIF Rotasyonu uygula
-            val finalBitmap = if (rotationDegrees != 0f) {
-                val matrix = Matrix().apply { postRotate(rotationDegrees) }
-                Bitmap.createBitmap(scaledBitmap, 0, 0, scaledBitmap.width, scaledBitmap.height, matrix, true).also {
-                    if (it != scaledBitmap) scaledBitmap.recycle()
+            // 5. EXIF Rotasyon ve Flip uygula (önce rotate, sonra horizontal flip)
+            if (exifTransform.rotationDegrees != 0f || exifTransform.flipHorizontal) {
+                val src = currentBitmap
+                val matrix = Matrix().apply {
+                    if (exifTransform.rotationDegrees != 0f) {
+                        postRotate(exifTransform.rotationDegrees)
+                    }
+                    if (exifTransform.flipHorizontal) {
+                        postScale(-1f, 1f)
+                    }
                 }
-            } else {
-                scaledBitmap
+                val transformed = Bitmap.createBitmap(src, 0, 0, src.width, src.height, matrix, true)
+                if (transformed !== src && !src.isRecycled) src.recycle()
+                currentBitmap = transformed
             }
 
-            // 6. JPEG kalitesi 80 olarak sıkıştır (EXIF/GPS üstverileri bu işlemle doğal olarak sıyrılır)
+            // 6. JPEG kalitesi 80 olarak sıkıştır (EXIF/GPS üstverileri bu işlemle tamamen sıyrılır)
             val outputStream = ByteArrayOutputStream()
-            finalBitmap.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, outputStream)
-            finalBitmap.recycle()
-
+            currentBitmap.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, outputStream)
             outputStream.toByteArray()
         } catch (_: Exception) {
             null
+        } catch (_: OutOfMemoryError) {
+            null
+        } finally {
+            if (currentBitmap != null && !currentBitmap.isRecycled) {
+                currentBitmap.recycle()
+            }
         }
     }
 }

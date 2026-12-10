@@ -213,7 +213,21 @@ fun ReceiptVerificationScreen(
                         .navigationBarsPadding()
                         .padding(horizontal = 20.dp, vertical = 14.dp),
                 ) {
-                    val canConfirm = editorState.items.any { it.totalPriceKurus > 0L }
+                    val splitContractError = remember(editorState) {
+                        runCatching {
+                            com.omerfarukay.paysnap.features.receipts.domain.receiptsplit.ConfirmedReceiptSplitAdapter.adapt(
+                                viewModel.getConfirmedReceipt()
+                            )
+                        }.exceptionOrNull()?.message
+                    }
+                    val canConfirm = editorState.items.any { it.totalPriceKurus > 0L } && splitContractError == null
+                    if (splitContractError != null && editorState.items.isNotEmpty()) {
+                        Text(
+                            text = splitContractError,
+                            style = AppTypography.Caption.copy(color = colors.negativeFg),
+                            modifier = Modifier.padding(bottom = 8.dp),
+                        )
+                    }
                     DenkButton(
                         label = stringResource(R.string.receipt_confirm_and_split),
                         fullWidth = true,
@@ -460,7 +474,7 @@ fun ReceiptVerificationScreen(
             onDismissRequest = { viewModel.dismissUndoAiConfirmation() },
             containerColor = colors.surface,
             title = { Text(stringResource(R.string.receipt_ai_undo)) },
-            text = { Text(stringResource(R.string.common_confirm)) },
+            text = { Text(stringResource(R.string.receipt_ai_undo_confirm_message)) },
             confirmButton = {
                 Button(onClick = { viewModel.confirmUndoAi() }) {
                     Text(stringResource(R.string.common_confirm))
@@ -751,7 +765,8 @@ private fun VerificationItemCard(
                             text = stringResource(R.string.receipt_item_discount),
                             style = AppTypography.LabelSmall.copy(color = colors.positiveFg),
                         )
-                    } else if (item.confidenceWarning) {
+                    }
+                    if (item.confidenceWarning) {
                         Text(
                             text = stringResource(R.string.receipt_item_check),
                             style = AppTypography.LabelSmall.copy(color = colors.warningFg),

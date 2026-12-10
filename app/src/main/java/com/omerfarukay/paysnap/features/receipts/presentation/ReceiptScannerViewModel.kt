@@ -11,7 +11,9 @@ import com.omerfarukay.paysnap.features.receipts.domain.model.OcrResult
 import com.omerfarukay.paysnap.features.receipts.domain.model.ParsedReceipt
 import com.omerfarukay.paysnap.features.receipts.domain.parser.ReceiptGeometryParser
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -47,6 +49,8 @@ class ReceiptScannerViewModel @Inject constructor(
     private val _showSummarySheet = MutableStateFlow(false)
     val showSummarySheet: StateFlow<Boolean> = _showSummarySheet.asStateFlow()
 
+    private var ocrJob: Job? = null
+
     init {
         savedStateHandle.get<String>(KEY_SELECTED_URI)?.let { uriString ->
             _uiState.value = ReceiptScannerUiState.ImageSelected(uriString.toUri())
@@ -54,6 +58,8 @@ class ReceiptScannerViewModel @Inject constructor(
     }
 
     fun onImageSelected(uri: Uri?) {
+        ocrJob?.cancel()
+        ocrJob = null
         if (uri == null) {
             _uiState.value = ReceiptScannerUiState.Error("Invalid image selected.", null)
             return
@@ -65,6 +71,7 @@ class ReceiptScannerViewModel @Inject constructor(
     }
 
     fun onProcessReceiptClick() {
+        if (ocrJob?.isActive == true) return
         val currentUri = when (val state = _uiState.value) {
             is ReceiptScannerUiState.ImageSelected -> state.uri
             is ReceiptScannerUiState.EmptyResult -> state.uri
@@ -79,26 +86,35 @@ class ReceiptScannerViewModel @Inject constructor(
 
         _uiState.value = ReceiptScannerUiState.Processing(currentUri)
 
-        viewModelScope.launch {
-            val result = ocrService.processImage(getApplication(), currentUri)
-            result.onSuccess { ocrResult ->
-                if (ocrResult.lines.isEmpty()) {
-                    _parsedReceipt.value = null
-                    _uiState.value = ReceiptScannerUiState.EmptyResult(currentUri)
-                } else {
-                    val parsed = withContext(Dispatchers.Default) {
-                        ReceiptGeometryParser.parse(ocrResult)
+        ocrJob = viewModelScope.launch {
+            try {
+                val result = ocrService.processImage(getApplication(), currentUri)
+                result.onSuccess { ocrResult ->
+                    if (ocrResult.lines.isEmpty()) {
+                        _parsedReceipt.value = null
+                        _uiState.value = ReceiptScannerUiState.EmptyResult(currentUri)
+                    } else {
+                        val parsed = withContext(Dispatchers.Default) {
+                            ReceiptGeometryParser.parse(ocrResult)
+                        }
+                        _parsedReceipt.value = parsed
+                        _uiState.value = ReceiptScannerUiState.Success(currentUri, ocrResult)
+                        _showSummarySheet.value = true
                     }
-                    _parsedReceipt.value = parsed
-                    _uiState.value = ReceiptScannerUiState.Success(currentUri, ocrResult)
-                    _showSummarySheet.value = true
+                }.onFailure { error ->
+                    if (error is CancellationException) throw error
+                    _parsedReceipt.value = null
+                    _uiState.value = ReceiptScannerUiState.Error(
+                        message = error.localizedMessage ?: "Failed to analyze receipt.",
+                        uri = currentUri,
+                    )
                 }
-            }.onFailure { error ->
-                _parsedReceipt.value = null
-                _uiState.value = ReceiptScannerUiState.Error(
-                    message = error.localizedMessage ?: "Failed to analyze receipt.",
-                    uri = currentUri,
-                )
+            } catch (e: CancellationException) {
+                throw e
+            } finally {
+                if (ocrJob == coroutineContext[Job]) {
+                    ocrJob = null
+                }
             }
         }
     }
@@ -112,6 +128,8 @@ class ReceiptScannerViewModel @Inject constructor(
     }
 
     fun onReset() {
+        ocrJob?.cancel()
+        ocrJob = null
         savedStateHandle.remove<String>(KEY_SELECTED_URI)
         _parsedReceipt.value = null
         _showSummarySheet.value = false

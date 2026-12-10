@@ -1,7 +1,10 @@
 package com.omerfarukay.paysnap.widget
 
 import android.content.Context
+import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
+import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
@@ -9,9 +12,16 @@ import androidx.datastore.preferences.preferencesDataStore
 import androidx.glance.appwidget.updateAll
 import com.omerfarukay.paysnap.core.constants.Currency
 import com.omerfarukay.paysnap.features.groups.domain.GroupModel
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import java.io.IOException
 
-private val Context.widgetSummaryDataStore by preferencesDataStore(name = "paysnap_widget_summary")
+private val Context.widgetSummaryDataStore by preferencesDataStore(
+    name = "paysnap_widget_summary",
+    corruptionHandler = ReplaceFileCorruptionHandler { emptyPreferences() },
+)
 
 data class WidgetSummaryData(
     val groupCount: Int = 0,
@@ -47,19 +57,25 @@ object WidgetSummaryStore {
     private val KEY_PENDING_TRANSFERS = intPreferencesKey("pending_transfers")
     private val KEY_HAS_SNAPSHOT = intPreferencesKey("has_snapshot")
 
-    suspend fun read(context: Context): WidgetSummaryData {
-        val prefs = context.widgetSummaryDataStore.data.first()
-        return WidgetSummaryData(
-            groupCount = prefs[KEY_GROUP_COUNT] ?: 0,
-            activeGroupId = prefs[KEY_ACTIVE_GROUP_ID].orEmpty(),
-            activeGroupName = prefs[KEY_ACTIVE_GROUP_NAME].orEmpty(),
-            currencyCode = prefs[KEY_CURRENCY_CODE] ?: "TRY",
-            userNetMinor = prefs[KEY_USER_NET_MINOR] ?: 0L,
-            totalSpendingMinor = prefs[KEY_TOTAL_SPENDING_MINOR] ?: 0L,
-            pendingTransfersCount = prefs[KEY_PENDING_TRANSFERS] ?: 0,
-            hasFinancialSnapshot = (prefs[KEY_HAS_SNAPSHOT] ?: 0) == 1,
-        )
-    }
+    fun observe(context: Context): Flow<WidgetSummaryData> =
+        context.widgetSummaryDataStore.data
+            .catch { e ->
+                if (e is IOException) emit(emptyPreferences()) else throw e
+            }
+            .map { prefs -> prefs.toSummaryData() }
+
+    suspend fun read(context: Context): WidgetSummaryData = observe(context).first()
+
+    private fun Preferences.toSummaryData(): WidgetSummaryData = WidgetSummaryData(
+        groupCount = this[KEY_GROUP_COUNT] ?: 0,
+        activeGroupId = this[KEY_ACTIVE_GROUP_ID].orEmpty(),
+        activeGroupName = this[KEY_ACTIVE_GROUP_NAME].orEmpty(),
+        currencyCode = this[KEY_CURRENCY_CODE] ?: "TRY",
+        userNetMinor = this[KEY_USER_NET_MINOR] ?: 0L,
+        totalSpendingMinor = this[KEY_TOTAL_SPENDING_MINOR] ?: 0L,
+        pendingTransfersCount = this[KEY_PENDING_TRANSFERS] ?: 0,
+        hasFinancialSnapshot = (this[KEY_HAS_SNAPSHOT] ?: 0) == 1,
+    )
 
     suspend fun syncFromGroups(context: Context, groups: List<GroupModel>) {
         context.widgetSummaryDataStore.edit { prefs ->

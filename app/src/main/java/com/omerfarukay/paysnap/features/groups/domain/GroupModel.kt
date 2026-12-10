@@ -22,7 +22,7 @@ enum class MemberRole {
         }
 
     companion object {
-        fun fromString(value: String?): MemberRole = when (value?.lowercase()) {
+        fun fromString(value: String?): MemberRole = when (value?.lowercase(java.util.Locale.ROOT)) {
             "owner", "creator" -> OWNER
             "admin" -> ADMIN
             else -> MEMBER

@@ -152,6 +152,8 @@ class ReceiptEditor(
             .joinToString("")
             .replace(Regex("""\s+"""), " ")
             .trim()
+            .take(160)
+            .trim()
     }
 
     fun setDetectedTotal(kurus: Long?): ReceiptEditor {
@@ -213,13 +215,13 @@ class ReceiptEditor(
 
     /**
      * AI tarafından uygulanan düzeltmeleri geri alır ve pre-AI durumuna döner.
-     * Ürün silme geri alma kaydını (lastDeletedItem) korur.
+     * Post-AI dönemde silinen kalemlerin pre-AI listeye çapraz eklenmesini önlemek için lastDeletedItem temizlenir.
      */
     fun undoAiCorrection(): ReceiptEditor {
         val snapshot = preAiState ?: return this
 
         val restoredState = snapshot.copy(
-            lastDeletedItem = state.lastDeletedItem,
+            lastDeletedItem = null,
             canUndoAi = false,
             isPreAiStateDirty = false
         )

@@ -2,6 +2,7 @@ package com.omerfarukay.paysnap.core.errors
 
 import android.content.Context
 import com.omerfarukay.paysnap.R
+import java.util.Locale
 
 fun Context.localizedErrorMessage(error: Throwable?): String {
     if (error == null) return getString(R.string.common_error)
@@ -13,7 +14,7 @@ fun Context.localizedErrorMessage(error: Throwable?): String {
                 return getString(R.string.error_network_unavailable)
             "not-found" -> return getString(R.string.error_not_found)
             "invalid-name" -> {
-                return if (error.message.lowercase().contains("group")) {
+                return if (error.message.lowercase(Locale.ROOT).contains("group")) {
                     getString(R.string.error_group_name_length)
                 } else {
                     getString(R.string.display_name_validation)
@@ -54,7 +55,7 @@ fun Context.localizedErrorMessage(error: Throwable?): String {
         }
     }
 
-    val msg = error.message.orEmpty().lowercase()
+    val msg = error.message.orEmpty().lowercase(Locale.ROOT)
     return when {
         msg.contains("permission-denied") || msg.contains("permission denied") ->
             getString(R.string.error_permission_denied)

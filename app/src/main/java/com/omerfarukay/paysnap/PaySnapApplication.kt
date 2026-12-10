@@ -7,9 +7,16 @@ import com.google.firebase.appcheck.FirebaseAppCheck
 import com.google.firebase.appcheck.playintegrity.PlayIntegrityAppCheckProviderFactory
 import com.google.firebase.crashlytics.FirebaseCrashlytics
 import dagger.hilt.android.HiltAndroidApp
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 
 @HiltAndroidApp
 class PaySnapApplication : Application() {
+
+    private val appInitScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
     override fun onCreate() {
         super.onCreate()
         initializeFirebaseSafely()
@@ -23,28 +30,38 @@ class PaySnapApplication : Application() {
                 return
             }
 
-            val appCheck = FirebaseAppCheck.getInstance()
-            if (BuildConfig.DEBUG) {
-                // Reflection avoids referencing debug-only factory in release builds.
-                try {
-                    val debugFactoryClass = Class.forName(
-                        "com.google.firebase.appcheck.debug.DebugAppCheckProviderFactory"
-                    )
-                    val getInstance = debugFactoryClass.getMethod("getInstance")
-                    val factory = getInstance.invoke(null)
-                        as com.google.firebase.appcheck.AppCheckProviderFactory
-                    appCheck.installAppCheckProviderFactory(factory)
-                } catch (e: Throwable) {
-                    Log.w(TAG, "Debug App Check provider unavailable: ${e.message}")
+            // Defer AppCheck reflection and Crashlytics init off Frame-1 main thread to prevent cold-start Davey jank
+            appInitScope.launch {
+                runCatching {
+                    val appCheck = FirebaseAppCheck.getInstance()
+                    if (BuildConfig.DEBUG) {
+                        try {
+                            val debugFactoryClass = Class.forName(
+                                "com.google.firebase.appcheck.debug.DebugAppCheckProviderFactory"
+                            )
+                            val getInstance = debugFactoryClass.getMethod("getInstance")
+                            val factory = getInstance.invoke(null)
+                                as com.google.firebase.appcheck.AppCheckProviderFactory
+                            appCheck.installAppCheckProviderFactory(factory)
+                        } catch (e: Throwable) {
+                            Log.w(TAG, "Debug App Check provider unavailable: ${e.message}")
+                        }
+                    } else {
+                        appCheck.installAppCheckProviderFactory(
+                            PlayIntegrityAppCheckProviderFactory.getInstance()
+                        )
+                    }
+                }.onFailure { e ->
+                    Log.w(TAG, "AppCheck initialization notice: ${e.message}")
                 }
-            } else {
-                appCheck.installAppCheckProviderFactory(
-                    PlayIntegrityAppCheckProviderFactory.getInstance()
-                )
-            }
 
-            FirebaseCrashlytics.getInstance()
-                .setCrashlyticsCollectionEnabled(!BuildConfig.DEBUG)
+                runCatching {
+                    FirebaseCrashlytics.getInstance()
+                        .setCrashlyticsCollectionEnabled(!BuildConfig.DEBUG)
+                }.onFailure { e ->
+                    Log.w(TAG, "Crashlytics initialization notice: ${e.message}")
+                }
+            }
         } catch (e: Throwable) {
             Log.w(TAG, "Firebase initialization notice: ${e.message}")
         }

@@ -395,4 +395,6 @@
     <string name="widget_spending_meta">Total %1$s • %2$d transfers</string>
     <string name="widget_quick_add_expense">+ Expense</string>
     <string name="widget_quick_scan_receipt">Scan Receipt</string>
+    <string name="receipt_ai_undo_confirm_message">Manual edits made after AI repair will be discarded and the pre-AI list will be restored.</string>
+    <string name="receipt_split_members_capped">Showing %1$d of %2$d+ members (maximum 20 participants per expense).</string>
 </resources>
