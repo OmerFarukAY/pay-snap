@@ -90,19 +90,22 @@ class FirestoreGroupRepository @Inject constructor(
     override fun watchUserGroups(uid: String): Flow<List<GroupModel>> {
         val firestore = firebaseProvider.firestoreOrNull ?: return flowOf(emptyList())
         return callbackFlow {
+            var resolveJob: kotlinx.coroutines.Job? = null
             val registration = firestore.collection("users")
                 .document(uid)
                 .collection("user_groups")
                 .addSnapshotListener { snapshot, error ->
                     if (error != null) {
+                        resolveJob?.cancel()
                         close(AppException.fromFirebase(error))
                         return@addSnapshotListener
                     }
+                    resolveJob?.cancel()
                     if (snapshot == null || snapshot.isEmpty) {
                         trySend(emptyList())
                         return@addSnapshotListener
                     }
-                    launch {
+                    resolveJob = launch {
                         val groups = coroutineScope {
                             snapshot.documents.map { doc ->
                                 async {
@@ -131,7 +134,10 @@ class FirestoreGroupRepository @Inject constructor(
                         trySend(groups)
                     }
                 }
-            awaitClose { registration.remove() }
+            awaitClose {
+                resolveJob?.cancel()
+                registration.remove()
+            }
         }
     }
 
@@ -240,6 +246,7 @@ class FirestoreGroupRepository @Inject constructor(
                     "groupId" to groupId,
                     "groupName" to trimmedName,
                     "defaultCurrency" to upperCurrency,
+                    "memberCount" to 1,
                     "createdBy" to creator.uid,
                     "createdAt" to Timestamp(now),
                     "active" to true,

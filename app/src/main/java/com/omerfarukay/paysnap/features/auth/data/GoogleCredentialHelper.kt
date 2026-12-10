@@ -1,17 +1,23 @@
 package com.omerfarukay.paysnap.features.auth.data
 
+import android.app.Activity
 import android.content.Context
+import android.content.ContextWrapper
 import androidx.credentials.CredentialManager
 import androidx.credentials.CustomCredential
 import androidx.credentials.GetCredentialRequest
+import androidx.credentials.GetCredentialResponse
 import androidx.credentials.exceptions.GetCredentialCancellationException
 import androidx.credentials.exceptions.NoCredentialException
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
+import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
+import com.google.android.libraries.identity.googleid.GoogleIdTokenParsingException
 import com.google.firebase.auth.AuthCredential
 import com.google.firebase.auth.GoogleAuthProvider
 import com.omerfarukay.paysnap.core.errors.AppException
 import com.omerfarukay.paysnap.core.errors.AuthCancelledException
+import kotlinx.coroutines.CancellationException
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -22,11 +28,22 @@ import javax.inject.Singleton
 @Singleton
 class GoogleCredentialHelper @Inject constructor() {
 
+    private fun unwrapActivityContext(context: Context): Context {
+        var current: Context = context
+        while (current is ContextWrapper) {
+            if (current is Activity) return current
+            current = current.baseContext
+        }
+        return context
+    }
+
     suspend fun getGoogleAuthCredential(activityContext: Context): AuthCredential {
-        val webClientIdRes = activityContext.resources.getIdentifier(
+        val resolvedContext = unwrapActivityContext(activityContext)
+        @Suppress("DiscouragedApi")
+        val webClientIdRes = resolvedContext.resources.getIdentifier(
             "default_web_client_id",
             "string",
-            activityContext.packageName,
+            resolvedContext.packageName,
         )
         if (webClientIdRes == 0) {
             throw AppException(
@@ -34,7 +51,7 @@ class GoogleCredentialHelper @Inject constructor() {
                 code = "operation-not-allowed",
             )
         }
-        val webClientId = activityContext.getString(webClientIdRes)
+        val webClientId = resolvedContext.getString(webClientIdRes)
         if (webClientId.isBlank()) {
             throw AppException(
                 message = "Google Web Client ID is empty.",
@@ -42,30 +59,50 @@ class GoogleCredentialHelper @Inject constructor() {
             )
         }
 
-        val credentialManager = CredentialManager.create(activityContext)
+        val credentialManager = CredentialManager.create(resolvedContext)
         val googleIdOption = GetGoogleIdOption.Builder()
             .setFilterByAuthorizedAccounts(false)
             .setServerClientId(webClientId)
             .setAutoSelectEnabled(false)
             .build()
 
-        val request = GetCredentialRequest.Builder()
+        val primaryRequest = GetCredentialRequest.Builder()
             .addCredentialOption(googleIdOption)
             .build()
 
-        val result = try {
+        val result: GetCredentialResponse = try {
             credentialManager.getCredential(
-                request = request,
-                context = activityContext,
+                request = primaryRequest,
+                context = resolvedContext,
             )
         } catch (e: GetCredentialCancellationException) {
             throw AuthCancelledException(originalError = e)
-        } catch (e: NoCredentialException) {
-            throw AppException(
-                message = "No Google account available on this device.",
-                code = "google-sign-in-failed",
-                originalError = e,
-            )
+        } catch (_: NoCredentialException) {
+            // Fallback to explicit Google Sign-In flow when no authorized credential is cached
+            val signInWithGoogleOption = GetSignInWithGoogleOption.Builder(webClientId).build()
+            val fallbackRequest = GetCredentialRequest.Builder()
+                .addCredentialOption(signInWithGoogleOption)
+                .build()
+            try {
+                credentialManager.getCredential(
+                    request = fallbackRequest,
+                    context = resolvedContext,
+                )
+            } catch (e: GetCredentialCancellationException) {
+                throw AuthCancelledException(originalError = e)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: NoCredentialException) {
+                throw AppException(
+                    message = "No Google account available on this device.",
+                    code = "google-sign-in-failed",
+                    originalError = e,
+                )
+            } catch (e: Throwable) {
+                throw AppException.fromFirebase(e)
+            }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Throwable) {
             throw AppException.fromFirebase(e)
         }
@@ -74,7 +111,15 @@ class GoogleCredentialHelper @Inject constructor() {
         if (credential is CustomCredential &&
             credential.type == GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
         ) {
-            val googleIdTokenCredential = GoogleIdTokenCredential.createFrom(credential.data)
+            val googleIdTokenCredential = try {
+                GoogleIdTokenCredential.createFrom(credential.data)
+            } catch (e: GoogleIdTokenParsingException) {
+                throw AppException(
+                    message = "Failed to parse Google ID token credential.",
+                    code = "google-sign-in-failed",
+                    originalError = e,
+                )
+            }
             val idToken = googleIdTokenCredential.idToken
             if (idToken.isBlank()) {
                 throw AppException(

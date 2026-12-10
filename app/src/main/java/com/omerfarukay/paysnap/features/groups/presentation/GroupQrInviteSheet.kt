@@ -1,5 +1,6 @@
 package com.omerfarukay.paysnap.features.groups.presentation
 
+import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -38,6 +39,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -65,36 +67,43 @@ import com.omerfarukay.paysnap.core.theme.DenkThemeTokens
 import com.omerfarukay.paysnap.core.ui.DenkButton
 import com.omerfarukay.paysnap.core.ui.DenkButtonVariant
 import com.omerfarukay.paysnap.features.groups.domain.QrInvitePayload
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 
 /**
- * Generates a high-contrast QR Code ImageBitmap for a given payload string.
+ * Generates a high-contrast QR Code ImageBitmap off the main thread for a given payload string.
  */
 @Composable
 fun rememberQrCodeBitmap(
     payload: String,
     sizePx: Int = 512,
-): ImageBitmap? = remember(payload, sizePx) {
-    runCatching {
-        val hints = mapOf(
-            EncodeHintType.ERROR_CORRECTION to ErrorCorrectionLevel.M,
-            EncodeHintType.MARGIN to 1,
-            EncodeHintType.CHARACTER_SET to "UTF-8",
-        )
-        val bitMatrix = QRCodeWriter().encode(payload, BarcodeFormat.QR_CODE, sizePx, sizePx, hints)
-        val pixels = IntArray(sizePx * sizePx)
-        val darkPixel = AndroidColor.parseColor("#0F172A")
-        val lightPixel = AndroidColor.WHITE
-        for (y in 0 until sizePx) {
-            val offset = y * sizePx
-            for (x in 0 until sizePx) {
-                pixels[offset + x] = if (bitMatrix[x, y]) darkPixel else lightPixel
-            }
+): ImageBitmap? {
+    val bitmap by produceState<ImageBitmap?>(initialValue = null, payload, sizePx) {
+        value = withContext(Dispatchers.Default) {
+            runCatching {
+                val hints = mapOf(
+                    EncodeHintType.ERROR_CORRECTION to ErrorCorrectionLevel.M,
+                    EncodeHintType.MARGIN to 1,
+                    EncodeHintType.CHARACTER_SET to "UTF-8",
+                )
+                val bitMatrix = QRCodeWriter().encode(payload, BarcodeFormat.QR_CODE, sizePx, sizePx, hints)
+                val pixels = IntArray(sizePx * sizePx)
+                val darkPixel = AndroidColor.parseColor("#0F172A")
+                val lightPixel = AndroidColor.WHITE
+                for (y in 0 until sizePx) {
+                    val offset = y * sizePx
+                    for (x in 0 until sizePx) {
+                        pixels[offset + x] = if (bitMatrix[x, y]) darkPixel else lightPixel
+                    }
+                }
+                Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888).apply {
+                    setPixels(pixels, 0, sizePx, 0, 0, sizePx, sizePx)
+                }.asImageBitmap()
+            }.getOrNull()
         }
-        Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888).apply {
-            setPixels(pixels, 0, sizePx, 0, 0, sizePx, sizePx)
-        }.asImageBitmap()
-    }.getOrNull()
+    }
+    return bitmap
 }
 
 /**
@@ -259,7 +268,11 @@ fun GroupQrInviteSheet(
                             type = "text/plain"
                             putExtra(Intent.EXTRA_TEXT, shareMessage)
                         }
-                        context.startActivity(Intent.createChooser(intent, shareTitle))
+                        try {
+                            context.startActivity(Intent.createChooser(intent, shareTitle))
+                        } catch (_: ActivityNotFoundException) {
+                            // No share handler installed on device
+                        }
                     },
                 )
             }

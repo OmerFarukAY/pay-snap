@@ -72,14 +72,15 @@ fun CreateGroupSheet(
     val currencyItems = remember { DenkCurrencyPicker.buildStringItems() }
 
     fun submit() {
+        if (isLoading) return
         val trimmed = nameText.trim()
         if (trimmed.isEmpty() || trimmed.length > 60) {
             errorText = nameLengthError
             return
         }
+        isLoading = true
+        errorText = null
         scope.launch {
-            isLoading = true
-            errorText = null
             try {
                 val created = onCreateGroup(trimmed, selectedCurrency, currentUser)
                 AppHaptics.medium(view)

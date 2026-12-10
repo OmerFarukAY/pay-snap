@@ -25,7 +25,10 @@ object SettlementEngine {
         for ((uid, netMinor) in netBalances) {
             val name = memberNames[uid] ?: "Member"
             when {
-                netMinor < 0L -> debtors.add(PartyBalance(uid, name, abs(netMinor)))
+                netMinor < 0L -> {
+                    val debt = if (netMinor == Long.MIN_VALUE) Long.MAX_VALUE else -netMinor
+                    debtors.add(PartyBalance(uid, name, debt))
+                }
                 netMinor > 0L -> creditors.add(PartyBalance(uid, name, netMinor))
             }
         }
@@ -45,20 +48,19 @@ object SettlementEngine {
             val creditor = creditors.first()
 
             val settleAmount = min(debtor.amountMinor, creditor.amountMinor)
-            if (settleAmount > 0L) {
-                transactions.add(
-                    SettlementTransaction(
-                        fromUid = debtor.uid,
-                        fromName = debtor.displayName,
-                        toUid = creditor.uid,
-                        toName = creditor.displayName,
-                        amountMinor = settleAmount,
-                        currency = currency,
-                    )
+            if (settleAmount <= 0L) break
+            transactions.add(
+                SettlementTransaction(
+                    fromUid = debtor.uid,
+                    fromName = debtor.displayName,
+                    toUid = creditor.uid,
+                    toName = creditor.displayName,
+                    amountMinor = settleAmount,
+                    currency = currency,
                 )
-                debtor.amountMinor -= settleAmount
-                creditor.amountMinor -= settleAmount
-            }
+            )
+            debtor.amountMinor -= settleAmount
+            creditor.amountMinor -= settleAmount
 
             if (debtor.amountMinor == 0L) debtors.removeAt(0)
             if (creditor.amountMinor == 0L) creditors.removeAt(0)

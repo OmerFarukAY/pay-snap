@@ -49,7 +49,8 @@ fun ExpenseItemTile(
 ) {
     val colors = DenkThemeTokens.colors
     val currency = remember(expense.currency) { Currency.fromCode(expense.currency) }
-    val dateFormat = remember { SimpleDateFormat("MMM d", Locale.getDefault()) }
+    val currentLocale = Locale.getDefault()
+    val dateFormat = remember(currentLocale) { SimpleDateFormat("MMM d", currentLocale) }
 
     val paidByMe = expense.payers[currentUserId] ?: 0L
     val owedByMe = expense.splits[currentUserId] ?: 0L

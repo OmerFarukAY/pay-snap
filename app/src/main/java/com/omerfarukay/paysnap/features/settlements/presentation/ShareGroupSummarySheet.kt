@@ -43,6 +43,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -87,6 +88,18 @@ fun ShareGroupSummarySheet(
 
     var isGeneratingPdf by remember { mutableStateOf(false) }
 
+    val deletedUserLabel = stringResource(R.string.deleted_user_label)
+
+    val reportData = remember(group.name, members, expenses, summary, deletedUserLabel) {
+        GroupSummaryReportBuilder.buildData(
+            groupName = group.name,
+            members = members,
+            expenses = expenses,
+            summary = summary,
+            deletedUserLabel = deletedUserLabel,
+        )
+    }
+
     val labels = ReportLabels(
         reportTitle = stringResource(R.string.share_summary_report_title),
         generatedOn = stringResource(R.string.share_summary_generated_on),
@@ -101,16 +114,17 @@ fun ShareGroupSummarySheet(
         netLabel = stringResource(R.string.share_summary_net_col),
         recentExpensesHeader = stringResource(R.string.share_summary_recent_expenses),
         footerBrand = stringResource(R.string.share_summary_footer_brand),
+        deletedUserLabel = deletedUserLabel,
+        recentExpensesLimitNote = if (reportData.hasMoreExpenses) {
+            stringResource(
+                R.string.share_summary_recent_expenses_limit_note,
+                GroupSummaryReportBuilder.MAX_RECENT_EXPENSES,
+                reportData.expenseCount,
+            )
+        } else {
+            ""
+        },
     )
-
-    val reportData = remember(group.name, members, expenses, summary) {
-        GroupSummaryReportBuilder.buildData(
-            groupName = group.name,
-            members = members,
-            expenses = expenses,
-            summary = summary,
-        )
-    }
 
     val chooserTitle = stringResource(R.string.share_summary_title)
     val copiedToast = stringResource(R.string.share_summary_copied_toast)
@@ -172,8 +186,18 @@ fun ShareGroupSummarySheet(
                                 ),
                             )
                             Spacer(modifier = Modifier.height(2.dp))
+                            val expensesCountText = pluralStringResource(
+                                R.plurals.expenses_count,
+                                reportData.expenseCount,
+                                reportData.expenseCount,
+                            )
+                            val transfersCountText = pluralStringResource(
+                                R.plurals.transfers_count,
+                                reportData.settlements.size,
+                                reportData.settlements.size,
+                            )
                             Text(
-                                text = "${reportData.expenseCount} ${labels.expensesLabel}  •  ${reportData.settlements.size} ${stringResource(R.string.share_summary_transfers_count)}",
+                                text = "$expensesCountText  •  $transfersCountText",
                                 style = AppTypography.Caption.copy(color = colors.textSecondary),
                             )
                         }

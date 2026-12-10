@@ -121,9 +121,15 @@ fun ReceiptVerificationScreen(
         }
     }
 
-    LaunchedEffect(Unit) {
+    val aiUnavailableMsg = stringResource(R.string.receipt_ai_unavailable)
+    LaunchedEffect(aiUnavailableMsg) {
         viewModel.aiErrorEvent.collect { err ->
-            ToastManager.showError(err)
+            val displayMessage = if (err == ReceiptVerificationViewModel.AI_UNAVAILABLE_CODE) {
+                aiUnavailableMsg
+            } else {
+                err
+            }
+            ToastManager.showError(displayMessage)
         }
     }
 
@@ -786,7 +792,7 @@ private fun VerificationItemCard(
                 )
                 IconButton(
                     onClick = onDelete,
-                    modifier = Modifier.size(36.dp),
+                    modifier = Modifier.size(48.dp),
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.DeleteOutline,

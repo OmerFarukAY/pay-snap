@@ -20,6 +20,8 @@ import com.omerfarukay.paysnap.features.groups.data.GroupRepository
 import com.omerfarukay.paysnap.features.receipts.data.ai.CloudAiConsentManager
 import com.omerfarukay.paysnap.features.receipts.data.local.ReceiptArchiveRepository
 import com.omerfarukay.paysnap.features.settings.data.PreferencesRepository
+import androidx.glance.appwidget.updateAll
+import com.omerfarukay.paysnap.widget.PaySnapSummaryWidget
 import com.omerfarukay.paysnap.widget.WidgetSummaryStore
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -257,6 +259,7 @@ class AuthViewModel @Inject constructor(
     suspend fun updateLanguageCode(languageCode: String?) {
         preferencesRepository.setLanguageCode(languageCode)
         LocaleManager.applyLanguage(languageCode)
+        runCatching { PaySnapSummaryWidget().updateAll(appContext) }
         val effective = languageCode?.takeIf { it != "system" } ?: LocaleManager.currentEffectiveLanguageCode()
         runCatching { authRepository.updateLanguageCode(effective) }
         _uiState.update { state ->

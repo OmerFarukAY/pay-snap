@@ -22,6 +22,8 @@ data class ReportLabels(
     val netLabel: String,
     val recentExpensesHeader: String,
     val footerBrand: String,
+    val deletedUserLabel: String = "Deleted User",
+    val recentExpensesLimitNote: String = "",
 )
 
 data class ReportMemberRow(
@@ -46,12 +48,17 @@ data class GroupSummaryReportData(
     val memberRows: List<ReportMemberRow>,
     val settlements: List<SettlementTransaction>,
     val recentExpenses: List<ReportExpenseRow>,
-)
+) {
+    val hasMoreExpenses: Boolean
+        get() = expenseCount > recentExpenses.size
+}
 
 /**
  * Pure-Kotlin report assembler for both plain-text sharing and A4 PDF generation.
  */
 object GroupSummaryReportBuilder {
+
+    const val MAX_RECENT_EXPENSES = 15
 
     fun buildData(
         groupName: String,
@@ -60,9 +67,19 @@ object GroupSummaryReportBuilder {
         summary: GroupFinancialSummary,
         generatedAt: Date = Date(),
         locale: Locale = Locale.getDefault(),
+        deletedUserLabel: String = "Deleted User",
     ): GroupSummaryReportData {
         val dateFormat = SimpleDateFormat("dd MMM yyyy, HH:mm", locale)
         val shortDateFormat = SimpleDateFormat("dd MMM yyyy", locale)
+
+        fun normalizeDisplayName(raw: String): String {
+            val trimmed = raw.trim()
+            return if (trimmed.isEmpty() || trimmed.equals("Deleted User", ignoreCase = true)) {
+                deletedUserLabel
+            } else {
+                trimmed
+            }
+        }
 
         val currencyExpenses = expenses
             .filter { it.currency.equals(summary.currencyCode, ignoreCase = true) }
@@ -73,7 +90,7 @@ object GroupSummaryReportBuilder {
             .map { member ->
                 val bal = summary.memberBalances[member.uid]
                 ReportMemberRow(
-                    displayName = member.displayName,
+                    displayName = normalizeDisplayName(member.displayName),
                     paidMinor = bal?.totalPaidMinor ?: 0L,
                     owedMinor = bal?.totalOwedMinor ?: 0L,
                     netMinor = bal?.netBalanceMinor ?: 0L,
@@ -81,7 +98,7 @@ object GroupSummaryReportBuilder {
             }
             .sortedByDescending { it.netMinor }
 
-        val recentExpenses = currencyExpenses.take(15).map { exp ->
+        val recentExpenses = currencyExpenses.take(MAX_RECENT_EXPENSES).map { exp ->
             ReportExpenseRow(
                 title = exp.title,
                 dateFormatted = shortDateFormat.format(exp.date),
@@ -90,7 +107,7 @@ object GroupSummaryReportBuilder {
         }
 
         val netBalances = summary.memberBalances.mapValues { it.value.netBalanceMinor }
-        val memberNames = summary.memberBalances.mapValues { it.value.displayName }
+        val memberNames = summary.memberBalances.mapValues { normalizeDisplayName(it.value.displayName) }
         val settlements = SettlementEngine.simplifyDebts(
             netBalances = netBalances,
             memberNames = memberNames,

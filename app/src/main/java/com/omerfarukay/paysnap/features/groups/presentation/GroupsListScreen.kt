@@ -64,6 +64,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -462,7 +463,7 @@ private fun GroupListCard(
     }.collectAsStateWithLifecycle(initialValue = 0)
 
     val badgeText = formatJoinRequestsBadge(pendingCount)
-    val membersLabel = stringResource(R.string.members_label)
+    val membersCountText = pluralStringResource(R.plurals.members_count, activeMemberCount, activeMemberCount)
     val copiedToast = stringResource(R.string.invite_code_copied)
 
     DenkCard(
@@ -504,7 +505,7 @@ private fun GroupListCard(
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
-                        text = "$activeMemberCount $membersLabel • ${group.defaultCurrency}",
+                        text = "$membersCountText • ${group.defaultCurrency}",
                         style = AppTypography.BodySmall.copy(
                             color = colors.textPrimary.copy(alpha = 0.6f),
                         ),

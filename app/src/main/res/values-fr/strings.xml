@@ -145,23 +145,23 @@
     <string name="privacy_callout_title">Architecture axée sur la confidentialité et la minimisation des données</string>
     <string name="privacy_callout_body">Aucun e-mail, téléphone ou mot de passe collecté. Seuls les membres du groupe peuvent consulter les soldes.</string>
     <string name="read_action">Lire</string>
-    <string name="expense_paid_by_multiple">Multiple people paid</string>
-    <string name="expense_paid_by_multiple_advanced">Multiple people paid...</string>
-    <string name="expense_switch_to_multiple_payers">Switch to Multiple Payers</string>
-    <string name="expense_switch_to_single_payer">Switch to Single Payer</string>
-    <string name="expense_split">Split</string>
-    <string name="expense_split_customize">Customize</string>
-    <string name="expense_split_summary_equally">Equally · %1$d people ›</string>
-    <string name="expense_split_summary_custom">Custom · %1$d people ›</string>
-    <string name="expense_split_summary_percentage">Percentage · %1$d people ›</string>
-    <string name="expense_live_summary">%1$s paid %2$s · Split among %3$d people</string>
-    <string name="expense_live_summary_multiple">Multiple paid %1$s · Split among %2$d people</string>
-    <string name="expense_live_summary_remaining">%1$s remaining</string>
-    <string name="expense_live_summary_over">%1$s over</string>
-    <string name="error_too_many_payers">Too many payers (max 5)</string>
-    <string name="error_too_many_participants">Too many participants (max 20)</string>
-    <string name="error_negative_amount">Amounts must be greater than zero</string>
-    <string name="expense_zero_share_removed">%1$d participant(s) with 0 share removed.</string>
+    <string name="expense_paid_by_multiple">Payé par plusieurs personnes</string>
+    <string name="expense_paid_by_multiple_advanced">Payé par plusieurs personnes…</string>
+    <string name="expense_switch_to_multiple_payers">Passer à plusieurs payeurs</string>
+    <string name="expense_switch_to_single_payer">Passer à un seul payeur</string>
+    <string name="expense_split">Partager</string>
+    <string name="expense_split_customize">Personnaliser</string>
+    <string name="expense_split_summary_equally">Également · %1$d personnes ›</string>
+    <string name="expense_split_summary_custom">Personnalisé · %1$d personnes ›</string>
+    <string name="expense_split_summary_percentage">Pourcentage · %1$d personnes ›</string>
+    <string name="expense_live_summary">%1$s a payé %2$s · Partagé entre %3$d personnes</string>
+    <string name="expense_live_summary_multiple">Plusieurs ont payé %1$s · Partagé entre %2$d personnes</string>
+    <string name="expense_live_summary_remaining">%1$s restants</string>
+    <string name="expense_live_summary_over">%1$s en trop</string>
+    <string name="error_too_many_payers">Trop de payeurs (max 5)</string>
+    <string name="error_too_many_participants">Trop de participants (max 20)</string>
+    <string name="error_negative_amount">Les montants doivent être supérieurs à zéro</string>
+    <string name="expense_zero_share_removed">%1$d participant(s) avec une part de 0 retiré(s).</string>
     <string name="language_system">Langue du système</string>
     <string name="currency">Devise</string>
     <string name="member_left_suffix"> (Parti)</string>
@@ -366,7 +366,7 @@
     <string name="share_summary_share_col">Part</string>
     <string name="share_summary_net_col">Net</string>
     <string name="share_summary_recent_expenses">Dépenses récentes</string>
-    <string name="share_summary_footer_brand">Généré par PaySnap</string>
+    <string name="share_summary_footer_brand">Généré par Denk</string>
     <string name="share_summary_transfers_count">virements</string>
     <string name="share_summary_copied_toast">Résumé copié dans le presse-papiers</string>
     <string name="share_as_pdf_title">Partager en PDF</string>
@@ -380,9 +380,9 @@
     <string name="qr_copy_code">Copier le code</string>
     <string name="qr_code_copied">Copié</string>
     <string name="qr_share_code">Partager</string>
-    <string name="qr_share_invite_message">Rejoins mon groupe \"%1$s\" sur PaySnap avec le code : %2$s</string>
+    <string name="qr_share_invite_message">Rejoins mon groupe \"%1$s\" sur Denk avec le code : %2$s</string>
     <string name="qr_scan_button">Scanner un code QR</string>
-    <string name="qr_scan_invalid_code">Ce code QR ne contient pas de code d\'invitation PaySnap valide.</string>
+    <string name="qr_scan_invalid_code">Ce code QR ne contient pas de code d\'invitation Denk valide.</string>
     <string name="qr_scan_unavailable">Impossible de lancer le scanner QR sur cet appareil.</string>
     <string name="widget_description">Aperçu rapide de vos groupes de dépenses actifs sur Denk</string>
     <string name="widget_group_count">%1$d groupes</string>
@@ -397,4 +397,25 @@
     <string name="widget_quick_scan_receipt">Scanner</string>
     <string name="receipt_ai_undo_confirm_message">Les modifications manuelles effectuées après l\'IA seront annulées et la liste précédente sera restaurée.</string>
     <string name="receipt_split_members_capped">Affichage de %1$d participants (%2$d masqués, limite de 20 par dépense).</string>
+    <string name="share_summary_recent_expenses_limit_note">Affichage des %1$d dernières dépenses sur %2$d</string>
+    <string name="error_sign_in_failed">Échec de la connexion. Veuillez réessayer.</string>
+    <string name="account_already_linked_error">Ce compte est déjà lié à un autre profil Denk. Veuillez utiliser un autre compte.</string>
+    <string name="receipt_ai_unavailable">La réparation de reçus par IA est actuellement indisponible.</string>
+
+    <plurals name="members_count">
+        <item quantity="one">%1$d membre</item>
+        <item quantity="other">%1$d membres</item>
+    </plurals>
+    <plurals name="groups_count">
+        <item quantity="one">%1$d groupe</item>
+        <item quantity="other">%1$d groupes</item>
+    </plurals>
+    <plurals name="expenses_count">
+        <item quantity="one">%1$d dépense</item>
+        <item quantity="other">%1$d dépenses</item>
+    </plurals>
+    <plurals name="transfers_count">
+        <item quantity="one">%1$d virement</item>
+        <item quantity="other">%1$d virements</item>
+    </plurals>
 </resources>

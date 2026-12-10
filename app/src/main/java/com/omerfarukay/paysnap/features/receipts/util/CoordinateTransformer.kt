@@ -30,7 +30,10 @@ object CoordinateTransformer {
         viewWidth: Float,
         viewHeight: Float
     ): TransformedBox? {
-        if (imageWidth <= 0 || imageHeight <= 0 || viewWidth <= 0f || viewHeight <= 0f) {
+        if (imageWidth <= 0 || imageHeight <= 0 ||
+            !viewWidth.isFinite() || !viewHeight.isFinite() ||
+            viewWidth <= 0f || viewHeight <= 0f
+        ) {
             return null
         }
 

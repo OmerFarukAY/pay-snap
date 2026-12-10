@@ -366,7 +366,7 @@
     <string name="share_summary_share_col">Payı</string>
     <string name="share_summary_net_col">Net</string>
     <string name="share_summary_recent_expenses">Son Harcamalar</string>
-    <string name="share_summary_footer_brand">PaySnap ile oluşturuldu</string>
+    <string name="share_summary_footer_brand">Denk ile oluşturuldu</string>
     <string name="share_summary_transfers_count">transfer</string>
     <string name="share_summary_copied_toast">Özet panoya kopyalandı</string>
     <string name="share_as_pdf_title">PDF Rapor Olarak Paylaş</string>
@@ -380,9 +380,9 @@
     <string name="qr_copy_code">Kodu Kopyala</string>
     <string name="qr_code_copied">Kopyalandı</string>
     <string name="qr_share_code">Paylaş</string>
-    <string name="qr_share_invite_message">PaySnap\'te \"%1$s\" grubuma katıl! Davet kodu: %2$s</string>
+    <string name="qr_share_invite_message">Denk\'te \"%1$s\" grubuma katıl! Davet kodu: %2$s</string>
     <string name="qr_scan_button">QR Kod Tara</string>
-    <string name="qr_scan_invalid_code">Bu QR kod geçerli bir PaySnap davet kodu içermiyor.</string>
+    <string name="qr_scan_invalid_code">Bu QR kod geçerli bir Denk davet kodu içermiyor.</string>
     <string name="qr_scan_unavailable">QR tarayıcı bu cihazda başlatılamadı.</string>
     <string name="widget_description">Aktif Denk harcama gruplarının hızlı özeti</string>
     <string name="widget_group_count">%1$d grup</string>
@@ -397,4 +397,25 @@
     <string name="widget_quick_scan_receipt">Fiş Tara</string>
     <string name="receipt_ai_undo_confirm_message">Yapay zeka onarımı sonrasında yapılan manuel değişiklikler geri alınacak ve önceki liste yüklenecek.</string>
     <string name="receipt_split_members_capped">En fazla %1$d katılımcı gösteriliyor (%2$d üye hariç tutuldu).</string>
+    <string name="share_summary_recent_expenses_limit_note">Son %1$d harcama gösteriliyor (toplam %2$d)</string>
+    <string name="error_sign_in_failed">Giriş yapılamadı. Lütfen tekrar deneyin.</string>
+    <string name="account_already_linked_error">Bu hesap zaten başka bir Denk profiline bağlı. Lütfen farklı bir hesap kullanın.</string>
+    <string name="receipt_ai_unavailable">Yapay zeka fiş onarımı şu anda kullanılamıyor.</string>
+
+    <plurals name="members_count">
+        <item quantity="one">%1$d üye</item>
+        <item quantity="other">%1$d üye</item>
+    </plurals>
+    <plurals name="groups_count">
+        <item quantity="one">%1$d grup</item>
+        <item quantity="other">%1$d grup</item>
+    </plurals>
+    <plurals name="expenses_count">
+        <item quantity="one">%1$d harcama</item>
+        <item quantity="other">%1$d harcama</item>
+    </plurals>
+    <plurals name="transfers_count">
+        <item quantity="one">%1$d transfer</item>
+        <item quantity="other">%1$d transfer</item>
+    </plurals>
 </resources>

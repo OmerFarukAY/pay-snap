@@ -30,6 +30,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -229,14 +230,22 @@ fun CategoryDonutChart(
                             textAlign = TextAlign.Center,
                         )
                         Spacer(modifier = Modifier.height(2.dp))
+                        val formattedSlice = currency.formatMinor(active.totalMinor)
+                        val sliceFontSize = when {
+                            formattedSlice.length > 11 -> 13.sp
+                            formattedSlice.length > 8 -> 15.sp
+                            else -> 18.sp
+                        }
                         Text(
-                            text = currency.formatMinor(active.totalMinor),
+                            text = formattedSlice,
                             style = AppTypography.monetary(
-                                fontSize = 18.sp,
+                                fontSize = sliceFontSize,
                                 fontWeight = FontWeight.Bold,
                                 color = colors.textPrimary,
                             ),
                             maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            textAlign = TextAlign.Center,
                         )
                         Spacer(modifier = Modifier.height(2.dp))
                         Box(
@@ -263,14 +272,22 @@ fun CategoryDonutChart(
                             textAlign = TextAlign.Center,
                         )
                         Spacer(modifier = Modifier.height(2.dp))
+                        val formattedTotal = currency.formatMinor(totalMinor)
+                        val totalFontSize = when {
+                            formattedTotal.length > 11 -> 13.sp
+                            formattedTotal.length > 8 -> 16.sp
+                            else -> 19.sp
+                        }
                         Text(
-                            text = currency.formatMinor(totalMinor),
+                            text = formattedTotal,
                             style = AppTypography.monetary(
-                                fontSize = 19.sp,
+                                fontSize = totalFontSize,
                                 fontWeight = FontWeight.Bold,
                                 color = colors.textPrimary,
                             ),
                             maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            textAlign = TextAlign.Center,
                         )
                         Spacer(modifier = Modifier.height(2.dp))
                         Text(
@@ -306,7 +323,7 @@ fun SpendingTrendBarChart(
     val defaultPeakIndex = remember(points) {
         points.indices.maxByOrNull { points[it].totalMinor } ?: 0
     }
-    var selectedIndex by remember(points) { mutableStateOf(defaultPeakIndex) }
+    var selectedIndex by remember(points) { mutableIntStateOf(defaultPeakIndex) }
     var animationTriggered by remember { mutableStateOf(false) }
 
     LaunchedEffect(points) {
@@ -319,7 +336,8 @@ fun SpendingTrendBarChart(
         label = "barChartProgress",
     )
 
-    val dayFormat = remember { SimpleDateFormat("d MMM", Locale.getDefault()) }
+    val currentLocale = Locale.getDefault()
+    val dayFormat = remember(currentLocale) { SimpleDateFormat("d MMM", currentLocale) }
     val activePoint = points.getOrNull(selectedIndex) ?: points.last()
     val isPeakSelected = selectedIndex == defaultPeakIndex
 

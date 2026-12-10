@@ -14,6 +14,7 @@ object DecimalInputFilter {
     private const val MAX_INTEGER_DIGITS = 12
     private val INTEGER_ONLY_REGEX = Regex("^\\d{1,$MAX_INTEGER_DIGITS}$")
     private val TWO_DECIMALS_REGEX = Regex("^\\d{0,$MAX_INTEGER_DIGITS}\\.?\\d{0,2}$")
+    private val THREE_DECIMALS_REGEX = Regex("^\\d{0,$MAX_INTEGER_DIGITS}\\.?\\d{0,3}$")
 
     fun filter(oldText: String, newText: String, decimalRange: Int = 2): String {
         if (newText.isEmpty()) return ""
@@ -24,13 +25,21 @@ object DecimalInputFilter {
         }
 
         if (decimalRange <= 0) {
-            return if (INTEGER_ONLY_REGEX.matches(normalized)) normalized else oldText
+            val integerCandidate = if (normalized.contains('.')) {
+                normalized.substringBefore('.')
+            } else {
+                normalized
+            }
+            if (integerCandidate.isEmpty()) return ""
+            if (INTEGER_ONLY_REGEX.matches(integerCandidate)) return integerCandidate
+            val safeOld = oldText.replace(',', '.').substringBefore('.').filter { it.isDigit() }.take(MAX_INTEGER_DIGITS)
+            return safeOld
         }
 
-        val regex = if (decimalRange == 2) {
-            TWO_DECIMALS_REGEX
-        } else {
-            Regex("^\\d{0,$MAX_INTEGER_DIGITS}\\.?\\d{0,$decimalRange}$")
+        val regex = when (decimalRange) {
+            2 -> TWO_DECIMALS_REGEX
+            3 -> THREE_DECIMALS_REGEX
+            else -> Regex("^\\d{0,$MAX_INTEGER_DIGITS}\\.?\\d{0,$decimalRange}$")
         }
         return if (regex.matches(normalized)) normalized else oldText
     }

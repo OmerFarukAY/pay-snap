@@ -66,6 +66,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -172,8 +173,19 @@ fun GroupSettingsScreen(
             val rbac = remember(effectiveGroup, data.members, currentUserId) {
                 GroupRbac(effectiveGroup, data.members, currentUserId)
             }
-            val pendingRequestsFlow = remember(effectiveGroup.id) {
-                groupsViewModel.watchGroupJoinRequests(effectiveGroup.id)
+            val isRemovedOrDeleted = data.group == null ||
+                (data.members.isNotEmpty() && data.members.none { it.uid == currentUserId && !it.hasLeft })
+            LaunchedEffect(isRemovedOrDeleted, loadingOverlayMessage) {
+                if (isRemovedOrDeleted && loadingOverlayMessage == null) {
+                    onExitedGroup()
+                }
+            }
+            val pendingRequestsFlow = remember(effectiveGroup.id, rbac.canAcceptInvitations) {
+                if (rbac.canAcceptInvitations) {
+                    groupsViewModel.watchGroupJoinRequests(effectiveGroup.id)
+                } else {
+                    kotlinx.coroutines.flow.flowOf(emptyList())
+                }
             }
             val pendingRequests by pendingRequestsFlow.collectAsStateWithLifecycle(initialValue = emptyList())
 
@@ -215,8 +227,9 @@ fun GroupSettingsScreen(
                                         overflow = TextOverflow.Ellipsis,
                                     )
                                     Spacer(modifier = Modifier.height(2.dp))
+                                    val activeCount = rbac.activeMembers.size
                                     Text(
-                                        text = "${rbac.activeMembers.size} ${stringResource(R.string.members_label)} • ${effectiveGroup.defaultCurrency}",
+                                        text = "${pluralStringResource(R.plurals.members_count, activeCount, activeCount)} • ${effectiveGroup.defaultCurrency}",
                                         style = AppTypography.BodySmall.copy(
                                             color = colors.textPrimary.copy(alpha = 0.55f),
                                         ),

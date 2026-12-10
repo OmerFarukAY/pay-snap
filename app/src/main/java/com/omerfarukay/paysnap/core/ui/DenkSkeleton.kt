@@ -60,17 +60,6 @@ fun DenkSkeleton(
 }
 
 @Composable
-fun DenkSkeletonCircle(
-    size: Dp,
-    modifier: Modifier = Modifier,
-) {
-    DenkSkeleton(
-        modifier = modifier.size(size),
-        shape = CircleShape,
-    )
-}
-
-@Composable
 fun DenkDashboardSkeleton(modifier: Modifier = Modifier) {
     Column(
         modifier = modifier

@@ -397,13 +397,13 @@ fun AiInsightCard(
             }
             IconButton(
                 onClick = onDismiss,
-                modifier = Modifier.size(32.dp),
+                modifier = Modifier.size(48.dp),
             ) {
                 Icon(
                     imageVector = Icons.Rounded.Close,
                     contentDescription = stringResource(R.string.close_button_tooltip),
                     tint = colors.aiFg,
-                    modifier = Modifier.size(16.dp),
+                    modifier = Modifier.size(18.dp),
                 )
             }
         }
@@ -471,13 +471,17 @@ fun EditReceiptItemDialog(
                         FilledIconButton(
                             onClick = { if (quantity > 1) quantity-- },
                             enabled = quantity > 1,
-                            modifier = Modifier.size(44.dp),
+                            modifier = Modifier.size(48.dp),
                             shape = CircleShape,
                             colors = IconButtonDefaults.filledIconButtonColors(
                                 containerColor = colors.surfaceSubtle,
                             ),
                         ) {
-                            Icon(Icons.Rounded.Remove, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Icon(
+                                Icons.Rounded.Remove,
+                                contentDescription = stringResource(R.string.receipt_item_qty),
+                                modifier = Modifier.size(18.dp),
+                            )
                         }
                         Box(
                             modifier = Modifier
@@ -494,13 +498,17 @@ fun EditReceiptItemDialog(
                         FilledIconButton(
                             onClick = { if (quantity < 99) quantity++ },
                             enabled = quantity < 99,
-                            modifier = Modifier.size(44.dp),
+                            modifier = Modifier.size(48.dp),
                             shape = CircleShape,
                             colors = IconButtonDefaults.filledIconButtonColors(
                                 containerColor = colors.surfaceSubtle,
                             ),
                         ) {
-                            Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Icon(
+                                Icons.Rounded.Add,
+                                contentDescription = stringResource(R.string.receipt_item_qty),
+                                modifier = Modifier.size(18.dp),
+                            )
                         }
                     }
                 }

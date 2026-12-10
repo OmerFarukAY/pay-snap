@@ -49,10 +49,10 @@ fun MainNavigationScreen(
                     icon = {
                         Icon(
                             imageVector = if (currentIndex == 0) Icons.Rounded.Group else Icons.Outlined.Group,
-                            contentDescription = stringResource(R.string.app_name),
+                            contentDescription = stringResource(R.string.nav_groups),
                         )
                     },
-                    label = { Text(text = stringResource(R.string.app_name)) },
+                    label = { Text(text = stringResource(R.string.nav_groups)) },
                 )
                 NavigationBarItem(
                     selected = currentIndex == 1,

@@ -41,6 +41,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -50,6 +51,7 @@ import com.google.mlkit.vision.barcode.common.Barcode
 import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
 import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
 import com.omerfarukay.paysnap.R
+import com.omerfarukay.paysnap.core.errors.AppException
 import com.omerfarukay.paysnap.core.errors.localizedErrorMessage
 import com.omerfarukay.paysnap.core.theme.AppColors
 import com.omerfarukay.paysnap.core.theme.AppTypography
@@ -65,7 +67,9 @@ import com.omerfarukay.paysnap.features.groups.domain.GroupModel
 import com.omerfarukay.paysnap.features.groups.domain.InviteCodeGenerator
 import com.omerfarukay.paysnap.features.groups.domain.JoinRequestModel
 import com.omerfarukay.paysnap.features.groups.domain.QrInvitePayload
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -98,13 +102,16 @@ fun JoinGroupSheet(
     val invalidQrMsg = stringResource(R.string.qr_scan_invalid_code)
     val scannerUnavailableMsg = stringResource(R.string.qr_scan_unavailable)
 
-    fun onCodeChanged(value: String) {
+    fun onCodeChanged(value: String, immediate: Boolean = false) {
         codeText = value
         errorText = null
         searchJob?.cancel()
         val clean = InviteCodeGenerator.sanitize(value)
         if (InviteCodeGenerator.isValidFormat(clean)) {
             searchJob = scope.launch {
+                if (!immediate) {
+                    delay(300L)
+                }
                 isSearching = true
                 try {
                     val result = onResolveInvite(clean, currentUser.uid)
@@ -112,11 +119,19 @@ fun JoinGroupSheet(
                     existingRequest = result.existingRequest
                     isAlreadyMember = result.isAlreadyMember
                     errorText = if (result.isAlreadyMember) alreadyMemberMsg else null
-                } catch (_: Throwable) {
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Throwable) {
                     previewGroup = null
                     existingRequest = null
                     isAlreadyMember = false
-                    errorText = invalidInviteMsg
+                    errorText = when (e) {
+                        is AppException -> when (e.code) {
+                            "invite-not-found", "invite-inactive", "invalid-code-format" -> invalidInviteMsg
+                            else -> context.localizedErrorMessage(e)
+                        }
+                        else -> context.localizedErrorMessage(e)
+                    }
                 } finally {
                     isSearching = false
                 }
@@ -263,7 +278,7 @@ fun JoinGroupSheet(
                             .addOnSuccessListener { barcode ->
                                 val extracted = QrInvitePayload.extractInviteCode(barcode.rawValue)
                                 if (extracted != null) {
-                                    onCodeChanged(extracted)
+                                    onCodeChanged(extracted, immediate = true)
                                 } else {
                                     errorText = invalidQrMsg
                                 }
@@ -314,8 +329,13 @@ fun JoinGroupSheet(
                                     style = AppTypography.H3.copy(color = colors.textPrimary),
                                 )
                                 Spacer(modifier = Modifier.height(2.dp))
+                                val membersCountText = pluralStringResource(
+                                    R.plurals.members_count,
+                                    group.memberCount,
+                                    group.memberCount,
+                                )
                                 Text(
-                                    text = "${group.memberCount} ${stringResource(R.string.members_label)} • ${group.defaultCurrency}",
+                                    text = "$membersCountText • ${group.defaultCurrency}",
                                     style = AppTypography.BodySmall.copy(
                                         color = colors.textPrimary.copy(alpha = 0.65f),
                                     ),

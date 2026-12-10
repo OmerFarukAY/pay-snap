@@ -289,7 +289,7 @@ fun SettingsScreen(
                     } else {
                         IconButton(
                             onClick = { if (profile != null) showEditNameDialog = true },
-                            modifier = Modifier.size(28.dp),
+                            modifier = Modifier.size(48.dp),
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.Edit,
@@ -609,7 +609,7 @@ fun SettingsScreen(
             }
 
             // 5. SESSION SECTION (if linked)
-            if (!authState.isAnonymous && isGoogleLinked) {
+            if (!authState.isAnonymous) {
                 Spacer(modifier = Modifier.height(24.dp))
                 Text(
                     text = stringResource(R.string.session_section_title),
@@ -708,6 +708,8 @@ fun SettingsScreen(
 
     if (showEditNameDialog && profile != null) {
         var draftName by remember(profile.displayName) { mutableStateOf(profile.displayName) }
+        val trimmedDraft = draftName.trim()
+        val isDraftValid = trimmedDraft.length in 2..50
         AlertDialog(
             onDismissRequest = { showEditNameDialog = false },
             title = { Text(stringResource(R.string.choose_display_name), style = AppTypography.H3) },
@@ -716,20 +718,29 @@ fun SettingsScreen(
                     value = draftName,
                     onValueChange = { draftName = it },
                     singleLine = true,
+                    isError = !isDraftValid,
+                    supportingText = if (!isDraftValid) {
+                        {
+                            Text(
+                                text = stringResource(R.string.display_name_validation),
+                                color = MaterialTheme.colorScheme.error,
+                            )
+                        }
+                    } else null,
                     placeholder = { Text(stringResource(R.string.display_name_hint)) },
                     modifier = Modifier.fillMaxWidth(),
                 )
             },
             confirmButton = {
                 Button(
+                    enabled = isDraftValid,
                     onClick = {
-                        val trimmed = draftName.trim()
-                        if (trimmed.length in 2..50) {
+                        if (isDraftValid) {
                             showEditNameDialog = false
                             scope.launch {
                                 isUpdatingName = true
                                 try {
-                                    authViewModel.updateDisplayName(trimmed)
+                                    authViewModel.updateDisplayName(trimmedDraft)
                                 } catch (e: Throwable) {
                                     ToastManager.showError(context.localizedErrorMessage(e))
                                 } finally {
@@ -983,7 +994,10 @@ fun SettingsScreen(
                             }
                         }
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = AppColors.Negative),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = AppColors.Negative,
+                        contentColor = Color.White,
+                    ),
                     shape = RoundedCornerShape(10.dp),
                 ) {
                     Text(stringResource(R.string.common_confirm))
@@ -998,7 +1012,7 @@ fun SettingsScreen(
     }
 
     ownershipBlocks?.let { blocks ->
-        val allResolved = resolvedBlockGroupIds.size == blocks.size
+        val allResolved = blocks.all { it.group.id in resolvedBlockGroupIds }
         AlertDialog(
             onDismissRequest = { ownershipBlocks = null },
             title = { Text(stringResource(R.string.delete_account_ownership_required), style = AppTypography.H3) },
@@ -1045,7 +1059,10 @@ fun SettingsScreen(
                         ownershipBlocks = null
                         executeAccountDeletion()
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = AppColors.Negative),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = AppColors.Negative,
+                        contentColor = Color.White,
+                    ),
                 ) {
                     Text(stringResource(R.string.common_confirm))
                 }
@@ -1113,7 +1130,9 @@ fun SettingsScreen(
                                     newOwnerUid = target.uid,
                                     newOwnerDisplayName = target.displayName,
                                 )
-                                resolvedBlockGroupIds.add(block.group.id)
+                                if (block.group.id !in resolvedBlockGroupIds) {
+                                    resolvedBlockGroupIds.add(block.group.id)
+                                }
                                 ToastManager.showSuccess(transferSuccessToast)
                             } catch (e: Throwable) {
                                 ToastManager.showError(context.localizedErrorMessage(e))

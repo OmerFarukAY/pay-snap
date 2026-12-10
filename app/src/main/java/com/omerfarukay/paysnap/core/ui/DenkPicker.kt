@@ -189,7 +189,7 @@ fun <T> DenkSelectSheet(
                             IconButton(onClick = { query = "" }) {
                                 Icon(
                                     imageVector = Icons.Rounded.Clear,
-                                    contentDescription = null,
+                                    contentDescription = stringResource(R.string.close_button_tooltip),
                                     modifier = Modifier.size(18.dp),
                                 )
                             }
@@ -277,7 +277,7 @@ fun <T> DenkSelectSheet(
                                             style = TextStyle(
                                                 fontSize = 16.sp,
                                                 fontWeight = FontWeight.Bold,
-                                                color = if (isSelected) Color.White else colors.textPrimary,
+                                                color = if (isSelected) colorScheme.onPrimary else colors.textPrimary,
                                             ),
                                         )
                                     }

@@ -7,6 +7,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.glance.ColorFilter
 import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
 import androidx.glance.GlanceTheme
@@ -146,6 +147,7 @@ private fun PaySnapWidgetContent(
                 Image(
                     provider = ImageProvider(R.drawable.ic_denk_logo),
                     contentDescription = context.getString(R.string.app_name),
+                    colorFilter = ColorFilter.tint(pillText),
                     modifier = GlanceModifier.size(15.dp),
                 )
             }
@@ -168,7 +170,11 @@ private fun PaySnapWidgetContent(
                     .padding(horizontal = 8.dp, vertical = 2.dp),
             ) {
                 Text(
-                    text = context.getString(R.string.widget_group_count, summary.groupCount),
+                    text = context.resources.getQuantityString(
+                        R.plurals.groups_count,
+                        summary.groupCount,
+                        summary.groupCount,
+                    ),
                     style = TextStyle(
                         color = pillText,
                         fontSize = 10.sp,
@@ -207,15 +213,22 @@ private fun PaySnapWidgetContent(
                     maxLines = 2,
                 )
             } else {
+                val netFormatted = summary.formattedNet()
+                val netFontSize = when {
+                    netFormatted.length > 11 -> 16.sp
+                    netFormatted.length > 8 -> 18.sp
+                    else -> 22.sp
+                }
                 Row(
                     modifier = GlanceModifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        text = summary.formattedNet(),
+                        text = netFormatted,
+                        modifier = GlanceModifier.defaultWeight(),
                         style = TextStyle(
                             color = balanceColor,
-                            fontSize = 22.sp,
+                            fontSize = netFontSize,
                             fontWeight = FontWeight.Bold,
                         ),
                         maxLines = 1,

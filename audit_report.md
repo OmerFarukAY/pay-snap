@@ -276,12 +276,12 @@
    - Settlement ID mimarisinin sabit boyutlu/güvenli hale getirilmesi + `deleteSettlement` UI bağlantısı (K4, Y12).
    - Yüzde bölüşüm motoru (negatif pay / tolerans / `NaN`), `Currencies.parseToMinor` (`Long` taşması / binlik ayracı) ve `ReceiptItemSplitScreen` 0-ondalıklı (`JPY`) 100× şişme düzeltmeleri (K5, K6, Y8, Y9, Y10, Y11).
    - Çift tıklama / idempotency koruması, snapshot listener hata yönetimi ve `AddExpenseScreen` validasyon/notes düzeltmeleri (K12, Y13, Y28, Y29).
-3. **Faz 3 — Dayanıklılık, Performans & Fiş/AI Pipeline (Mevcut REST İstemcisi Üzerinde):**
+3. **Faz 3 — Dayanıklılık, Performans & Fiş/AI Pipeline (Mevcut REST İstemcisi Üzerinde) (✅ Tamamlandı):**
    - Process death sonrası kurtarılabilir navigasyon / `SavedStateHandle` ve kamera URI kalıcılığı (K10).
    - Home-screen widget `LaunchedEffect` iptal yarışı, Glance `provideContent` Flow gözlemi, `MainActivity` `singleTop` ve Android 13+ sistem dili korunması (K11, Y30, Y31, Y32).
    - Mevcut Gemini REST istemcisindeki crash/parsing/gizlilik hataları (`onResponse` cancel crash, Android `optString("null")`, `gemini-3.8-flash` `parts[0]` thinking part, 1 MB akış sınırı, prompt delimiter kaçışı, servis katmanında consent kontrolü, Main-thread Base64/JSON) ve OCR/Parser/EXIF/Deskew/Room migration düzeltmeleri (Y6, Y15–Y20, O1–O6).
    - Cold-start Davey optimizasyonu, Türkçe `Locale.ROOT` düzeltmeleri ve R8/ProGuard (`AppException` & `default_web_client_id` keep) sağlamlaştırması (Y7, Y33, O16).
-4. **Faz 4 — UX, PDF, Erişilebilirlik & Yerelleştirme Temizliği:**
+4. **Faz 4 — UX, PDF, Erişilebilirlik & Yerelleştirme Temizliği (✅ Tamamlandı):**
    - PDF çok-sayfa başlık, hata maskeleme, URI izinleri, surrogate çifti ve sütun taşması (O9).
    - Dark mode kontrast, 17 eksik ES/FR/IT çevirisi, `<plurals>` (14 string), marka birliği (`Denk`), erişilebilirlik (`contentDescription`, ≥48dp dokunma alanı), ölü kod/bağımlılık ve `lintDebug` temizliği (O11–O19, P3).
 5. **Faz 5 — Firebase AI Logic + App Check Geçişi (En Son / Yayın Öncesi):**

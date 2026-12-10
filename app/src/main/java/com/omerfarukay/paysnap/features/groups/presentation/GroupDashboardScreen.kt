@@ -166,7 +166,6 @@ fun GroupDashboardScreen(
     var selectedCategory by remember { mutableStateOf<ExpenseCategory?>(null) }
     var selectedMemberUid by remember { mutableStateOf<String?>(null) }
     var selectedViewCurrency by rememberSaveable { mutableStateOf<String?>(null) }
-    var isInviteCodeCopied by remember { mutableStateOf(false) }
     var isKickedOrLeft by remember { mutableStateOf(false) }
     var showInsightsSheet by remember { mutableStateOf(false) }
     var showShareSummarySheet by remember { mutableStateOf(false) }
@@ -180,13 +179,6 @@ fun GroupDashboardScreen(
     val leftSuffix = " ${stringResource(R.string.member_left_suffix).trim()}"
     val youLabel = stringResource(R.string.you_label)
     val youSuffix = " ${stringResource(R.string.member_you_suffix).trim()}"
-
-    LaunchedEffect(isInviteCodeCopied) {
-        if (isInviteCodeCopied) {
-            delay(2000L)
-            isInviteCodeCopied = false
-        }
-    }
 
     val liveData = dashboardData
     val isRemovedNow = liveData != null &&

@@ -1,5 +1,8 @@
 package com.omerfarukay.paysnap.features.groups.domain
 
+import java.net.URLDecoder
+import java.nio.charset.StandardCharsets
+
 /**
  * Encodes and parses QR invite payloads (e.g. `paysnap://join?code=ABC123` or plain invite codes).
  */
@@ -16,24 +19,33 @@ object QrInvitePayload {
         val trimmed = rawValue?.trim().orEmpty()
         if (trimmed.isEmpty()) return null
 
-        val candidate = when {
-            trimmed.startsWith("paysnap://", ignoreCase = true) -> {
-                val queryPart = trimmed.substringAfter("?", missingDelimiterValue = "")
+        val withoutFragment = trimmed.substringBefore("#")
+        val rawCandidate = when {
+            withoutFragment.startsWith("paysnap://", ignoreCase = true) -> {
+                val queryPart = withoutFragment.substringAfter("?", missingDelimiterValue = "")
                 queryPart
                     .split("&")
                     .firstOrNull { it.startsWith("code=", ignoreCase = true) }
                     ?.substringAfter("=")
                     .orEmpty()
             }
-            trimmed.contains("code=", ignoreCase = true) -> {
-                trimmed
-                    .substringAfter("code=", missingDelimiterValue = "")
-                    .substringBefore("&")
+            else -> {
+                val codeIdx = withoutFragment.indexOf("code=", ignoreCase = true)
+                if (codeIdx >= 0) {
+                    withoutFragment
+                        .substring(codeIdx + 5)
+                        .substringBefore("&")
+                } else {
+                    withoutFragment
+                }
             }
-            else -> trimmed
         }
 
-        val sanitized = InviteCodeGenerator.sanitize(candidate)
+        val decoded = runCatching {
+            URLDecoder.decode(rawCandidate, StandardCharsets.UTF_8.name())
+        }.getOrDefault(rawCandidate)
+
+        val sanitized = InviteCodeGenerator.sanitize(decoded)
         return sanitized.takeIf { InviteCodeGenerator.isValidFormat(it) }
     }
 }

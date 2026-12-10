@@ -154,7 +154,7 @@ class ReceiptVerificationViewModel @Inject constructor(
 
     fun requestAiRepair(imageUriString: String?, rawOcrText: String) {
         if (!isApiKeyAvailable) {
-            _aiErrorEvent.trySend("GEMINI_API_KEY is not configured in local.properties.")
+            _aiErrorEvent.trySend(AI_UNAVAILABLE_CODE)
             return
         }
         if (!consentManager.isConsented()) {
@@ -316,6 +316,7 @@ class ReceiptVerificationViewModel @Inject constructor(
     }.getOrDefault(emptyList())
 
     companion object {
+        const val AI_UNAVAILABLE_CODE = "ai_unavailable"
         private const val KEY_SESSION_ID = "key_verification_session_id"
         private const val KEY_IMAGE_URI = "key_verification_image_uri"
         private const val KEY_ITEMS = "key_verification_items"

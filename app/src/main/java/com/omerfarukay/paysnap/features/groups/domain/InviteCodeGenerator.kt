@@ -22,8 +22,12 @@ object InviteCodeGenerator {
     }
 
     fun sanitize(input: String): String {
-        var clean = input.trim().uppercase(Locale.ROOT).replace(" ", "").replace("-", "")
-        if (clean.startsWith("DNK")) {
+        val trimmedUpper = input.trim().uppercase(Locale.ROOT)
+        if (trimmedUpper.isEmpty()) return ""
+        val hasExplicitPrefix = trimmedUpper.startsWith("DNK-") || trimmedUpper.startsWith("DNK ")
+        var clean = trimmedUpper.replace(" ", "").replace("-", "")
+        if (clean == "DNK") return ""
+        if (hasExplicitPrefix || (clean.startsWith("DNK") && clean.length > 6)) {
             clean = clean.substring(3)
         }
         return if (clean.isNotEmpty()) "DNK-$clean" else ""

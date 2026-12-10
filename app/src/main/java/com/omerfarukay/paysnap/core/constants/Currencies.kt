@@ -188,17 +188,19 @@ data class Currency(
             val lang = languageCode.lowercase(Locale.ROOT)
             val country = countryCode?.uppercase(Locale.ROOT)
 
-            if (lang == "tr") return tryCurrency
-            if (lang == "es" || lang == "fr" || lang == "it") return eurCurrency
-
-            if (lang == "en") {
-                return when (country) {
-                    "GB" -> gbpCurrency
-                    "CA" -> cadCurrency
-                    "AU" -> audCurrency
-                    else -> usdCurrency
-                }
+            when (country) {
+                "TR" -> return tryCurrency
+                "CH" -> return chfCurrency
+                "JP" -> return jpyCurrency
+                "GB" -> return gbpCurrency
+                "CA" -> return cadCurrency
+                "AU" -> return audCurrency
+                "US" -> return usdCurrency
             }
+
+            if (lang == "tr") return tryCurrency
+            if (lang == "ja") return jpyCurrency
+            if (lang == "es" || lang == "fr" || lang == "it" || lang == "de") return eurCurrency
 
             return usdCurrency
         }

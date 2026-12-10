@@ -77,7 +77,11 @@ import coil.compose.AsyncImage
 import com.omerfarukay.paysnap.features.receipts.data.local.ArchivedReceiptRecord
 import java.io.File
 import kotlinx.coroutines.launch
+import androidx.compose.runtime.produceState
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.text.DateFormat
+import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -98,13 +102,22 @@ fun ExpenseDetailScreen(
 
     val currency = remember(expense.currency) { Currency.fromCode(expense.currency) }
     val category = expense.category
-    val dateFormatted = remember(expense.date) {
-        DateFormat.getDateInstance(DateFormat.FULL).format(expense.date)
+    val currentLocale = Locale.getDefault()
+    val dateFormatted = remember(expense.date, currentLocale) {
+        DateFormat.getDateInstance(DateFormat.FULL, currentLocale).format(expense.date)
     }
 
     var isDeleting by remember { mutableStateOf(false) }
     var showDeleteDialog by remember { mutableStateOf(false) }
     var showReceiptPhotoDialog by remember { mutableStateOf(false) }
+    val receiptPhotoExists by produceState(initialValue = false, archivedReceipt?.imagePath) {
+        val path = archivedReceipt?.imagePath
+        value = if (path.isNullOrBlank()) {
+            false
+        } else {
+            withContext(Dispatchers.IO) { File(path).exists() }
+        }
+    }
 
     val deletedUserLabel = stringResource(R.string.deleted_user_label)
     val leftSuffix = " ${stringResource(R.string.member_left_suffix).trim()}"
@@ -137,7 +150,10 @@ fun ExpenseDetailScreen(
                     }
                 },
                 actions = {
-                    IconButton(onClick = onEdit) {
+                    IconButton(
+                        enabled = !isDeleting,
+                        onClick = onEdit,
+                    ) {
                         Icon(
                             imageVector = Icons.Outlined.Edit,
                             contentDescription = stringResource(R.string.common_edit),
@@ -538,9 +554,9 @@ fun ExpenseDetailScreen(
                         }
                     }
 
-                    if (showReceiptPhotoDialog && archivedReceipt.imagePath != null) {
+                    if (showReceiptPhotoDialog && archivedReceipt.imagePath != null && receiptPhotoExists) {
                         val photoFile = File(archivedReceipt.imagePath)
-                        if (photoFile.exists()) {
+                        if (true) {
                             Dialog(
                                 onDismissRequest = { showReceiptPhotoDialog = false },
                                 properties = DialogProperties(usePlatformDefaultWidth = false),

@@ -78,35 +78,39 @@ class GroupsViewModel @Inject constructor(
     val approvedGroupNavigation: SharedFlow<GroupModel> = _approvedGroupNavigation.asSharedFlow()
 
     private val refreshTrigger = MutableStateFlow(0)
+    private val handlingApprovedGroupIds = mutableSetOf<String>()
 
     init {
         viewModelScope.launch {
             combine(authRepository.authStateChanges, refreshTrigger) { uid, _ -> uid }
                 .flatMapLatest { uid ->
                     if (uid.isNullOrBlank()) {
-                        flowOf(GroupsListUiState(isLoading = false))
+                        handlingApprovedGroupIds.clear()
+                        flowOf(GroupsListUiState(isLoading = false) to emptyList<JoinRequestModel>())
                     } else {
                         combine(
                             groupRepository.watchUserGroups(uid),
                             groupRepository.watchUserJoinRequests(uid),
                         ) { groups, requests ->
                             val approved = requests.filter { it.status == JoinRequestStatus.APPROVED }
-                            if (approved.isNotEmpty()) {
-                                handleApprovedRequest(approved.first())
-                            }
-                            GroupsListUiState(
+                            val state = GroupsListUiState(
                                 isLoading = false,
                                 groups = groups,
                                 pendingRequests = requests.filter { it.status == JoinRequestStatus.PENDING },
                                 error = null,
                             )
+                            state to approved
                         }.catch { err ->
-                            emit(GroupsListUiState(isLoading = false, error = err))
+                            emit(GroupsListUiState(isLoading = false, error = err) to emptyList())
                         }
                     }
                 }
-                .collect { state ->
+                .collect { (state, approvedRequests) ->
                     _uiState.value = state
+                    approvedRequests.firstOrNull { it.groupId !in handlingApprovedGroupIds }?.let { req ->
+                        handlingApprovedGroupIds.add(req.groupId)
+                        handleApprovedRequest(req)
+                    }
                     if (!state.isLoading && state.error == null) {
                         viewModelScope.launch {
                             runCatching {
@@ -120,12 +124,16 @@ class GroupsViewModel @Inject constructor(
 
     private fun handleApprovedRequest(req: JoinRequestModel) {
         viewModelScope.launch {
-            runCatching {
-                groupRepository.deleteUserJoinRequest(req.groupId, req.uid)
-                val group = groupRepository.getGroup(req.groupId)
-                if (group != null) {
-                    _approvedGroupNavigation.emit(group)
+            try {
+                runCatching {
+                    groupRepository.deleteUserJoinRequest(req.groupId, req.uid)
+                    val group = groupRepository.getGroup(req.groupId)
+                    if (group != null) {
+                        _approvedGroupNavigation.emit(group)
+                    }
                 }
+            } finally {
+                handlingApprovedGroupIds.remove(req.groupId)
             }
         }
     }

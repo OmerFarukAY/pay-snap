@@ -39,13 +39,13 @@ fun Context.localizedErrorMessage(error: Throwable?): String {
             "ownership-transfer-required" ->
                 return getString(R.string.delete_account_ownership_required)
             "credential-already-in-use" -> return getString(R.string.account_already_in_use_title)
-            "credential-already-in-use-non-anon" -> return error.message
+            "credential-already-in-use-non-anon" -> return getString(R.string.account_already_linked_error)
             "provider-already-linked",
             "operation-not-allowed",
-            "invalid-credential",
+            "invalid-credential" -> return getString(R.string.account_link_error_generic)
             "google-sign-in-failed",
             "auth-failed",
-            "sign-in-failed" -> return getString(R.string.account_link_error_generic)
+            "sign-in-failed" -> return getString(R.string.error_sign_in_failed)
             "settlement-record-failed" ->
                 return getString(R.string.error_settlement_record_failed)
             "settlement-delete-failed" ->

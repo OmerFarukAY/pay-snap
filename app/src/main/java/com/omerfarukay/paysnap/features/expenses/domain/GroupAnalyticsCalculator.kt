@@ -2,7 +2,7 @@ package com.omerfarukay.paysnap.features.expenses.domain
 
 import java.util.Calendar
 import java.util.Date
-import kotlin.math.roundToInt
+import kotlin.math.floor
 
 data class CategorySlice(
     val category: ExpenseCategory,
@@ -63,20 +63,23 @@ object GroupAnalyticsCalculator {
             categoryCounts[expense.category] = (categoryCounts[expense.category] ?: 0) + 1
         }
 
-        val categorySlices = categoryTotals.entries
-            .sortedByDescending { it.value }
-            .map { (category, amount) ->
-                val fraction = if (totalMinor > 0L) {
-                    (amount.toFloat() / totalMinor.toFloat()).coerceIn(0f, 1f)
-                } else 0f
-                CategorySlice(
-                    category = category,
-                    totalMinor = amount,
-                    fraction = fraction,
-                    percentage = (fraction * 100f).roundToInt(),
-                    expenseCount = categoryCounts[category] ?: 0,
-                )
-            }
+        val sortedEntries = categoryTotals.entries.sortedByDescending { it.value }
+        val percentages = computeLargestRemainderPercentages(
+            amounts = sortedEntries.map { it.value },
+            total = totalMinor,
+        )
+        val categorySlices = sortedEntries.mapIndexed { index, (category, amount) ->
+            val fraction = if (totalMinor > 0L) {
+                (amount.toFloat() / totalMinor.toFloat()).coerceIn(0f, 1f)
+            } else 0f
+            CategorySlice(
+                category = category,
+                totalMinor = amount,
+                fraction = fraction,
+                percentage = percentages[index],
+                expenseCount = categoryCounts[category] ?: 0,
+            )
+        }
 
         // Daily spending trend (most recent `maxDays` active days, ordered chronologically)
         val dayTotals = LinkedHashMap<Long, Long>()
@@ -115,6 +118,25 @@ object GroupAnalyticsCalculator {
             dailySeries = dailySeries,
             peakDay = peakDay,
         )
+    }
+
+    private fun computeLargestRemainderPercentages(
+        amounts: List<Long>,
+        total: Long,
+    ): List<Int> {
+        if (amounts.isEmpty()) return emptyList()
+        if (total <= 0L) return List(amounts.size) { 0 }
+
+        val exact = amounts.map { (it.toDouble() * 100.0) / total.toDouble() }
+        val floors = exact.map { floor(it).toInt() }.toMutableList()
+        var remainder = 100 - floors.sum()
+        if (remainder > 0) {
+            val order = exact.indices.sortedByDescending { exact[it] - floors[it] }
+            for (i in 0 until remainder.coerceAtMost(order.size)) {
+                floors[order[i]] += 1
+            }
+        }
+        return floors
     }
 
     private fun normalizeToDayStart(date: Date): Long {

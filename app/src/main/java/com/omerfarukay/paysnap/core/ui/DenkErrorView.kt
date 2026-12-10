@@ -45,11 +45,16 @@ fun DenkErrorView(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
         ) {
+            val errorIconBg = if (DenkThemeTokens.colors.isDark) {
+                AppColors.Negative.copy(alpha = 0.18f)
+            } else {
+                AppColors.NegativeLight
+            }
             Box(
                 modifier = Modifier
                     .size(52.dp)
                     .clip(CircleShape)
-                    .background(AppColors.NegativeLight),
+                    .background(errorIconBg),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(

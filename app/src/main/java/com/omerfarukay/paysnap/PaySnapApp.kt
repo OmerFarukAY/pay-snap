@@ -366,29 +366,21 @@ private fun AuthenticatedNavGraph(
                 groupsState.groups.firstOrNull { it.id == id }
             }
             if (group != null) {
-                var rehydrating by remember(group.id, detailExpenseId) {
-                    mutableStateOf(detailExpense == null || activeExpenseMembers.isEmpty())
+                val liveDashboard by remember(group.id) {
+                    groupsViewModel.watchGroupDashboardData(group.id)
+                }.collectAsStateWithLifecycle(initialValue = null)
+
+                val targetExpenseId = detailExpenseId ?: detailExpense?.id
+                val liveExpense = liveDashboard?.expenses?.firstOrNull { it.id == targetExpenseId }
+                val liveMembers = liveDashboard?.members?.takeIf { it.isNotEmpty() } ?: activeExpenseMembers
+                val expense = liveExpense ?: detailExpense
+
+                LaunchedEffect(liveExpense, liveMembers) {
+                    if (liveExpense != null) detailExpense = liveExpense
+                    if (liveMembers.isNotEmpty()) activeExpenseMembers = liveMembers
                 }
-                LaunchedEffect(group.id, detailExpenseId, rehydrating) {
-                    if (!rehydrating) return@LaunchedEffect
-                    val dashboard = try {
-                        groupsViewModel.watchGroupDashboardData(group.id).firstOrNull()
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (_: Exception) {
-                        null
-                    }
-                    if (dashboard != null) {
-                        activeExpenseMembers = dashboard.members
-                        val targetExpenseId = detailExpenseId
-                        if (targetExpenseId != null) {
-                            detailExpense = dashboard.expenses.firstOrNull { it.id == targetExpenseId }
-                        }
-                    }
-                    rehydrating = false
-                }
-                val expense = detailExpense
-                if (rehydrating) {
+
+                if (expense == null && liveDashboard == null) {
                     DenkLoadingView()
                 } else if (expense != null) {
                     val archivedReceipt by remember(expense.id) {
@@ -397,8 +389,8 @@ private fun AuthenticatedNavGraph(
 
                     ExpenseDetailScreen(
                         expense = expense,
-                        group = group,
-                        members = activeExpenseMembers,
+                        group = liveDashboard?.group ?: group,
+                        members = liveMembers,
                         archivedReceipt = archivedReceipt,
                         onEdit = {
                             editingExpenseId = expense.id
