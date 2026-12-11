@@ -418,4 +418,8 @@
         <item quantity="one">%1$d transfer</item>
         <item quantity="other">%1$d transfers</item>
     </plurals>
+    <string name="receipt_save_cloud_unconfirmed">Expense save is unconfirmed. Retry this save or check group expenses before scanning the receipt again.</string>
+    <string name="receipt_save_archive_pending">The group expense was saved. Retry to finish saving the receipt on this device.</string>
+    <string name="receipt_save_conflict">An existing record differs from this save. It was kept. Check the group expenses before trying again.</string>
+    <string name="receipt_save_recovery_unavailable">The previous save could not be resumed. Check the group expenses before scanning or saving this receipt again.</string>
 </resources>

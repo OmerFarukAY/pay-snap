@@ -13,6 +13,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.compose.NavHost
@@ -21,6 +22,7 @@ import androidx.navigation.compose.rememberNavController
 import com.omerfarukay.paysnap.core.network.NetworkStatusViewModel
 import com.omerfarukay.paysnap.core.theme.DenkTheme
 import com.omerfarukay.paysnap.core.theme.DenkThemeTokens
+import com.omerfarukay.paysnap.core.ui.DenkErrorView
 import com.omerfarukay.paysnap.core.ui.DenkLoadingView
 import com.omerfarukay.paysnap.core.ui.DenkToastOverlay
 import com.omerfarukay.paysnap.core.ui.MainNavigationScreen
@@ -38,8 +40,9 @@ import com.omerfarukay.paysnap.features.groups.presentation.GroupDashboardScreen
 import com.omerfarukay.paysnap.features.groups.presentation.GroupSettingsScreen
 import com.omerfarukay.paysnap.features.groups.presentation.GroupsListScreen
 import com.omerfarukay.paysnap.features.groups.presentation.GroupsViewModel
-import com.omerfarukay.paysnap.features.receipts.domain.model.ConfirmedReceipt
 import com.omerfarukay.paysnap.features.receipts.domain.model.ParsedReceipt
+import com.omerfarukay.paysnap.features.receipts.domain.receiptsplit.ReceiptSavePhase
+import com.omerfarukay.paysnap.features.receipts.domain.receiptsplit.ReceiptSaveScope
 import com.omerfarukay.paysnap.features.receipts.presentation.ReceiptArchiveViewModel
 import com.omerfarukay.paysnap.features.receipts.presentation.ReceiptItemSplitScreen
 import com.omerfarukay.paysnap.features.receipts.presentation.ReceiptScannerScreen
@@ -159,10 +162,17 @@ private fun AuthenticatedNavGraph(
 
     // Receipt OCR -> Verify -> Item Split flow handoff state
     var pendingVerifySessionId by rememberSaveable { mutableStateOf("") }
+    var pendingVerificationScope by remember { mutableStateOf<ReceiptSaveScope?>(null) }
     var pendingParsedReceipt by remember { mutableStateOf<ParsedReceipt?>(null) }
     var pendingReceiptImageUri by rememberSaveable { mutableStateOf<String?>(null) }
     var pendingAutoTriggerAi by rememberSaveable { mutableStateOf(false) }
-    var pendingConfirmedReceipt by remember { mutableStateOf<ConfirmedReceipt?>(null) }
+    val receiptSessions by receiptArchiveViewModel.sessions.collectAsStateWithLifecycle()
+
+    fun returnToReceiptGroup() {
+        if (!navController.popBackStack(AppRoutes.GROUP_DASHBOARD, inclusive = false)) {
+            navController.popBackStack(AppRoutes.MAIN, inclusive = false)
+        }
+    }
 
     // Handle one-tap quick actions from the Jetpack Glance home-screen widget
     LaunchedEffect(widgetCommand?.nonce, groupsState.isLoading, groupsState.groups) {
@@ -419,21 +429,50 @@ private fun AuthenticatedNavGraph(
         }
 
         composable(AppRoutes.RECEIPT_SCANNER) {
-            ReceiptScannerScreen(
-                onBack = { navController.popBackStack() },
-                onProceedToVerify = { parsed, imageUri, autoTriggerAi ->
-                    pendingVerifySessionId = UUID.randomUUID().toString()
-                    pendingParsedReceipt = parsed
-                    pendingReceiptImageUri = imageUri
-                    pendingAutoTriggerAi = autoTriggerAi
-                    navController.navigate(AppRoutes.RECEIPT_VERIFY)
-                },
-            )
+            val groupId = activeGroupId
+            val session = groupId?.let { receiptSessions[currentUser.uid to it] }
+            if (session?.needsResume == true) {
+                LaunchedEffect(session) {
+                    pendingVerifySessionId = session.scope.sessionId
+                    navController.navigate(AppRoutes.RECEIPT_SPLIT) {
+                        popUpTo(AppRoutes.RECEIPT_SCANNER) { inclusive = true }
+                    }
+                }
+            } else if (session == null && groupId != null &&
+                receiptArchiveViewModel.requiresRecoveryNotice(groupId, currentUser.uid)
+            ) {
+                DenkErrorView(
+                    message = stringResource(R.string.receipt_save_recovery_unavailable),
+                    onRetry = {
+                        receiptArchiveViewModel.acknowledgeRecoveryNotice(groupId, currentUser.uid)
+                        returnToReceiptGroup()
+                    },
+                    retryLabel = stringResource(R.string.common_confirm),
+                )
+            } else {
+                ReceiptScannerScreen(
+                    onBack = { navController.popBackStack() },
+                    onProceedToVerify = { parsed, imageUri, autoTriggerAi ->
+                        if (groupId != null && groupId == activeGroupId) {
+                            val scope = ReceiptSaveScope(UUID.randomUUID().toString(), groupId, currentUser.uid)
+                            pendingVerifySessionId = scope.sessionId
+                            pendingVerificationScope = scope
+                            pendingParsedReceipt = parsed
+                            pendingReceiptImageUri = imageUri
+                            pendingAutoTriggerAi = autoTriggerAi
+                            navController.navigate(AppRoutes.RECEIPT_VERIFY)
+                        }
+                    },
+                )
+            }
         }
 
         composable(AppRoutes.RECEIPT_VERIFY) {
             val parsed = pendingParsedReceipt
-            if (parsed != null) {
+            val scope = pendingVerificationScope?.takeIf {
+                it.ownerUid == currentUser.uid && it.groupId == activeGroupId && it.sessionId == pendingVerifySessionId
+            }
+            if (parsed != null && scope != null) {
                 ReceiptVerificationScreen(
                     sessionId = pendingVerifySessionId,
                     initialReceipt = parsed,
@@ -441,9 +480,20 @@ private fun AuthenticatedNavGraph(
                     autoTriggerAi = pendingAutoTriggerAi,
                     onBack = { navController.popBackStack() },
                     onConfirmReceipt = { confirmed, imageUri ->
-                        pendingConfirmedReceipt = confirmed
-                        pendingReceiptImageUri = imageUri
-                        navController.navigate(AppRoutes.RECEIPT_SPLIT)
+                        val group = activeGroup?.takeIf { it.id == activeGroupId }
+                            ?: groupsState.groups.firstOrNull { it.id == activeGroupId }
+                        if (group != null && receiptArchiveViewModel.openReceiptSplit(
+                                scope = scope,
+                                group = group,
+                                members = activeExpenseMembers,
+                                initialCurrencyCode = activeExpenseCurrency,
+                                receipt = confirmed,
+                                imageUri = imageUri,
+                            )
+                        ) {
+                            pendingReceiptImageUri = imageUri
+                            navController.navigate(AppRoutes.RECEIPT_SPLIT)
+                        }
                     },
                 )
             } else {
@@ -456,38 +506,43 @@ private fun AuthenticatedNavGraph(
         }
 
         composable(AppRoutes.RECEIPT_SPLIT) {
-            val group = activeGroup ?: activeGroupId?.let { id ->
-                groupsState.groups.firstOrNull { it.id == id }
-            }
-            val confirmed = pendingConfirmedReceipt
-            if (group != null && confirmed != null) {
+            val scope = activeGroupId?.let { ReceiptSaveScope(pendingVerifySessionId, it, currentUser.uid) }
+            val session = scope?.let { receiptSessions[it.ownerUid to it.groupId] }?.takeIf { it.scope == scope }
+
+            if (session != null) {
                 ReceiptItemSplitScreen(
-                    group = group,
-                    members = activeExpenseMembers,
-                    currentUserId = currentUser.uid,
-                    initialCurrencyCode = activeExpenseCurrency,
-                    confirmedReceipt = confirmed,
-                    imageUriString = pendingReceiptImageUri,
-                    onBack = { navController.popBackStack() },
-                    onSaveReceiptExpense = { expense, archiveRecord, sourceImageUri ->
-                        expenseViewModel.addExpense(expense)
-                        receiptArchiveViewModel.saveReceiptArchive(archiveRecord, sourceImageUri)
+                    session = session,
+                    onBack = {
+                        if (session.operation.state.value.phase == ReceiptSavePhase.DRAFT) {
+                            navController.popBackStack()
+                        } else {
+                            returnToReceiptGroup()
+                        }
                     },
+                    onSave = { draft -> receiptArchiveViewModel.saveReceipt(session, draft) },
                     onSaved = {
-                        pendingParsedReceipt = null
-                        pendingConfirmedReceipt = null
-                        pendingReceiptImageUri = null
-                        navController.popBackStack(AppRoutes.GROUP_DASHBOARD, inclusive = false)
+                        if (receiptArchiveViewModel.finishReceipt(session)) {
+                            pendingVerificationScope = null
+                            pendingParsedReceipt = null
+                            pendingReceiptImageUri = null
+                            returnToReceiptGroup()
+                            true
+                        } else {
+                            false
+                        }
                     },
                 )
-            } else if (confirmed != null && activeGroupId != null && groupsState.isLoading) {
-                DenkLoadingView()
+            } else if (scope != null && receiptArchiveViewModel.requiresRecoveryNotice(scope.groupId, scope.ownerUid)) {
+                DenkErrorView(
+                    message = stringResource(R.string.receipt_save_recovery_unavailable),
+                    onRetry = {
+                        receiptArchiveViewModel.acknowledgeRecoveryNotice(scope.groupId, scope.ownerUid)
+                        returnToReceiptGroup()
+                    },
+                    retryLabel = stringResource(R.string.common_confirm),
+                )
             } else {
-                LaunchedEffect(Unit) {
-                    if (!navController.popBackStack(AppRoutes.GROUP_DASHBOARD, inclusive = false)) {
-                        navController.popBackStack(AppRoutes.MAIN, inclusive = false)
-                    }
-                }
+                LaunchedEffect(Unit) { returnToReceiptGroup() }
             }
         }
     }

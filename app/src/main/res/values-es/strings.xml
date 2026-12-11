@@ -418,4 +418,8 @@
         <item quantity="one">%1$d transferencia</item>
         <item quantity="other">%1$d transferencias</item>
     </plurals>
+    <string name="receipt_save_cloud_unconfirmed">No se pudo confirmar el guardado del gasto. Reintenta o revisa los gastos del grupo antes de escanear de nuevo el recibo.</string>
+    <string name="receipt_save_archive_pending">Se guardó el gasto del grupo. Reintenta para guardar el recibo en este dispositivo.</string>
+    <string name="receipt_save_conflict">El registro existente es distinto y se ha conservado. Revisa los gastos del grupo antes de volver a intentarlo.</string>
+    <string name="receipt_save_recovery_unavailable">No se pudo reanudar el guardado anterior. Revisa los gastos del grupo antes de volver a escanear o guardar este recibo.</string>
 </resources>

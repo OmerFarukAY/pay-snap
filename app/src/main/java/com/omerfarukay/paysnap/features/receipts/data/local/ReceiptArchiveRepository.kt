@@ -4,9 +4,12 @@ import android.content.Context
 import android.net.Uri
 import com.omerfarukay.paysnap.features.receipts.data.ai.ReceiptImagePreparer
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
 import javax.inject.Inject
@@ -20,23 +23,35 @@ class ReceiptArchiveRepository @Inject constructor(
     @ApplicationContext private val context: Context,
     private val dao: ScannedReceiptDao,
 ) {
+    private val saveMutex = Mutex()
+
     suspend fun saveReceiptArchive(
         record: ArchivedReceiptRecord,
         sourceImageUri: Uri? = null,
-    ) = withContext(Dispatchers.IO) {
-        val persistedPath = sourceImageUri?.let { persistReceiptPhoto(record.expenseId, it) }
-            ?: record.imagePath
-        val finalRecord = record.copy(imagePath = persistedPath)
-        val (header, items) = ReceiptArchiveMapper.toEntities(finalRecord)
-        try {
-            dao.upsertReceiptWithItems(header, items)
-        } catch (e: Throwable) {
-            if (sourceImageUri != null && persistedPath != null) {
-                deleteArchiveFileSafely(persistedPath)
+    ): Boolean = saveMutex.withLock {
+        withContext(Dispatchers.IO) {
+            val (header, items) = ReceiptArchiveMapper.toEntities(record)
+            val existing = dao.getByExpenseId(record.expenseId)
+            if (existing != null) {
+                // The file path is storage metadata. Never replace an existing archive with different data.
+                return@withContext existing.receipt.copy(imagePath = null) == header.copy(imagePath = null) &&
+                    existing.sortedItems == items
             }
-            throw e
+
+            val persistedPath = sourceImageUri?.let { persistReceiptPhoto(record.expenseId, it) }
+                ?: record.imagePath
+            try {
+                dao.upsertReceiptWithItems(header.copy(imagePath = persistedPath), items)
+            } catch (cancelled: CancellationException) {
+                // The transaction may have committed before cancellation was delivered.
+                throw cancelled
+            } catch (e: Exception) {
+                if (sourceImageUri != null && persistedPath != null) deleteArchiveFileSafely(persistedPath)
+                throw e
+            }
+            cleanupStaleTempCameraFiles()
+            true
         }
-        cleanupStaleTempCameraFiles()
     }
 
     fun observeReceiptForExpense(expenseId: String): Flow<ArchivedReceiptRecord?> =
@@ -98,7 +113,10 @@ class ReceiptArchiveRepository @Inject constructor(
                 } ?: return null
             }
             if (destFile.length() > 0L) destFile.absolutePath else null
-        }.getOrNull()
+        }.getOrElse { error ->
+            if (error is CancellationException) throw error
+            null
+        }
     }
 
     private fun cleanupStaleTempCameraFiles() {

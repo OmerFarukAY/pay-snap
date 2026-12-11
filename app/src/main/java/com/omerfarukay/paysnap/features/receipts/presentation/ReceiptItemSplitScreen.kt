@@ -1,6 +1,6 @@
 package com.omerfarukay.paysnap.features.receipts.presentation
 
-import android.net.Uri
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -47,11 +47,11 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -64,9 +64,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.omerfarukay.paysnap.R
 import com.omerfarukay.paysnap.core.constants.Currency
-import com.omerfarukay.paysnap.core.errors.localizedErrorMessage
 import com.omerfarukay.paysnap.core.theme.AppColors
 import com.omerfarukay.paysnap.core.theme.AppHaptics
 import com.omerfarukay.paysnap.core.theme.AppTypography
@@ -80,8 +80,6 @@ import com.omerfarukay.paysnap.core.utils.ToastManager
 import com.omerfarukay.paysnap.features.expenses.domain.ExpenseCategory
 import com.omerfarukay.paysnap.features.expenses.domain.ExpenseModel
 import com.omerfarukay.paysnap.features.expenses.domain.SplitMethod
-import com.omerfarukay.paysnap.features.groups.domain.GroupMember
-import com.omerfarukay.paysnap.features.groups.domain.GroupModel
 import com.omerfarukay.paysnap.features.receipts.data.local.ArchivedReceiptItem
 import com.omerfarukay.paysnap.features.receipts.data.local.ArchivedReceiptRecord
 import com.omerfarukay.paysnap.features.receipts.domain.calculator.BillAdjustment
@@ -91,32 +89,36 @@ import com.omerfarukay.paysnap.features.receipts.domain.calculator.ItemAllocatio
 import com.omerfarukay.paysnap.features.receipts.domain.calculator.ItemAssignmentState
 import com.omerfarukay.paysnap.features.receipts.domain.calculator.SplitParticipant
 import com.omerfarukay.paysnap.features.receipts.domain.calculator.TipPolicy
-import com.omerfarukay.paysnap.features.receipts.domain.model.ConfirmedReceipt
 import com.omerfarukay.paysnap.features.receipts.domain.receiptsplit.ConfirmedReceiptSplitAdapter
+import com.omerfarukay.paysnap.features.receipts.domain.receiptsplit.ReceiptSavePayload
+import com.omerfarukay.paysnap.features.receipts.domain.receiptsplit.ReceiptSavePhase
 import com.omerfarukay.paysnap.features.receipts.domain.receiptsplit.parseReceiptTipMinor
 import com.omerfarukay.paysnap.features.receipts.domain.receiptsplit.scaleSnapshotForCurrency
-import kotlinx.coroutines.launch
 import java.util.Date
-import java.util.UUID
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-fun ReceiptItemSplitScreen(
-    group: GroupModel,
-    members: List<GroupMember>,
-    currentUserId: String,
-    initialCurrencyCode: String?,
-    confirmedReceipt: ConfirmedReceipt,
-    imageUriString: String?,
+internal fun ReceiptItemSplitScreen(
+    session: ReceiptSplitSaveSession,
     onBack: () -> Unit,
-    onSaveReceiptExpense: suspend (ExpenseModel, ArchivedReceiptRecord, Uri?) -> Unit,
-    onSaved: () -> Unit,
+    onSave: (ReceiptSavePayload?) -> Unit,
+    onSaved: () -> Boolean,
 ) {
+    val group = session.group
+    val members = session.members
+    val currentUserId = session.scope.ownerUid
+    val confirmedReceipt = session.receipt
+    val saveState by session.operation.state.collectAsStateWithLifecycle()
+    val isSaving = saveState.phase == ReceiptSavePhase.SAVING
+    val draftLocked = saveState.phase != ReceiptSavePhase.DRAFT
+    val frozen = saveState.payload
     val colors = DenkThemeTokens.colors
     val colorScheme = MaterialTheme.colorScheme
     val context = LocalContext.current
     val view = LocalView.current
-    val scope = rememberCoroutineScope()
+    BackHandler {
+        if (session.operation.state.value.phase != ReceiptSavePhase.SAVING) onBack()
+    }
 
     val allActiveMembers = remember(members) { members.filter { !it.hasLeft } }
     val activeMembers = remember(allActiveMembers, currentUserId) {
@@ -146,7 +148,7 @@ fun ReceiptItemSplitScreen(
     val rawSnapshot = rawSnapshotResult.getOrNull()
 
     var currency by remember {
-        mutableStateOf(Currency.fromCode(initialCurrencyCode ?: group.defaultCurrency))
+        mutableStateOf(Currency.fromCode(frozen?.expense?.currency ?: session.initialCurrencyCode ?: group.defaultCurrency))
     }
 
     val selectedCurrency = currency
@@ -156,27 +158,30 @@ fun ReceiptItemSplitScreen(
     val snapshot = snapshotResult?.getOrNull()
 
     var titleText by remember {
-        mutableStateOf(confirmedReceipt.merchantName?.trim().orEmpty().ifBlank { "Receipt" }.take(100))
+        mutableStateOf(frozen?.expense?.title ?: confirmedReceipt.merchantName?.trim().orEmpty().ifBlank { "Receipt" }.take(100))
     }
-    var category by remember { mutableStateOf(ExpenseCategory.FOOD) }
+    var category by remember { mutableStateOf(frozen?.expense?.category ?: ExpenseCategory.FOOD) }
     var payerUid by remember(activeMembers) {
         mutableStateOf(
-            currentUserId.takeIf { uid -> activeMembers.any { it.uid == uid } }
+            frozen?.expense?.payers?.keys?.firstOrNull()
+                ?: currentUserId.takeIf { uid -> activeMembers.any { it.uid == uid } }
                 ?: activeMembers.firstOrNull()?.uid
                 ?: currentUserId
         )
     }
-    var tipText by remember { mutableStateOf("") }
-    var isSaving by remember { mutableStateOf(false) }
+    var tipText by remember {
+        val savedTip = frozen?.archive?.adjustmentMinor?.takeIf { it > 0L }
+        mutableStateOf(savedTip?.let { currency.formatMinor(it, includeSymbol = false) }.orEmpty())
+    }
     var errorMessage by remember { mutableStateOf<String?>(null) }
-    val pendingExpenseId = remember(rawSnapshot) { UUID.randomUUID().toString() }
 
     // Per-item assigned member UIDs; default every item to split equally across all active members
     val itemAssignments = remember(rawSnapshot, activeMembers) {
         mutableStateMapOf<String, Set<String>>().apply {
             val allUids = activeMembers.map { it.uid }.toSet()
             rawSnapshot?.lineItems?.forEach { line ->
-                put(line.id, allUids)
+                val savedAssignments = frozen?.archive?.items?.firstOrNull { it.id == line.id }?.assignedMemberIds
+                put(line.id, savedAssignments?.toSet() ?: allUids)
             }
         }
     }
@@ -233,7 +238,14 @@ fun ReceiptItemSplitScreen(
         tipMinor == null -> "${stringResource(R.string.receipt_split_tip_amount)} (${selectedCurrency.code}): $invalidAmountMessage"
         else -> null
     }
-    val effectiveErrorMessage = rawSnapshotResult.exceptionOrNull()?.message
+    val saveError = when (saveState.phase) {
+        ReceiptSavePhase.CLOUD_UNCONFIRMED -> stringResource(R.string.receipt_save_cloud_unconfirmed)
+        ReceiptSavePhase.ARCHIVE_PENDING -> stringResource(R.string.receipt_save_archive_pending)
+        ReceiptSavePhase.CONFLICT -> stringResource(R.string.receipt_save_conflict)
+        else -> null
+    }
+    val effectiveErrorMessage = saveError
+        ?: rawSnapshotResult.exceptionOrNull()?.message
         ?: currencyError
         ?: errorMessage
         ?: financialSummaryResult?.exceptionOrNull()?.message
@@ -241,8 +253,16 @@ fun ReceiptItemSplitScreen(
     val currencyItems = remember { DenkCurrencyPicker.buildCurrencyItems() }
     val savedToastText = stringResource(R.string.receipt_saved_toast)
 
+    LaunchedEffect(saveState.phase) {
+        if (saveState.phase == ReceiptSavePhase.COMPLETE && onSaved()) {
+            AppHaptics.medium(view)
+            ToastManager.showSuccess(savedToastText)
+        }
+    }
+
     fun saveExpense() {
-        if (isSaving || currency != selectedCurrency || tipText != enteredTip ||
+        if (session.operation.state.value.phase != ReceiptSavePhase.DRAFT ||
+            currency != selectedCurrency || tipText != enteredTip ||
             itemAssignments.toMap() != currentAssignments
         ) return
         val snap = snapshot ?: return
@@ -270,11 +290,10 @@ fun ReceiptItemSplitScreen(
             return
         }
 
-        isSaving = true
         errorMessage = null
 
         val now = Date()
-        val expenseId = pendingExpenseId
+        val expenseId = session.scope.sessionId
         val notesSummary = buildString {
             append("${snap.lineItems.size} items")
             if (snap.discountMinor > 0L) {
@@ -332,24 +351,7 @@ fun ReceiptItemSplitScreen(
             items = archivedItems,
         )
 
-        scope.launch {
-            try {
-                onSaveReceiptExpense(
-                    expense,
-                    archiveRecord,
-                    imageUriString?.let { runCatching { Uri.parse(it) }.getOrNull() },
-                )
-                AppHaptics.medium(view)
-                ToastManager.showSuccess(savedToastText)
-                onSaved()
-            } catch (e: kotlinx.coroutines.CancellationException) {
-                throw e
-            } catch (e: Throwable) {
-                errorMessage = context.localizedErrorMessage(e)
-            } finally {
-                isSaving = false
-            }
-        }
+        onSave(ReceiptSavePayload(expense, archiveRecord, session.imageUri))
     }
 
     Scaffold(
@@ -357,7 +359,10 @@ fun ReceiptItemSplitScreen(
         topBar = {
             TopAppBar(
                 navigationIcon = {
-                    IconButton(onClick = onBack, enabled = !isSaving) {
+                    IconButton(
+                        onClick = { if (session.operation.state.value.phase != ReceiptSavePhase.SAVING) onBack() },
+                        enabled = !isSaving,
+                    ) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
                             contentDescription = stringResource(R.string.common_back),
@@ -388,12 +393,18 @@ fun ReceiptItemSplitScreen(
                         .navigationBarsPadding()
                         .padding(horizontal = 20.dp, vertical = 14.dp),
                 ) {
-                    val canSave = !isSaving && snapshot != null && unassignedCount == 0 && financialSummary != null
+                    val canRetry = saveState.phase == ReceiptSavePhase.CLOUD_UNCONFIRMED ||
+                        saveState.phase == ReceiptSavePhase.ARCHIVE_PENDING
+                    val canSave = !draftLocked && snapshot != null && unassignedCount == 0 && financialSummary != null
                     DenkButton(
-                        label = stringResource(R.string.receipt_split_save_expense),
+                        label = stringResource(if (canRetry) R.string.common_retry else R.string.receipt_split_save_expense),
                         isLoading = isSaving,
                         fullWidth = true,
-                        onClick = if (canSave) { { saveExpense() } } else null,
+                        onClick = when {
+                            canRetry -> { { onSave(null) } }
+                            canSave -> { { saveExpense() } }
+                            else -> null
+                        },
                         icon = Icons.Rounded.Check,
                     )
                 }
@@ -450,7 +461,8 @@ fun ReceiptItemSplitScreen(
                     ) {
                         OutlinedTextField(
                             value = titleText,
-                            onValueChange = { titleText = it.take(100) },
+                            onValueChange = { if (!draftLocked) titleText = it.take(100) },
+                            enabled = !draftLocked,
                             label = { Text(stringResource(R.string.expense_title)) },
                             singleLine = true,
                             modifier = Modifier.weight(1f),
@@ -462,7 +474,7 @@ fun ReceiptItemSplitScreen(
                             title = stringResource(R.string.change_currency),
                             selectedLabelBuilder = { it.value.code },
                             onChanged = { newCurrency ->
-                                if (!isSaving && newCurrency != currency) {
+                                if (!draftLocked && newCurrency != currency) {
                                     currency = newCurrency
                                     errorMessage = null
                                 }
@@ -480,7 +492,8 @@ fun ReceiptItemSplitScreen(
                             val selected = cat == category
                             FilterChip(
                                 selected = selected,
-                                onClick = { category = cat },
+                                onClick = { if (!draftLocked) category = cat },
+                                enabled = !draftLocked,
                                 label = {
                                     Text(
                                         text = stringResource(cat.labelRes),
@@ -514,7 +527,8 @@ fun ReceiptItemSplitScreen(
                     activeMembers.forEach { member ->
                         FilterChip(
                             selected = payerUid == member.uid,
-                            onClick = { payerUid = member.uid },
+                            onClick = { if (!draftLocked) payerUid = member.uid },
+                            enabled = !draftLocked,
                             label = { Text(member.displayName) },
                             colors = FilterChipDefaults.filterChipColors(
                                 selectedContainerColor = colorScheme.secondaryContainer,
@@ -543,7 +557,9 @@ fun ReceiptItemSplitScreen(
                         )
                     }
                     TextButton(
+                        enabled = !draftLocked,
                         onClick = {
+                            if (draftLocked) return@TextButton
                             val allUids = activeMembers.map { it.uid }.toSet()
                             snapshot.lineItems.forEach { line -> itemAssignments[line.id] = allUids }
                         },
@@ -621,7 +637,9 @@ fun ReceiptItemSplitScreen(
                                     val selected = member.uid in assignedSet
                                     FilterChip(
                                         selected = selected,
+                                        enabled = !draftLocked,
                                         onClick = {
+                                            if (draftLocked) return@FilterChip
                                             AppHaptics.selection(view)
                                             itemAssignments[line.id] = if (selected) {
                                                 assignedSet - member.uid
@@ -671,8 +689,9 @@ fun ReceiptItemSplitScreen(
                     }
                     OutlinedTextField(
                         value = tipText,
+                        enabled = !draftLocked,
                         onValueChange = { raw ->
-                            tipText = DecimalInputFilter.filter(tipText, raw, maxOf(2, currency.minorUnitDigits))
+                            if (!draftLocked) tipText = DecimalInputFilter.filter(tipText, raw, maxOf(2, currency.minorUnitDigits))
                         },
                         label = { Text(stringResource(R.string.receipt_split_tip_amount)) },
                         prefix = { Text("${currency.symbol} ") },

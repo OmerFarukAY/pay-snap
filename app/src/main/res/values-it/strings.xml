@@ -418,4 +418,8 @@
         <item quantity="one">%1$d trasferimento</item>
         <item quantity="other">%1$d trasferimenti</item>
     </plurals>
+    <string name="receipt_save_cloud_unconfirmed">Il salvataggio della spesa non è confermato. Riprova oppure controlla le spese del gruppo prima di scansionare di nuovo la ricevuta.</string>
+    <string name="receipt_save_archive_pending">La spesa del gruppo è stata salvata. Riprova per archiviare la ricevuta su questo dispositivo.</string>
+    <string name="receipt_save_conflict">Il record esistente è diverso ed è stato conservato. Controlla le spese del gruppo prima di riprovare.</string>
+    <string name="receipt_save_recovery_unavailable">Il salvataggio precedente non può essere ripreso. Controlla le spese del gruppo prima di scansionare o salvare di nuovo questa ricevuta.</string>
 </resources>

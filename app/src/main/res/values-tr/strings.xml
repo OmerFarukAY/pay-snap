@@ -418,4 +418,8 @@
         <item quantity="one">%1$d transfer</item>
         <item quantity="other">%1$d transfer</item>
     </plurals>
+    <string name="receipt_save_cloud_unconfirmed">Harcamanın kaydedildiği doğrulanamadı. Yeniden deneyin veya fişi tekrar taramadan önce grup harcamalarını kontrol edin.</string>
+    <string name="receipt_save_archive_pending">Grup harcaması kaydedildi. Fişi bu cihazda arşivlemek için yeniden deneyin.</string>
+    <string name="receipt_save_conflict">Mevcut kayıt bu işlemden farklı ve korundu. Yeniden denemeden önce grup harcamalarını kontrol edin.</string>
+    <string name="receipt_save_recovery_unavailable">Önceki kayıt işlemi sürdürülemedi. Bu fişi tekrar taramadan veya kaydetmeden önce grup harcamalarını kontrol edin.</string>
 </resources>

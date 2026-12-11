@@ -18,6 +18,7 @@ import javax.inject.Singleton
 
 interface ExpenseRepository {
     suspend fun addExpense(expense: ExpenseModel)
+    suspend fun createReceiptExpenseIfAbsentOrMatches(expense: ExpenseModel): Boolean
     suspend fun updateExpense(expense: ExpenseModel)
     suspend fun deleteExpense(groupId: String, expenseId: String)
     fun watchGroupExpenses(groupId: String): Flow<List<ExpenseModel>>
@@ -45,6 +46,26 @@ class FirestoreExpenseRepository @Inject constructor(
         } catch (e: Throwable) {
             throw AppException.fromFirebase(e)
         }
+    }
+
+    override suspend fun createReceiptExpenseIfAbsentOrMatches(expense: ExpenseModel): Boolean {
+        ExpenseSplitEngine.validatePayers(expense.totalMinor, expense.payers)
+        ExpenseSplitEngine.validateCustomSplits(expense.totalMinor, expense.splits)
+        val firestore = firebaseProvider.requireFirestore()
+        val ref = firestore.collection("groups").document(expense.groupId)
+            .collection("expenses").document(expense.id)
+        val payload = expense.toMap()
+        return firestore.runTransaction { transaction ->
+            check(firebaseProvider.requireAuth().currentUser?.uid == expense.createdBy)
+            val existing = transaction.get(ref)
+            check(firebaseProvider.requireAuth().currentUser?.uid == expense.createdBy)
+            if (existing.exists()) {
+                existing.data == payload
+            } else {
+                transaction.set(ref, payload)
+                true
+            }
+        }.await()
     }
 
     override suspend fun updateExpense(expense: ExpenseModel) {
