@@ -95,6 +95,20 @@ class GeminiReceiptServiceImplTest {
         assertNull(service.extractGeminiText(responseJson))
     }
 
+    @Test
+    fun extractGeminiText_preservesExactMultiPartJson() {
+        val service = createService()
+        val response = """{"candidates":[{"finishReason":"STOP","content":{"parts":[{"text":"{\"name\":\"KA"},{"text":"HVE\"}"}]}}]}"""
+        assertEquals("""{"name":"KAHVE"}""", service.extractGeminiText(response))
+    }
+
+    @Test
+    fun extractGeminiText_rejectsTruncatedCandidateEvenWhenTextIsPresent() {
+        val service = createService()
+        val response = """{"candidates":[{"finishReason":"MAX_TOKENS","content":{"parts":[{"text":"{}"}]}}]}"""
+        assertNull(service.extractGeminiText(response))
+    }
+
     @Test(expected = IOException::class)
     fun readBoundedBytes_throwsWhenStreamExceedsMaxBytes() {
         val oversized = ByteArray(1024 + 1) { 'a'.code.toByte() }

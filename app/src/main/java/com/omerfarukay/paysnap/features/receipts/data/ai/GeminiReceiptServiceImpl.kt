@@ -256,6 +256,8 @@ class GeminiReceiptServiceImpl(
             val candidates = root.optJSONArray("candidates") ?: return null
             if (candidates.length() == 0) return null
             val firstCandidate = candidates.optJSONObject(0) ?: return null
+            val finishReason = firstCandidate.optString("finishReason")
+            if (finishReason.isNotBlank() && finishReason != "STOP") return null
             val content = firstCandidate.optJSONObject("content") ?: return null
             val parts = content.optJSONArray("parts") ?: return null
             if (parts.length() == 0) return null
@@ -267,11 +269,11 @@ class GeminiReceiptServiceImpl(
                 if (part.optBoolean("thought", false)) continue
                 if (part.isNull("text")) continue
                 val text = part.optString("text", "")
-                if (text.isNotBlank()) {
+                if (text.isNotEmpty()) {
                     textParts.add(text)
                 }
             }
-            textParts.joinToString("\n").ifBlank { null }
+            textParts.joinToString("").ifBlank { null }
         } catch (_: Exception) {
             null
         }
@@ -318,7 +320,10 @@ class GeminiReceiptServiceImpl(
         val safeOcrText = sanitizeDelimiterTags(rawOcrText, "receipt_ocr")
         val promptText = "<receipt_ocr>\n$safeOcrText\n</receipt_ocr>\n\n" +
                 "Lütfen yukarıdaki fiş içeriğindeki mekan adını (merchantName), ürünleri (name, quantity, priceText) " +
-                "ve fiş genel toplamını (detectedTotalText) JSON formatında çıkar."
+                "ve fiş genel toplamını (detectedTotalText) JSON formatında çıkar. " +
+                "priceText basılı satır toplamıdır; birim fiyatı adetle yeniden çarpma. " +
+                "Barkod, KDV özeti, ödeme, para üstü ve indirim özetini ürün sayma. " +
+                "Tutar belirsizse tahmin etme, görülmeyen kalemi ekleme."
 
         partsArray.put(JSONObject().apply { put("text", promptText) })
         contentObj.put("parts", partsArray)

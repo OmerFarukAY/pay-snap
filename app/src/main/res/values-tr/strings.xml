@@ -401,6 +401,10 @@
     <string name="share_summary_recent_expenses_limit_note">Son %1$d harcama gösteriliyor (toplam %2$d)</string>
     <string name="error_sign_in_failed">Giriş yapılamadı. Lütfen tekrar deneyin.</string>
     <string name="account_already_linked_error">Bu hesap zaten başka bir Denk profiline bağlı. Lütfen farklı bir hesap kullanın.</string>
+    <string name="receipt_ai_no_change">Gemini uygulanacak bir değişiklik bulamadı.</string>
+    <string name="receipt_ai_unsafe_proposal">Öneri doğrulanamadı. Mevcut fişiniz korundu.</string>
+    <string name="receipt_ai_stale_proposal">Gemini çalışırken fiş değişti. Yeni bir öneri isteyin.</string>
+    <string name="receipt_ai_replaces_items">Öneriyi uygulamak, elle düzenlenenler dahil mevcut ürün listesinin yerini alır.</string>
     <string name="receipt_ai_unavailable">Yapay zeka fiş onarımı şu anda kullanılamıyor.</string>
 
     <plurals name="members_count">

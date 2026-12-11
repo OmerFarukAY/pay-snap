@@ -401,6 +401,10 @@
     <string name="share_summary_recent_expenses_limit_note">Mostrate le ultime %1$d di %2$d spese</string>
     <string name="error_sign_in_failed">Accesso non riuscito. Riprova.</string>
     <string name="account_already_linked_error">Questo account è già collegato a un altro profilo Denk. Usa un altro account.</string>
+    <string name="receipt_ai_no_change">Gemini non ha trovato modifiche da applicare.</string>
+    <string name="receipt_ai_unsafe_proposal">Impossibile verificare il suggerimento. La ricevuta è stata conservata.</string>
+    <string name="receipt_ai_stale_proposal">La ricevuta è cambiata durante l’elaborazione. Richiedi un nuovo suggerimento.</string>
+    <string name="receipt_ai_replaces_items">Applicare il suggerimento sostituisce l’elenco attuale, incluse le modifiche manuali.</string>
     <string name="receipt_ai_unavailable">La riparazione scontrini con IA non è attualmente disponibile.</string>
 
     <plurals name="members_count">

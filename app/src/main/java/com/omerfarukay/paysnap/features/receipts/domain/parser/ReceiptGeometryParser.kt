@@ -280,7 +280,7 @@ object ReceiptGeometryParser {
             val row = clusteredRows[i]
             if (ReceiptTextTokenizer.isTotalLine(row.rowText)) {
                 val price = extractPriceFromRow(row.rowText)
-                if (price != null && price.kurus > 0L) {
+                if (price != null && price.kurus >= 0L) {
                     primaryCandidates.add(TotalCandidate(i, price))
                 }
             }
@@ -294,7 +294,7 @@ object ReceiptGeometryParser {
                 val row = clusteredRows[i]
                 if (ReceiptTextTokenizer.isTotalLine(row.rowText) && !hasLoyaltyContext(clusteredRows, i)) {
                     val price = extractPriceFromRow(row.rowText)
-                    if (price != null && price.kurus > 0L) {
+                    if (price != null && price.kurus >= 0L) {
                         fallbackCandidates.add(TotalCandidate(i, price))
                     }
                 }

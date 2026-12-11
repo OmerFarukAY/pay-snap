@@ -159,7 +159,7 @@ object AiResultParser {
                 )
             )
         } catch (e: Exception) {
-            Result.failure(IllegalArgumentException("Yapay zeka yanıtı JSON şemasına uymuyor: ${e.message}", e))
+            Result.failure(IllegalArgumentException("Yapay zeka yanıtı JSON şemasına uymuyor.", e))
         }
     }
 

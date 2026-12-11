@@ -17,7 +17,9 @@ import com.omerfarukay.paysnap.features.receipts.domain.model.ConfirmedReceipt
 import com.omerfarukay.paysnap.features.receipts.domain.model.ParsedReceipt
 import com.omerfarukay.paysnap.features.receipts.domain.model.ReceiptItem
 import dagger.hilt.android.lifecycle.HiltViewModel
+import com.omerfarukay.paysnap.features.receipts.domain.editor.ReceiptAiProposalPolicy
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
@@ -66,6 +68,7 @@ class ReceiptVerificationViewModel @Inject constructor(
     val aiErrorEvent: Flow<String> = _aiErrorEvent.receiveAsFlow()
 
     private var inFlightAiJob: Job? = null
+    private var previewBase: ReceiptEditor? = null
     private var activeSessionId: String? = null
 
     val isApiKeyAvailable: Boolean
@@ -105,7 +108,7 @@ class ReceiptVerificationViewModel @Inject constructor(
         )
         _editorState.value = editor.state
         _imageUriString.value = savedImageUri ?: imageUri
-        _aiPreviewResult.value = null
+        rejectAiPreview()
         _showConsentDialog.value = false
         _showAiUndoConfirmation.value = false
 
@@ -163,8 +166,10 @@ class ReceiptVerificationViewModel @Inject constructor(
         }
         if (inFlightAiJob?.isActive == true) return
 
+        rejectAiPreview()
+        val requestBase = editor
         _isAiLoading.value = true
-        val launchedJob = viewModelScope.launch {
+        val launchedJob = viewModelScope.launch(start = CoroutineStart.LAZY) {
             try {
                 val imageBytes = imageUriString?.let { uriStr ->
                     try {
@@ -180,7 +185,22 @@ class ReceiptVerificationViewModel @Inject constructor(
                     return@launch
                 }
                 aiService.repairReceipt(imageBytes, rawOcrText).fold(
-                    onSuccess = { correction -> _aiPreviewResult.value = correction },
+                    onSuccess = { correction ->
+                        if (editor !== requestBase) {
+                            _aiErrorEvent.send(AI_STALE_PROPOSAL_CODE)
+                        } else {
+                            when (ReceiptAiProposalPolicy.evaluate(requestBase.state, correction)) {
+                                ReceiptAiProposalPolicy.Decision.SHOW_PREVIEW -> {
+                                    previewBase = requestBase
+                                    _aiPreviewResult.value = correction
+                                }
+                                ReceiptAiProposalPolicy.Decision.NO_CHANGE ->
+                                    _aiErrorEvent.send(AI_NO_CHANGE_CODE)
+                                ReceiptAiProposalPolicy.Decision.UNSAFE ->
+                                    _aiErrorEvent.send(AI_UNSAFE_PROPOSAL_CODE)
+                            }
+                        }
+                    },
                     onFailure = { error ->
                         if (error !is CancellationException) {
                             _aiErrorEvent.send(error.message ?: "AI repair failed.")
@@ -199,6 +219,7 @@ class ReceiptVerificationViewModel @Inject constructor(
             }
         }
         inFlightAiJob = launchedJob
+        launchedJob.start()
     }
 
     fun cancelAiRepair() {
@@ -223,11 +244,16 @@ class ReceiptVerificationViewModel @Inject constructor(
         consentManager.revokeConsent()
         _isConsentGranted.value = false
         cancelAiRepair()
-        _aiPreviewResult.value = null
+        rejectAiPreview()
     }
 
     fun acceptAiPreview() {
         val preview = _aiPreviewResult.value ?: return
+        if (editor !== previewBase) {
+            rejectAiPreview()
+            _aiErrorEvent.trySend(AI_STALE_PROPOSAL_CODE)
+            return
+        }
         editor = editor.applyAiCorrection(preview)
         val insight = ReceiptInsightCalculator.generateSpendingInsight(
             items = editor.state.items,
@@ -238,10 +264,11 @@ class ReceiptVerificationViewModel @Inject constructor(
         }
         _editorState.value = editor.state
         persistState()
-        _aiPreviewResult.value = null
+        rejectAiPreview()
     }
 
     fun rejectAiPreview() {
+        previewBase = null
         _aiPreviewResult.value = null
     }
 
@@ -317,6 +344,9 @@ class ReceiptVerificationViewModel @Inject constructor(
 
     companion object {
         const val AI_UNAVAILABLE_CODE = "ai_unavailable"
+        const val AI_NO_CHANGE_CODE = "ai_no_change"
+        const val AI_UNSAFE_PROPOSAL_CODE = "ai_unsafe_proposal"
+        const val AI_STALE_PROPOSAL_CODE = "ai_stale_proposal"
         private const val KEY_SESSION_ID = "key_verification_session_id"
         private const val KEY_IMAGE_URI = "key_verification_image_uri"
         private const val KEY_ITEMS = "key_verification_items"

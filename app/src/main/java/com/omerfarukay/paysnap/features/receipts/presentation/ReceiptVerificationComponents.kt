@@ -250,6 +250,11 @@ fun AiRepairPreviewSheet(
 
             Spacer(Modifier.height(12.dp))
             Text(
+                text = stringResource(R.string.receipt_ai_replaces_items),
+                style = AppTypography.BodySmall.copy(color = colors.textSecondary),
+            )
+            Spacer(Modifier.height(8.dp))
+            Text(
                 text = stringResource(R.string.receipt_extracted_items, previewResult.items.size),
                 style = AppTypography.LabelMedium.copy(color = colors.textSecondary),
             )

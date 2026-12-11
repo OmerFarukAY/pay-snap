@@ -18,6 +18,7 @@ data class QuantityNameResult(
 object ReceiptTextTokenizer {
 
     private val TR_LOCALE = Locale.forLanguageTag("tr-TR")
+    private val GROUPED_WHOLE = Regex("""\d{1,3}(?:([.,])\d{3})(?:\1\d{3})*""")
     private val COMBINING_MARKS_REGEX = Regex("""\p{M}+""")
 
     private val BLACKLISTED_TOKENS = setOf(
@@ -104,6 +105,12 @@ object ReceiptTextTokenizer {
                     correctedBuilder.append('1')
                     correctionApplied = true
                 }
+                'B', 'b' -> {
+                    // A decimal separator helps distinguish prices from product codes such as B12.
+                    if ('.' !in text && ',' !in text) return null
+                    correctedBuilder.append('8')
+                    correctionApplied = true
+                }
                 'S', 's' -> {
                     correctedBuilder.append('5')
                     correctionApplied = true
@@ -123,28 +130,22 @@ object ReceiptTextTokenizer {
         val lastDot = cleaned.lastIndexOf('.')
         val lastSepIndex = max(lastComma, lastDot)
 
-        try {
-            val kurus: Long = if (lastSepIndex != -1) {
-                val decimals = cleaned.substring(lastSepIndex + 1)
-                val integers = cleaned.substring(0, lastSepIndex).replace(".", "").replace(",", "")
+        val fractionalDigits = if (lastSepIndex == -1) 0 else cleaned.length - lastSepIndex - 1
+        val hasDecimal = fractionalDigits in 1..2
+        val whole = if (hasDecimal) cleaned.substring(0, lastSepIndex) else cleaned
+        val validWhole = whole.all { it in '0'..'9' } ||
+            (GROUPED_WHOLE.matches(whole) && (!hasDecimal || cleaned[lastSepIndex] !in whole))
+        if (!validWhole || whole.isEmpty() && !hasDecimal) return null
 
-                if (decimals.length == 2) {
-                    val intPart = if (integers.isEmpty()) 0L else integers.toLong()
-                    val decPart = decimals.toLong()
-                    Math.addExact(Math.multiplyExact(intPart, 100L), decPart)
-                } else if (decimals.length == 1) {
-                    val intPart = if (integers.isEmpty()) 0L else integers.toLong()
-                    val decPart = decimals.toLong() * 10L
-                    Math.addExact(Math.multiplyExact(intPart, 100L), decPart)
-                } else {
-                    // Binlik ayırıcıdır (örn: 1.250 -> 1250 TL = 125000 kuruş)
-                    val allDigits = cleaned.replace(".", "").replace(",", "")
-                    Math.multiplyExact(allDigits.toLong(), 100L)
-                }
+        try {
+            val integerDigits = whole.replace(".", "").replace(",", "")
+            val wholeUnits = if (integerDigits.isEmpty()) 0L else integerDigits.toLong()
+            val minorUnits = if (hasDecimal) {
+                cleaned.substring(lastSepIndex + 1).padEnd(2, '0').toLong()
             } else {
-                // Ayırıcı yok, tamsayı fiyat (örn: 280 -> 280.00 TL)
-                Math.multiplyExact(cleaned.toLong(), 100L)
+                0L
             }
+            val kurus = Math.addExact(Math.multiplyExact(wholeUnits, 100L), minorUnits)
 
             val finalKurus = if (isNegative) -kurus else kurus
             return PriceParseResult(finalKurus, correctionApplied)
@@ -274,6 +275,9 @@ object ReceiptTextTokenizer {
         // Çok kelimeli kesin başlık/alt bilgi, maskeli kart, tarih veya tekrarlayan OCR gürültüsü
         // (yemek/ürün koruması öncesinde kontrol edilir; örn. "ET KEBAP VERGI DAIRESI", "KAHVE DUNYASI 25/11/2026")
         if (normalized.contains("ARA TOPLAM") ||
+            normalized.contains("TOPLAM INDIRIM") ||
+            normalized.contains("TOPLAM ADET") ||
+            normalized.contains("TOTAL ITEMS") ||
             normalized.contains("SUB TOTAL") ||
             normalized.contains("CREDIT CARD") ||
             normalized.contains("CHANGE DUE") ||

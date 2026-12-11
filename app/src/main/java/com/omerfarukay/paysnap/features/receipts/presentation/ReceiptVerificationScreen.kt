@@ -122,12 +122,17 @@ fun ReceiptVerificationScreen(
     }
 
     val aiUnavailableMsg = stringResource(R.string.receipt_ai_unavailable)
-    LaunchedEffect(aiUnavailableMsg) {
+    val aiNoChangeMsg = stringResource(R.string.receipt_ai_no_change)
+    val aiUnsafeMsg = stringResource(R.string.receipt_ai_unsafe_proposal)
+    val aiStaleMsg = stringResource(R.string.receipt_ai_stale_proposal)
+    LaunchedEffect(aiUnavailableMsg, aiNoChangeMsg, aiUnsafeMsg, aiStaleMsg) {
         viewModel.aiErrorEvent.collect { err ->
-            val displayMessage = if (err == ReceiptVerificationViewModel.AI_UNAVAILABLE_CODE) {
-                aiUnavailableMsg
-            } else {
-                err
+            val displayMessage = when (err) {
+                ReceiptVerificationViewModel.AI_UNAVAILABLE_CODE -> aiUnavailableMsg
+                ReceiptVerificationViewModel.AI_NO_CHANGE_CODE -> aiNoChangeMsg
+                ReceiptVerificationViewModel.AI_UNSAFE_PROPOSAL_CODE -> aiUnsafeMsg
+                ReceiptVerificationViewModel.AI_STALE_PROPOSAL_CODE -> aiStaleMsg
+                else -> err
             }
             ToastManager.showError(displayMessage)
         }
