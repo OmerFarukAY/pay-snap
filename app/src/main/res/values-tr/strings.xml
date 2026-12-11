@@ -417,7 +417,17 @@
     <string name="receipt_ai_unsafe_proposal">Öneri doğrulanamadı. Mevcut fişiniz korundu.</string>
     <string name="receipt_ai_stale_proposal">Gemini çalışırken fiş değişti. Yeni bir öneri isteyin.</string>
     <string name="receipt_ai_replaces_items">Öneriyi uygulamak, elle düzenlenenler dahil mevcut ürün listesinin yerini alır.</string>
-    <string name="receipt_ai_unavailable">Yapay zeka fiş onarımı şu anda kullanılamıyor.</string>
+    <string name="receipt_ai_unavailable">Yapay zekâ ile fiş düzeltme bu sürümde yapılandırılmamış.</string>
+    <string name="receipt_ai_missing_input">Düzeltme için fiş görseli veya okunabilir metin bulunamadı.</string>
+    <string name="receipt_ai_cancelled">Yapay zekâ ile düzeltme iptal edildi.</string>
+    <string name="receipt_ai_offline">Gemini’ye bağlanılamadı. İnternet bağlantınızı kontrol edin.</string>
+    <string name="receipt_ai_timeout">Gemini zamanında yanıt vermedi. Tekrar deneyin.</string>
+    <string name="receipt_ai_unauthorized">Gemini bu sürümün kimlik bilgilerini reddetti.</string>
+    <string name="receipt_ai_quota">Gemini kullanım kotası aşıldı. Daha sonra tekrar deneyin.</string>
+    <string name="receipt_ai_model_unavailable">Yapılandırılan Gemini modeli kullanılamıyor.</string>
+    <string name="receipt_ai_invalid_response">Gemini okunamayan veya geçersiz bir fiş önerisi döndürdü.</string>
+    <string name="receipt_ai_service_error">Gemini fişi düzeltemedi. Mevcut fişiniz korundu.</string>
+    <string name="receipt_no_products">Ürün okunamadı. Ürünleri elle ekleyebilir veya daha net bir fotoğraf deneyebilirsiniz.</string>
 
     <plurals name="members_count">
         <item quantity="one">%1$d üye</item>

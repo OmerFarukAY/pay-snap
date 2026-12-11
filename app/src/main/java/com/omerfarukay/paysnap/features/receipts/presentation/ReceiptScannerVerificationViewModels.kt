@@ -5,9 +5,10 @@ import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
-import com.omerfarukay.paysnap.BuildConfig
+import com.omerfarukay.paysnap.R
 import com.omerfarukay.paysnap.features.receipts.data.ai.CloudAiConsentManager
 import com.omerfarukay.paysnap.features.receipts.data.ai.ReceiptImagePreparer
+import com.omerfarukay.paysnap.features.receipts.domain.ai.ReceiptAiFailure
 import com.omerfarukay.paysnap.features.receipts.domain.ai.ReceiptAiService
 import com.omerfarukay.paysnap.features.receipts.domain.ai.ReceiptInsightCalculator
 import com.omerfarukay.paysnap.features.receipts.domain.ai.model.AiCorrectionResult
@@ -21,12 +22,9 @@ import com.omerfarukay.paysnap.features.receipts.domain.editor.ReceiptAiProposal
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import org.json.JSONArray
@@ -64,19 +62,20 @@ class ReceiptVerificationViewModel @Inject constructor(
     private val _showAiUndoConfirmation = MutableStateFlow(false)
     val showAiUndoConfirmation: StateFlow<Boolean> = _showAiUndoConfirmation.asStateFlow()
 
-    private val _aiErrorEvent = Channel<String>(Channel.BUFFERED)
-    val aiErrorEvent: Flow<String> = _aiErrorEvent.receiveAsFlow()
+    private val _aiFeedback = MutableStateFlow<Int?>(null)
+    internal val aiFeedback = _aiFeedback.asStateFlow()
 
     private var inFlightAiJob: Job? = null
     private var previewBase: ReceiptEditor? = null
     private var activeSessionId: String? = null
 
     val isApiKeyAvailable: Boolean
-        get() = BuildConfig.GEMINI_API_KEY.trim().isNotBlank()
+        get() = aiService.isConfigured
 
     fun initialize(sessionId: String, receipt: ParsedReceipt, imageUri: String?) {
         if (activeSessionId == sessionId) return
         cancelAiRepair()
+        _aiFeedback.value = null
         activeSessionId = sessionId
 
         val isSameSavedSession = savedStateHandle.get<String>(KEY_SESSION_ID) == sessionId
@@ -157,15 +156,15 @@ class ReceiptVerificationViewModel @Inject constructor(
 
     fun requestAiRepair(imageUriString: String?, rawOcrText: String) {
         if (!isApiKeyAvailable) {
-            _aiErrorEvent.trySend(AI_UNAVAILABLE_CODE)
+            _aiFeedback.value = R.string.receipt_ai_unavailable
             return
         }
+        if (inFlightAiJob?.isActive == true) return
+        _aiFeedback.value = null
         if (!consentManager.isConsented()) {
             _showConsentDialog.value = true
             return
         }
-        if (inFlightAiJob?.isActive == true) return
-
         rejectAiPreview()
         val requestBase = editor
         _isAiLoading.value = true
@@ -181,13 +180,13 @@ class ReceiptVerificationViewModel @Inject constructor(
                     }
                 }
                 if (imageBytes == null && rawOcrText.isBlank()) {
-                    _aiErrorEvent.send("Unable to load receipt image or OCR text for AI repair.")
+                    _aiFeedback.value = R.string.receipt_ai_missing_input
                     return@launch
                 }
                 aiService.repairReceipt(imageBytes, rawOcrText).fold(
                     onSuccess = { correction ->
                         if (editor !== requestBase) {
-                            _aiErrorEvent.send(AI_STALE_PROPOSAL_CODE)
+                            _aiFeedback.value = R.string.receipt_ai_stale_proposal
                         } else {
                             when (ReceiptAiProposalPolicy.evaluate(requestBase.state, correction)) {
                                 ReceiptAiProposalPolicy.Decision.SHOW_PREVIEW -> {
@@ -195,22 +194,22 @@ class ReceiptVerificationViewModel @Inject constructor(
                                     _aiPreviewResult.value = correction
                                 }
                                 ReceiptAiProposalPolicy.Decision.NO_CHANGE ->
-                                    _aiErrorEvent.send(AI_NO_CHANGE_CODE)
+                                    _aiFeedback.value = R.string.receipt_ai_no_change
                                 ReceiptAiProposalPolicy.Decision.UNSAFE ->
-                                    _aiErrorEvent.send(AI_UNSAFE_PROPOSAL_CODE)
+                                    _aiFeedback.value = R.string.receipt_ai_unsafe_proposal
                             }
                         }
                     },
                     onFailure = { error ->
                         if (error !is CancellationException) {
-                            _aiErrorEvent.send(error.message ?: "AI repair failed.")
+                            _aiFeedback.value = aiFailureMessage(error)
                         }
                     },
                 )
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _aiErrorEvent.send(e.message ?: "Unexpected AI error.")
+                _aiFeedback.value = aiFailureMessage(e)
             } finally {
                 if (inFlightAiJob == coroutineContext[Job]) {
                     inFlightAiJob = null
@@ -227,6 +226,18 @@ class ReceiptVerificationViewModel @Inject constructor(
         inFlightAiJob = null
         activeJob?.cancel()
         _isAiLoading.value = false
+        if (activeJob != null) _aiFeedback.value = R.string.receipt_ai_cancelled
+    }
+
+    private fun aiFailureMessage(error: Throwable): Int = when ((error as? ReceiptAiFailure)?.reason) {
+        ReceiptAiFailure.Reason.NOT_CONFIGURED -> R.string.receipt_ai_unavailable
+        ReceiptAiFailure.Reason.OFFLINE -> R.string.receipt_ai_offline
+        ReceiptAiFailure.Reason.TIMEOUT -> R.string.receipt_ai_timeout
+        ReceiptAiFailure.Reason.UNAUTHORIZED -> R.string.receipt_ai_unauthorized
+        ReceiptAiFailure.Reason.QUOTA -> R.string.receipt_ai_quota
+        ReceiptAiFailure.Reason.MODEL_UNAVAILABLE -> R.string.receipt_ai_model_unavailable
+        ReceiptAiFailure.Reason.INVALID_RESPONSE -> R.string.receipt_ai_invalid_response
+        ReceiptAiFailure.Reason.SERVICE_ERROR, null -> R.string.receipt_ai_service_error
     }
 
     fun grantConsentAndStartRepair(imageUriString: String?, rawOcrText: String) {
@@ -251,7 +262,7 @@ class ReceiptVerificationViewModel @Inject constructor(
         val preview = _aiPreviewResult.value ?: return
         if (editor !== previewBase) {
             rejectAiPreview()
-            _aiErrorEvent.trySend(AI_STALE_PROPOSAL_CODE)
+            _aiFeedback.value = R.string.receipt_ai_stale_proposal
             return
         }
         editor = editor.applyAiCorrection(preview)
@@ -343,10 +354,6 @@ class ReceiptVerificationViewModel @Inject constructor(
     }.getOrDefault(emptyList())
 
     companion object {
-        const val AI_UNAVAILABLE_CODE = "ai_unavailable"
-        const val AI_NO_CHANGE_CODE = "ai_no_change"
-        const val AI_UNSAFE_PROPOSAL_CODE = "ai_unsafe_proposal"
-        const val AI_STALE_PROPOSAL_CODE = "ai_stale_proposal"
         private const val KEY_SESSION_ID = "key_verification_session_id"
         private const val KEY_IMAGE_URI = "key_verification_image_uri"
         private const val KEY_ITEMS = "key_verification_items"

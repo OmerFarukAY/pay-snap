@@ -1,5 +1,6 @@
 package com.omerfarukay.paysnap.features.receipts.data.ai
 
+import com.omerfarukay.paysnap.features.receipts.domain.ai.ReceiptAiFailure
 import com.omerfarukay.paysnap.features.receipts.domain.model.ReceiptItem
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -49,6 +50,55 @@ class GeminiReceiptServiceImplTest {
             apiKeyProvider = { apiKey },
             endpointUrl = "https://example.test/generateContent",
         )
+    }
+
+
+    @Test
+    fun repairWithoutKeyDoesNotStartAnHttpCall() = runTest {
+        var calls = 0
+        val service = createService(apiKey = "", interceptor = Interceptor {
+            calls++
+            error("Network must stay unused")
+        })
+        assertFalse(service.isConfigured)
+        assertEquals(ReceiptAiFailure.Reason.NOT_CONFIGURED,
+            (service.repairReceipt(null, "Fixture").exceptionOrNull() as ReceiptAiFailure).reason)
+        assertEquals(0, calls)
+    }
+
+    @Test
+    fun repairClassifiesHttpRejectionsAndInvalidJson() = runTest {
+        val cases = mapOf(
+            401 to ReceiptAiFailure.Reason.UNAUTHORIZED,
+            403 to ReceiptAiFailure.Reason.UNAUTHORIZED,
+            404 to ReceiptAiFailure.Reason.MODEL_UNAVAILABLE,
+            429 to ReceiptAiFailure.Reason.QUOTA,
+            200 to ReceiptAiFailure.Reason.INVALID_RESPONSE,
+        )
+        for ((code, expected) in cases) {
+            val service = createService(interceptor = Interceptor { chain ->
+                Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1)
+                    .code(code).message("Mock")
+                    .header("Content-Type", "application/json")
+                    .body("""{"candidates":[{"content":{"parts":[{"text":"invalid fixture"}]}}]}"""
+                        .toResponseBody("application/json".toMediaType()))
+                    .build()
+            })
+            val error = service.repairReceipt(null, "Fixture").exceptionOrNull() as ReceiptAiFailure
+            assertEquals(expected, error.reason)
+        }
+    }
+
+    @Test
+    fun repairReportsOfflineAndTimeoutSeparately() = runTest {
+        for ((failure, expected) in listOf(
+            java.net.UnknownHostException() to ReceiptAiFailure.Reason.OFFLINE,
+            java.net.SocketTimeoutException() to ReceiptAiFailure.Reason.TIMEOUT,
+        )) {
+            val service = createService(interceptor = Interceptor { throw failure })
+            val error = service.repairReceipt(null, "Fixture").exceptionOrNull() as ReceiptAiFailure
+            assertEquals(expected, error.reason)
+        }
     }
 
     @Test

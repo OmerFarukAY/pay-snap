@@ -225,6 +225,27 @@ class ReceiptOcrService : Closeable {
                 return@withContext Result.success(pass1Ocr)
             }
 
+
+            if (!pass1Parsed.isTotalMatched && pass1Parsed.detectedTotalKurus != null) {
+                val regional = try {
+                    retryProductTable(naturalBitmap, pass1Ocr)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: OutOfMemoryError) {
+                    null
+                } catch (_: Exception) {
+                    null
+                }
+                if (regional != null) {
+                    val refined = withContext(Dispatchers.Default) { ReceiptGeometryParser.parse(regional) }
+                    if (refined.isTotalMatched && refined.detectedTotalKurus == pass1Parsed.detectedTotalKurus &&
+                        refined.items.any { it.totalPriceKurus >= 0L }
+                    ) {
+                        return@withContext Result.success(regional)
+                    }
+                }
+            }
+
             val appliedDeskewDegrees = ReceiptBitmapPreprocessor.resolveAppliedDeskewDegrees(pass1Ocr.skewAngleDegrees)
             return@withContext try {
                 enhancedBitmap = withContext(Dispatchers.Default) {
@@ -289,6 +310,78 @@ class ReceiptOcrService : Closeable {
             recycleAfterTask(naturalBitmap, naturalInFlightTask)
             recycleAfterTask(enhancedBitmap, enhancedInFlightTask)
         }
+    }
+
+
+    private suspend fun retryProductTable(bitmap: Bitmap, natural: OcrResult): OcrResult? {
+        val region = withContext(Dispatchers.Default) {
+            ReceiptGeometryParser.productTableCrop(natural)
+        } ?: return null
+
+        val area = region.width.toLong() * region.height
+        // A wider aspect makes condensed receipt glyphs clearer without amplifying vertical bleed-through.
+        val widthScale = minOf(1.6, kotlin.math.sqrt(2_000_000.0 / area), 2048.0 / region.width)
+        if (widthScale < 1.0) return null
+        val targetWidth = (region.width * widthScale).toInt()
+        val targetHeight = (region.height * 0.9).toInt()
+        val crop = Bitmap.createBitmap(bitmap, region.left, region.top, region.width, region.height)
+        var scaled: Bitmap? = null
+        var inFlight: Task<Text>? = null
+        return try {
+            val input = Bitmap.createScaledBitmap(crop, targetWidth, targetHeight, true)
+            scaled = input
+            val task = recognizer.process(InputImage.fromBitmap(input, 0))
+            inFlight = task
+            val text = task.awaitCancellable()
+            inFlight = null
+            mergeProductRegion(natural, mapVisionTextToOcrResult(text, input.width, input.height), region)
+        } finally {
+            recycleAfterTask(crop, inFlight.takeIf { crop === scaled })
+            if (scaled !== crop) recycleAfterTask(scaled, inFlight)
+        }
+    }
+
+    private fun mergeProductRegion(natural: OcrResult, regional: OcrResult, region: OcrBox): OcrResult {
+        fun position(x: Int, y: Int) = OcrPoint(
+            region.left + (x.toLong() * region.width / regional.imageWidth).toInt(),
+            region.top + (y.toLong() * region.height / regional.imageHeight).toInt(),
+        )
+
+        fun box(box: OcrBox?): OcrBox? = box?.let {
+            val start = position(it.left, it.top)
+            val end = position(it.right, it.bottom)
+            OcrBox(start.x, start.y, end.x, end.y)
+        }
+
+        fun points(points: List<OcrPoint>) = points.map { position(it.x, it.y) }
+
+        val regionalBlocks = regional.blocks.map { block ->
+            block.copy(
+                box = box(block.box),
+                cornerPoints = points(block.cornerPoints),
+                lines = block.lines.map { line ->
+                    line.copy(
+                        box = box(line.box),
+                        angleDegrees = null,
+                        cornerPoints = points(line.cornerPoints),
+                        elements = line.elements.map { element ->
+                            element.copy(box = box(element.box), angleDegrees = null, cornerPoints = points(element.cornerPoints))
+                        },
+                    )
+                },
+            )
+        }
+        val remaining = natural.blocks.mapNotNull { block ->
+            val lines = block.lines.filterNot { line ->
+                val bounds = line.box ?: return@filterNot false
+                bounds.centerX >= region.left && bounds.centerX < region.right &&
+                    bounds.centerY >= region.top && bounds.centerY < region.bottom
+            }
+            if (lines.isEmpty()) null else block.copy(text = lines.joinToString("\n") { it.text }, lines = lines)
+        }
+        val blocks = remaining + regionalBlocks
+        val lines = blocks.flatMap { it.lines }.sortedBy { it.box?.top ?: Int.MAX_VALUE }
+        return natural.copy(fullText = lines.joinToString("\n") { it.text }, blocks = blocks, lines = lines)
     }
 
     private fun recycleAfterTask(bitmap: Bitmap?, inFlightTask: Task<*>?) {

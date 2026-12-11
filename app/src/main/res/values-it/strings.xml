@@ -417,7 +417,17 @@
     <string name="receipt_ai_unsafe_proposal">Impossibile verificare il suggerimento. La ricevuta è stata conservata.</string>
     <string name="receipt_ai_stale_proposal">La ricevuta è cambiata durante l’elaborazione. Richiedi un nuovo suggerimento.</string>
     <string name="receipt_ai_replaces_items">Applicare il suggerimento sostituisce l’elenco attuale, incluse le modifiche manuali.</string>
-    <string name="receipt_ai_unavailable">La riparazione scontrini con IA non è attualmente disponibile.</string>
+    <string name="receipt_ai_unavailable">La correzione degli scontrini con IA non è configurata in questa versione.</string>
+    <string name="receipt_ai_missing_input">Non è disponibile un’immagine o un testo leggibile da correggere con IA.</string>
+    <string name="receipt_ai_cancelled">La correzione con IA è stata annullata.</string>
+    <string name="receipt_ai_offline">Gemini non è riuscito a connettersi. Controlla la connessione a Internet.</string>
+    <string name="receipt_ai_timeout">Gemini ha impiegato troppo tempo a rispondere. Riprova.</string>
+    <string name="receipt_ai_unauthorized">Gemini ha rifiutato le credenziali di questa versione.</string>
+    <string name="receipt_ai_quota">La quota di Gemini è stata superata. Riprova più tardi.</string>
+    <string name="receipt_ai_model_unavailable">Il modello Gemini configurato non è disponibile.</string>
+    <string name="receipt_ai_invalid_response">Gemini ha restituito un suggerimento illeggibile o non valido.</string>
+    <string name="receipt_ai_service_error">Gemini non ha potuto correggere lo scontrino. Lo scontrino è stato conservato.</string>
+    <string name="receipt_no_products">Non è stato possibile leggere i prodotti. Aggiungili manualmente o prova una foto più nitida.</string>
 
     <plurals name="members_count">
         <item quantity="one">%1$d membro</item>

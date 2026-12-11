@@ -417,7 +417,17 @@
     <string name="receipt_ai_unsafe_proposal">La suggestion n’a pas pu être vérifiée. Le reçu a été conservé.</string>
     <string name="receipt_ai_stale_proposal">Le reçu a changé pendant le traitement. Demandez une nouvelle suggestion.</string>
     <string name="receipt_ai_replaces_items">Appliquer cette suggestion remplace la liste actuelle, y compris les modifications manuelles.</string>
-    <string name="receipt_ai_unavailable">La réparation de reçus par IA est actuellement indisponible.</string>
+    <string name="receipt_ai_unavailable">La correction des reçus par IA n’est pas configurée dans cette version.</string>
+    <string name="receipt_ai_missing_input">Aucune image ni aucun texte lisible du reçu ne peut être corrigé par IA.</string>
+    <string name="receipt_ai_cancelled">La correction par IA a été annulée.</string>
+    <string name="receipt_ai_offline">Gemini n’a pas pu se connecter. Vérifiez votre connexion Internet.</string>
+    <string name="receipt_ai_timeout">Gemini a mis trop de temps à répondre. Réessayez.</string>
+    <string name="receipt_ai_unauthorized">Gemini a refusé les identifiants de cette version.</string>
+    <string name="receipt_ai_quota">Le quota Gemini est dépassé. Réessayez plus tard.</string>
+    <string name="receipt_ai_model_unavailable">Le modèle Gemini configuré est indisponible.</string>
+    <string name="receipt_ai_invalid_response">Gemini a renvoyé une suggestion de reçu illisible ou non valide.</string>
+    <string name="receipt_ai_service_error">Gemini n’a pas pu corriger le reçu. Votre reçu a été conservé.</string>
+    <string name="receipt_no_products">Aucun produit lisible. Ajoutez les produits manuellement ou essayez une photo plus nette.</string>
 
     <plurals name="members_count">
         <item quantity="one">%1$d membre</item>

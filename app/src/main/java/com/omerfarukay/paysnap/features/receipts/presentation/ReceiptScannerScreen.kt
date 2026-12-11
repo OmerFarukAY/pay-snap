@@ -30,7 +30,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.automirrored.rounded.ReceiptLong
-import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
@@ -41,9 +40,7 @@ import androidx.compose.material.icons.rounded.Store
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material.icons.rounded.WarningAmber
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
@@ -54,6 +51,7 @@ import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -86,6 +84,7 @@ import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
+import com.omerfarukay.paysnap.BuildConfig
 import com.omerfarukay.paysnap.R
 import com.omerfarukay.paysnap.core.theme.AppHaptics
 import com.omerfarukay.paysnap.core.theme.AppTypography
@@ -96,6 +95,7 @@ import com.omerfarukay.paysnap.core.ui.DenkCard
 import com.omerfarukay.paysnap.features.receipts.domain.model.OcrResult
 import com.omerfarukay.paysnap.features.receipts.domain.model.ParsedReceipt
 import com.omerfarukay.paysnap.features.receipts.domain.model.ReceiptItem
+import com.omerfarukay.paysnap.features.receipts.domain.model.productCount
 import com.omerfarukay.paysnap.features.receipts.util.CoordinateTransformer
 import com.omerfarukay.paysnap.features.receipts.util.ImageUtils
 
@@ -446,7 +446,7 @@ fun ReceiptScannerScreen(
                         val receipt = parsedReceipt
                         if (receipt != null) {
                             DenkButton(
-                                label = stringResource(R.string.receipt_view_summary, receipt.items.size),
+                                label = stringResource(R.string.receipt_view_summary, receipt.items.productCount),
                                 fullWidth = true,
                                 onClick = {
                                     AppHaptics.selection(view)
@@ -541,7 +541,12 @@ fun ReceiptScannerScreen(
     if (showSummarySheet && currentParsed != null) {
         ReceiptSummarySheet(
             parsedReceipt = currentParsed,
+            aiAvailable = BuildConfig.GEMINI_API_KEY.isNotBlank(),
             onDismissRequest = { viewModel.onShowSummarySheet(false) },
+            onRetake = {
+                viewModel.onShowSummarySheet(false)
+                launchCamera()
+            },
             onProceedToVerify = { receipt ->
                 viewModel.onShowSummarySheet(false)
                 onProceedToVerify(receipt, activeUri?.toString(), false)
@@ -646,15 +651,18 @@ fun ReceiptBoundingBoxOverlay(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun ReceiptSummarySheet(
+internal fun ReceiptSummarySheet(
     parsedReceipt: ParsedReceipt,
+    aiAvailable: Boolean,
     onDismissRequest: () -> Unit,
+    onRetake: () -> Unit,
     onProceedToVerify: (ParsedReceipt) -> Unit,
     onRepairWithAi: (ParsedReceipt) -> Unit,
 ) {
     val colors = DenkThemeTokens.colors
     val colorScheme = MaterialTheme.colorScheme
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val productCount = parsedReceipt.items.productCount
 
     ModalBottomSheet(
         onDismissRequest = onDismissRequest,
@@ -709,7 +717,7 @@ private fun ReceiptSummarySheet(
             )
 
             // Match / mismatch banner
-            if (parsedReceipt.isTotalMatched) {
+            if (parsedReceipt.isTotalMatched && productCount > 0) {
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(14.dp),
@@ -744,7 +752,7 @@ private fun ReceiptSummarySheet(
                     }
                 }
             } else {
-                val isCriticalEmpty = parsedReceipt.items.isEmpty()
+                val isCriticalEmpty = productCount == 0
                 val bg = if (isCriticalEmpty) colors.negativeBg else colors.warningBg
                 val fg = if (isCriticalEmpty) colors.negativeFg else colors.warningFg
                 Surface(
@@ -788,7 +796,8 @@ private fun ReceiptSummarySheet(
 
             Spacer(Modifier.height(14.dp))
             Text(
-                text = stringResource(R.string.receipt_extracted_items, parsedReceipt.items.size),
+                text = if (productCount == 0) stringResource(R.string.receipt_no_products)
+                else stringResource(R.string.receipt_extracted_items, productCount),
                 style = AppTypography.LabelMedium.copy(color = colors.textSecondary),
             )
             Spacer(Modifier.height(8.dp))
@@ -811,35 +820,23 @@ private fun ReceiptSummarySheet(
             )
 
             val needsAiRepair = !parsedReceipt.isTotalMatched ||
-                parsedReceipt.items.isEmpty() ||
+                productCount == 0 ||
                 parsedReceipt.items.any { it.confidenceWarning }
 
             if (needsAiRepair) {
-                FilledTonalButton(
+                ReceiptAiRepairButton(
+                    available = aiAvailable,
                     onClick = { onRepairWithAi(parsedReceipt) },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 48.dp),
-                    shape = RoundedCornerShape(14.dp),
-                    colors = ButtonDefaults.filledTonalButtonColors(
-                        containerColor = colors.aiBg,
-                        contentColor = colors.aiFg,
-                    ),
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.AutoAwesome,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        text = stringResource(R.string.receipt_repair_with_ai),
-                        style = AppTypography.Button.copy(color = colors.aiFg),
-                    )
-                }
+                    modifier = Modifier.fillMaxWidth(),
+                )
                 Spacer(Modifier.height(8.dp))
             }
 
+            if (productCount == 0) {
+                TextButton(onClick = onRetake, modifier = Modifier.fillMaxWidth()) {
+                    Text(stringResource(R.string.receipt_take_photo))
+                }
+            }
             DenkButton(
                 label = stringResource(R.string.receipt_proceed_verify),
                 fullWidth = true,

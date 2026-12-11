@@ -29,8 +29,10 @@ import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -63,7 +65,39 @@ import com.omerfarukay.paysnap.features.receipts.domain.ai.model.AiCorrectionRes
 import com.omerfarukay.paysnap.features.receipts.domain.editor.PriceInputValidator
 import com.omerfarukay.paysnap.features.receipts.domain.editor.ReceiptEditorState
 import com.omerfarukay.paysnap.features.receipts.domain.model.ReceiptItem
+import com.omerfarukay.paysnap.features.receipts.domain.model.productCount
 import java.util.Locale
+
+@Composable
+internal fun ReceiptAiRepairButton(
+    available: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = DenkThemeTokens.colors
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        FilledTonalButton(
+            onClick = onClick,
+            enabled = available,
+            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+            shape = RoundedCornerShape(12.dp),
+            colors = ButtonDefaults.filledTonalButtonColors(
+                containerColor = colors.aiBg,
+                contentColor = colors.aiFg,
+            ),
+        ) {
+            Icon(Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(8.dp))
+            Text(stringResource(R.string.receipt_repair_with_ai), style = AppTypography.Button)
+        }
+        if (!available) {
+            Text(
+                text = stringResource(R.string.receipt_ai_unavailable),
+                style = AppTypography.BodySmall.copy(color = colors.textSecondary),
+            )
+        }
+    }
+}
 
 @Composable
 fun AiConsentDialog(
@@ -255,7 +289,7 @@ fun AiRepairPreviewSheet(
             )
             Spacer(Modifier.height(8.dp))
             Text(
-                text = stringResource(R.string.receipt_extracted_items, previewResult.items.size),
+                text = stringResource(R.string.receipt_extracted_items, previewResult.items.productCount),
                 style = AppTypography.LabelMedium.copy(color = colors.textSecondary),
             )
             Spacer(Modifier.height(6.dp))

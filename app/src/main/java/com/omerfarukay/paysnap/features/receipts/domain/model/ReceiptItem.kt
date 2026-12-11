@@ -39,3 +39,6 @@ data class ReceiptItem(
     }
 }
 
+internal val List<ReceiptItem>.productCount: Int
+    get() = count { it.totalPriceKurus >= 0L }
+

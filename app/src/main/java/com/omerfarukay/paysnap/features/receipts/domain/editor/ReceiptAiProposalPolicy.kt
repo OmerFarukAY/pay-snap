@@ -9,7 +9,7 @@ internal object ReceiptAiProposalPolicy {
     enum class Decision { SHOW_PREVIEW, NO_CHANGE, UNSAFE }
 
     fun evaluate(current: ReceiptEditorState, proposed: AiCorrectionResult): Decision {
-        if (proposed.items.isEmpty() || proposed.items.any {
+        if (proposed.items.none { it.totalPriceKurus >= 0L } || proposed.items.any {
             it.name.isBlank() || it.quantity !in 1..99 ||
                 (it.totalPriceKurus < 0 && !ReceiptTextTokenizer.isDiscountLine(it.name))
         }) return Decision.UNSAFE

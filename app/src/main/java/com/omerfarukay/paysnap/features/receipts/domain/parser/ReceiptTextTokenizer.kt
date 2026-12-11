@@ -268,7 +268,7 @@ object ReceiptTextTokenizer {
      * Kelime sınırı eşleştirmesi ile "ISLETME"/"ETTN" gibi kelimelerin "ET" yüzünden kaçmasını önler,
      * "POSET", "POSTA", "NAKİT ÇORBA", "ET DONER", "500 ML SU" gibi meşru ürünleri korur.
      */
-    fun isBlacklistedHeaderOrFooter(lineText: String): Boolean {
+    fun isBlacklistedHeaderOrFooter(lineText: String, hasProductEvidence: Boolean = false): Boolean {
         val normalized = normalizeForComparison(lineText)
         val tokens = normalized.split(Regex("""[^A-Z0-9]+""")).filter { it.isNotBlank() }
 
@@ -309,7 +309,7 @@ object ReceiptTextTokenizer {
         }
 
         // Kelime sınırında meşru yemek veya ürün kelimesi varsa (örn. "POSET", "NAKİT ÇORBA", "500 ML SU") çöp değildir
-        if (tokens.any { it in FOOD_OR_ITEM_KEYWORDS }) {
+        if (hasProductEvidence || tokens.any { it in FOOD_OR_ITEM_KEYWORDS }) {
             return false
         }
 
@@ -395,7 +395,7 @@ object ReceiptTextTokenizer {
             normalized.contains("GRAND TOTAL") ||
             normalized.contains("AMOUNT DUE") ||
             normalized.contains("BALANCE DUE") ||
-            tokens.contains("TOTAL")
+            tokens.any { it == "TOTAL" || it == "TOTALE" }
     }
 
     /**

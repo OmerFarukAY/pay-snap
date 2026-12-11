@@ -59,8 +59,14 @@ class ReceiptParsingFixturesTest {
     @Test fun sameProductsOnDifferentRowsArePreserved() = check(listOf("EKMEK 10,00", "EKMEK 10,00", "TOPLAM 20,00"), listOf(1000L, 1000L), 2000)
     @Test fun continuationWithPriceOnly() = check(listOf("TAM BUĞDAY EKMEK", "12,50", "TOPLAM 12,50"), listOf(1250L), 1250)
     @Test fun unknownPriceIsNotInvented() = check(listOf("EKMEK ???", "TOPLAM 12,50"), emptyList(), 1250, false)
-    @Test fun fullReceiptDiscountIsNotASecondItem() =
-        check(listOf("EKMEK 10,00", "ARA TOPLAM 10,00", "TOPLAM İNDİRİM 2,00", "TOPLAM 8,00"), listOf(1000L), 800, false)
+    @Test fun fullReceiptDiscountIsNotASecondItem() {
+        val receipt = parse(listOf("EKMEK 10,00", "ARA TOPLAM 10,00", "TOPLAM İNDİRİM 2,00", "TOPLAM 8,00"))
+        assertEquals(listOf(1000L), receipt.items.filter { it.totalPriceKurus >= 0 }.map { it.totalPriceKurus })
+        assertEquals(listOf(-200L), receipt.items.filter { it.totalPriceKurus < 0 }.map { it.totalPriceKurus })
+        assertEquals(800L, receipt.detectedTotalKurus)
+        assertEquals(800L, receipt.calculatedTotalKurus)
+        assertTrue(receipt.isTotalMatched)
+    }
 
     private fun price(raw: String, expected: Long?) {
         assertEquals(expected, ReceiptTextTokenizer.parsePriceKurus(raw)?.kurus)

@@ -8,6 +8,8 @@ import com.omerfarukay.paysnap.features.receipts.domain.model.ReceiptItem
  * Testlerde FakeReceiptAiService enjekte edilerek gerçek ağ çağrısı yapılmadan test edilir.
  */
 interface ReceiptAiService {
+    val isConfigured: Boolean
+
     /**
      * Multimodal fiş görseli (opsiyonel) ve yerel OCR metni ile adisyonu onarır.
      */
@@ -24,5 +26,11 @@ interface ReceiptAiService {
         totalKurus: Long,
         merchantName: String?
     ): Result<String>
+}
+
+internal class ReceiptAiFailure(val reason: Reason) : Exception() {
+    enum class Reason {
+        NOT_CONFIGURED, OFFLINE, TIMEOUT, UNAUTHORIZED, QUOTA, MODEL_UNAVAILABLE, INVALID_RESPONSE, SERVICE_ERROR,
+    }
 }
 

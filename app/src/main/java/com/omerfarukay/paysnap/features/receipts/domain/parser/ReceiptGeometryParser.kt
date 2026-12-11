@@ -39,6 +39,8 @@ object ReceiptGeometryParser {
     private val KDV_COLUMN_REGEX = Regex("""^(?:%?\s*(?:0|1|8|10|18|20)|[xX]\s*(?:0|1|8|10|18|20))$""")
     private val CURRENCY_EDGE_REGEX = Regex("""^(?:[*\s₺€$£¥\-]|(?i:TRY|USD|EUR|GBP|TL|TI|T1))+|(?:[*\s₺€$£¥\-]|(?i:TRY|USD|EUR|GBP|TL|TI|T1))+$""")
 
+    private val CURRENCY_MARKER = Regex("""[₺€$£¥]|(?i)(?:^|[^A-Z])(?:TRY|USD|EUR|GBP|JPY|TL)(?=$|[^A-Z])""")
+
     private data class SkewSample(
         val angleDeg: Float,
         val weight: Float
@@ -87,12 +89,14 @@ object ReceiptGeometryParser {
         }
 
         // 2. Aşama: Başlık (Merchant Name) Sezgisel Çıkarımı
+        val tableHeader = clusteredRows.indexOfFirst { ReceiptRowLabels.isTableHeader(it.rowText) }
         val merchantName = extractMerchantName(clusteredRows)
 
         // 3. Aşama: POS/Sadakat Alt Bilgi Sınırı ve Aritmetik Puanlamalı TOPLAM Tespiti
-        val footerCutoff = findFooterCutoffIndex(clusteredRows)
+        val footerCutoff = findFooterCutoffIndex(clusteredRows, tableHeader + 1)
         val (detectedTotalKurus, totalRowIndex) = selectBestTotalCandidate(
             clusteredRows = clusteredRows,
+            tableHeader = tableHeader,
             footerCutoff = footerCutoff,
             merchantName = merchantName,
             thetaDeg = thetaDeg,
@@ -104,6 +108,7 @@ object ReceiptGeometryParser {
         val upperLimit = if (totalRowIndex != -1) totalRowIndex else footerCutoff
         val items = extractItems(
             clusteredRows = clusteredRows,
+            tableHeader = tableHeader,
             upperLimit = upperLimit,
             merchantName = merchantName,
             thetaDeg = thetaDeg,
@@ -120,8 +125,35 @@ object ReceiptGeometryParser {
         )
     }
 
+
+    /**
+     * Returns a crop only when both the item-table header and a financial summary are visible.
+     * Coordinates stay in the original OCR image so regional results can replace the same area.
+     */
+    internal fun productTableCrop(ocr: OcrResult): OcrBox? {
+        val rows = clusterLinesIntoRows(ocr.lines, ocr.imageWidth, ocr.imageHeight)
+        val heading = rows.indexOfFirst { ReceiptRowLabels.isTableHeader(it.rowText) }
+        if (heading < 0) return null
+        val table = rows[heading]
+        val summary = rows.drop(heading + 1).firstOrNull {
+            ReceiptRowLabels.isSubtotal(it.rowText) || ReceiptTextTokenizer.isTotalLine(it.rowText)
+        } ?: return null
+        val boxes = table.boxes.mapNotNull { it.box }
+        val height = table.maxBottom - table.minTop
+        if (height <= 0 || boxes.isEmpty()) return null
+        val left = (boxes.minOf { it.left } - height * 2).coerceAtLeast(0)
+        val right = (boxes.maxOf { it.right } + height * 2).coerceAtMost(ocr.imageWidth)
+        val top = table.maxBottom + height / 5
+        val bottom = summary.minTop - height / 4
+        if (right - left < height * 5 || bottom - top < height ||
+            (bottom - top).toLong() * (right - left) > 2_000_000L
+        ) return null
+        return OcrBox(left, top, right, bottom)
+    }
+
     private fun extractItems(
         clusteredRows: List<ClusteredRow>,
+        tableHeader: Int,
         upperLimit: Int,
         merchantName: String?,
         thetaDeg: Float,
@@ -129,15 +161,31 @@ object ReceiptGeometryParser {
         pivotY: Float
     ): List<ReceiptItem> {
         val items = mutableListOf<ReceiptItem>()
-        var i = 0
+        var i = tableHeader + 1
+        var inSummary = false
         val safeUpper = upperLimit.coerceIn(0, clusteredRows.size)
+        val amountHeading = clusteredRows.getOrNull(tableHeader)?.boxes?.asReversed()?.firstNotNullOfOrNull { line ->
+            line.elements.lastOrNull { ReceiptRowLabels.isAmountHeading(it.text) }?.box
+                ?: line.box?.takeIf { ReceiptRowLabels.isAmountHeading(line.text) }
+        }
 
         while (i < safeUpper) {
             val currentRow = clusteredRows[i]
             val rawRowText = currentRow.rowText.trim()
 
-            // Çöp, başlık ve resmi toplam satırlarını atla
-            if (ReceiptTextTokenizer.isBlacklistedHeaderOrFooter(rawRowText) ||
+            if (ReceiptRowLabels.isSubtotal(rawRowText)) {
+                inSummary = true
+                i++
+                continue
+            }
+            val summaryDiscount = inSummary && ReceiptRowLabels.isDiscount(rawRowText)
+            val summaryFee = inSummary && ReceiptRowLabels.isFee(rawRowText)
+            if (ReceiptRowLabels.isNonProduct(rawRowText) ||
+                ReceiptRowLabels.isTableHeader(rawRowText) ||
+                (inSummary && !summaryDiscount && !summaryFee) ||
+                (!summaryDiscount && ReceiptTextTokenizer.isBlacklistedHeaderOrFooter(
+                    rawRowText, hasProductEvidence = CURRENCY_MARKER.containsMatchIn(rawRowText),
+                )) ||
                 ReceiptTextTokenizer.isTotalLine(rawRowText)
             ) {
                 i++
@@ -145,18 +193,20 @@ object ReceiptGeometryParser {
             }
 
             // İşletme adı olarak seçilen başlık satırını ürün olarak işleme
-            if (merchantName != null && rawRowText.equals(merchantName, ignoreCase = true)) {
+            if (merchantName != null && ReceiptRowLabels.cleanName(rawRowText).equals(merchantName, ignoreCase = true)) {
                 i++
                 continue
             }
 
-            val rowText = buildRowTextForItemExtraction(currentRow, thetaDeg, pivotX, pivotY)
+            val rowText = ReceiptRowLabels.cleanProductRow(
+                buildRowTextForItemExtraction(currentRow, thetaDeg, pivotX, pivotY)
+            )
             // Önce "2 x 140,00 = 280,00 KEBAP" gibi fiyatın ürün adından önce geldiği satırları kontrol et
             val directQtyName = ReceiptTextTokenizer.extractQuantityAndName(normalizeRowForPriceExtraction(rowText))
             val priceResult = if (directQtyName.explicitTotalKurus != null) {
                 ExtractedPrice(directQtyName.explicitTotalKurus, "", false)
             } else {
-                extractPriceFromRow(rowText)
+                extractProductPrice(currentRow, rowText, thetaDeg, pivotX, pivotY, amountHeading)
             }
 
             if (priceResult != null) {
@@ -170,11 +220,12 @@ object ReceiptGeometryParser {
                 val hasEnoughLetters = qtyName.name.count { it.isLetter() } >= 2 ||
                     ReceiptTextTokenizer.isKnownShortItemName(qtyName.name)
                 if (qtyName.name.length >= 2 && hasEnoughLetters) {
-                    val finalPrice = qtyName.explicitTotalKurus ?: priceResult.kurus
+                    val printedPrice = qtyName.explicitTotalKurus ?: priceResult.kurus
+                    val finalPrice = if (summaryDiscount && printedPrice > 0) -printedPrice else printedPrice
                     val isDiscount = ReceiptTextTokenizer.isDiscountLine(qtyName.name) ||
                         ReceiptTextTokenizer.isDiscountLine(rowText)
 
-                    val isInvalidZeroOrHuge = finalPrice == 0L || abs(finalPrice) > MAX_REASONABLE_PRICE_KURUS
+                    val isInvalidZeroOrHuge = abs(finalPrice) > MAX_REASONABLE_PRICE_KURUS
                     val isUnexplainedNegative = finalPrice < 0L && !isDiscount
                     val isLowOcrConfidence = currentRow.boxes.any {
                         it.confidence != null && it.confidence > 0f && it.confidence < LOW_MLKIT_CONFIDENCE_THRESHOLD
@@ -188,26 +239,36 @@ object ReceiptGeometryParser {
                         isLowOcrConfidence ||
                         isShortAmbiguousName
 
+                    val continuation = if (!inSummary && tableHeader >= 0 && i + 1 < safeUpper) {
+                        wrappedName(currentRow, clusteredRows[i + 1])
+                    } else {
+                        null
+                    }
                     items.add(
                         ReceiptItem(
-                            name = qtyName.name,
+                            name = listOfNotNull(qtyName.name, continuation).joinToString(" "),
                             quantity = qtyName.quantity,
                             totalPriceKurus = finalPrice,
                             confidenceWarning = hasUncertainty
                         )
                     )
+                    if (continuation != null) i++
                 }
                 i++
             } else {
                 // Fiyat bu satırda YOK. Çok satırlı ürün (multi-line item) kontrolü:
-                if (i + 1 < safeUpper) {
+                if (!inSummary && i + 1 < safeUpper) {
                     val nextRow = clusteredRows[i + 1]
                     val nextRawText = nextRow.rowText.trim()
                     if (!ReceiptTextTokenizer.isTotalLine(nextRawText) &&
+                        !ReceiptRowLabels.isSubtotal(nextRawText) &&
+                        !ReceiptRowLabels.isDiscount(nextRawText) &&
+                        !ReceiptRowLabels.isTableHeader(nextRawText) &&
+                        !ReceiptRowLabels.isNonProduct(nextRawText) &&
                         !ReceiptTextTokenizer.isPosOrLoyaltyFooterCutoff(nextRawText)
                     ) {
                         val nextText = buildRowTextForItemExtraction(nextRow, thetaDeg, pivotX, pivotY)
-                        val nextPriceResult = extractPriceFromRow(nextText)
+                        val nextPriceResult = extractProductPrice(nextRow, nextText, thetaDeg, pivotX, pivotY, amountHeading)
 
                         if (nextPriceResult != null) {
                             val nextNamePart = removePriceFromRow(nextText, nextPriceResult.rawToken)
@@ -249,9 +310,46 @@ object ReceiptGeometryParser {
         return items
     }
 
-    private fun findFooterCutoffIndex(clusteredRows: List<ClusteredRow>): Int {
+    private fun wrappedName(pricedRow: ClusteredRow, nextRow: ClusteredRow): String? {
+        if (nextRow.boxes.size != 1 ||
+            ReceiptTextTokenizer.isTotalLine(nextRow.rowText) ||
+            ReceiptRowLabels.isSubtotal(nextRow.rowText) ||
+            ReceiptRowLabels.isNonProduct(nextRow.rowText) ||
+            ReceiptRowLabels.isDiscount(nextRow.rowText) ||
+            ReceiptRowLabels.isFee(nextRow.rowText) ||
+            extractPriceFromRow(nextRow.rowText, allowBareInteger = false, requirePriceSuffix = true) != null ||
+            !nextRow.rowText.all { it.isLetter() || it.isWhitespace() || it in "&'’-" }
+        ) return null
+
+        val first = pricedRow.boxes.first().box ?: return null
+        val continuation = nextRow.boxes.single().box ?: return null
+        val indent = continuation.left - first.left
+        val separation = nextRow.meanCenterY - pricedRow.meanCenterY
+        return if (indent in 1..(first.height * 2) &&
+            continuation.right <= first.right + first.height &&
+            separation in 1f..(first.height * 1.9f)
+        ) ReceiptRowLabels.cleanName(nextRow.rowText.trim()) else null
+    }
+
+    private fun extractProductPrice(
+        row: ClusteredRow,
+        text: String,
+        thetaDeg: Float,
+        pivotX: Float,
+        pivotY: Float,
+        amountHeading: OcrBox?,
+    ): ExtractedPrice? {
+        val segments = extractColumnSegments(row, thetaDeg, pivotX, pivotY)
+        val right = row.boxes.maxOfOrNull { it.box?.right ?: 0 } ?: 0
+        val aligned = amountHeading == null || right >= amountHeading.left - 2 * amountHeading.height
+        val separatedPrice = aligned && segments.size > 1 &&
+            ReceiptTextTokenizer.parsePriceKurus(segments.last()) != null
+        return extractPriceFromRow(text, allowBareInteger = separatedPrice, requirePriceSuffix = true)
+    }
+
+    private fun findFooterCutoffIndex(clusteredRows: List<ClusteredRow>, start: Int): Int {
         var seenBodyContent = false
-        for (i in clusteredRows.indices) {
+        for (i in start until clusteredRows.size) {
             val rowText = clusteredRows[i].rowText.trim()
             if (seenBodyContent && ReceiptTextTokenizer.isPosOrLoyaltyFooterCutoff(rowText)) {
                 return i
@@ -269,6 +367,7 @@ object ReceiptGeometryParser {
 
     private fun selectBestTotalCandidate(
         clusteredRows: List<ClusteredRow>,
+        tableHeader: Int,
         footerCutoff: Int,
         merchantName: String?,
         thetaDeg: Float,
@@ -276,7 +375,7 @@ object ReceiptGeometryParser {
         pivotY: Float
     ): Pair<Long?, Int> {
         val primaryCandidates = mutableListOf<TotalCandidate>()
-        for (i in 0 until footerCutoff) {
+        for (i in tableHeader + 1 until footerCutoff) {
             val row = clusteredRows[i]
             if (ReceiptTextTokenizer.isTotalLine(row.rowText)) {
                 val price = extractPriceFromRow(row.rowText)
@@ -313,6 +412,7 @@ object ReceiptGeometryParser {
             val priceKurus = candidate.price.kurus
             val tentativeItems = extractItems(
                 clusteredRows = clusteredRows,
+                tableHeader = tableHeader,
                 upperLimit = idx,
                 merchantName = merchantName,
                 thetaDeg = thetaDeg,
@@ -710,7 +810,7 @@ object ReceiptGeometryParser {
     )
 
     private fun normalizeRowForPriceExtraction(rowText: String): String {
-        var normalizedRow = rowText.trim()
+        var normalizedRow = rowText.trim().replace('−', '-')
             .replace(SPLIT_DECIMAL_REGEX, "$1$2$3")
         if (ReceiptTextTokenizer.isDiscountLine(normalizedRow)) {
             normalizedRow = normalizedRow
@@ -720,7 +820,11 @@ object ReceiptGeometryParser {
         return normalizedRow
     }
 
-    private fun extractPriceFromRow(rowText: String): ExtractedPrice? {
+    private fun extractPriceFromRow(
+        rowText: String,
+        allowBareInteger: Boolean = true,
+        requirePriceSuffix: Boolean = false,
+    ): ExtractedPrice? {
         val normalizedRow = normalizeRowForPriceExtraction(rowText)
         val tokens = normalizedRow.split(Regex("""\s+""")).filter { it.isNotBlank() }
 
@@ -738,6 +842,12 @@ object ReceiptGeometryParser {
                 continue
             }
 
+            val trailing = tokens.subList(idx + 1, tokens.size)
+            val suffixIsCurrency = trailing.all { it.replace(CURRENCY_EDGE_REGEX, "").isBlank() }
+            val suffixIsNoisyCurrency = trailing.size == 1 && trailing.single() in setOf("T", "I", "L", "S")
+            if (requirePriceSuffix && !suffixIsCurrency && !suffixIsNoisyCurrency) continue
+            val explicitCurrency = CURRENCY_MARKER.containsMatchIn(token) ||
+                trailing.any { CURRENCY_MARKER.containsMatchIn(it) }
             val core = token.replace(CURRENCY_EDGE_REGEX, "").trim()
             val digitCount = core.count { it.isDigit() }
             val sepCount = core.count { it == ',' || it == '.' }
@@ -746,13 +856,7 @@ object ReceiptGeometryParser {
             // yalnızca satırın en sağında (veya sadece para birimi sembolü öncesi) ise fiyat kabul edilir.
             if (sepCount == 0) {
                 if (digitCount >= 5) continue
-                val trailingTokens = tokens.subList(idx + 1, tokens.size)
-                val allTrailingAreCurrency = trailingTokens.all { trailing ->
-                    trailing.replace(CURRENCY_EDGE_REGEX, "").isBlank()
-                }
-                if (!allTrailingAreCurrency) {
-                    continue
-                }
+                if (!suffixIsCurrency || (!allowBareInteger && !explicitCurrency)) continue
             }
             if (digitCount > 8) {
                 continue
@@ -796,8 +900,11 @@ object ReceiptGeometryParser {
     }
 
     private fun extractMerchantName(rows: List<ClusteredRow>): String? {
-        for (i in 0 until min(3, rows.size)) {
+        val orderHeading = rows.take(6).indexOfFirst { ReceiptRowLabels.isOrderHeading(it.rowText) }
+        val headerIndices = if (orderHeading > 0) (orderHeading - 1 downTo 0) else (0 until min(3, rows.size))
+        for (i in headerIndices) {
             val text = rows[i].rowText.trim()
+            if (ReceiptRowLabels.isNonProduct(text) || ReceiptRowLabels.isTableHeader(text)) continue
             if (!ReceiptTextTokenizer.isBlacklistedHeaderOrFooter(text) &&
                 !ReceiptTextTokenizer.isTotalLine(text) &&
                 extractPriceFromRow(text) == null &&
@@ -816,7 +923,7 @@ object ReceiptGeometryParser {
                         }
                     }
                 }
-                return text
+                return ReceiptRowLabels.cleanName(text)
             }
         }
         return null

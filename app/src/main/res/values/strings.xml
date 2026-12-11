@@ -417,7 +417,17 @@
     <string name="receipt_ai_unsafe_proposal">The suggestion could not be verified. Your receipt was kept.</string>
     <string name="receipt_ai_stale_proposal">The receipt changed while Gemini was working. Request a new suggestion.</string>
     <string name="receipt_ai_replaces_items">Applying this suggestion replaces the current product list, including manual edits.</string>
-    <string name="receipt_ai_unavailable">AI receipt repair is currently unavailable.</string>
+    <string name="receipt_ai_unavailable">AI receipt repair isn’t configured in this build.</string>
+    <string name="receipt_ai_missing_input">No receipt image or readable text is available for AI repair.</string>
+    <string name="receipt_ai_cancelled">AI repair was cancelled.</string>
+    <string name="receipt_ai_offline">Gemini couldn’t connect. Check your internet connection.</string>
+    <string name="receipt_ai_timeout">Gemini took too long to respond. Try again.</string>
+    <string name="receipt_ai_unauthorized">Gemini rejected this build’s credentials.</string>
+    <string name="receipt_ai_quota">The Gemini usage quota was exceeded. Try again later.</string>
+    <string name="receipt_ai_model_unavailable">The configured Gemini model is unavailable.</string>
+    <string name="receipt_ai_invalid_response">Gemini returned an unreadable or invalid receipt suggestion.</string>
+    <string name="receipt_ai_service_error">Gemini couldn’t repair the receipt. Your receipt was kept.</string>
+    <string name="receipt_no_products">No products could be read. You can add them manually or try a clearer photo.</string>
 
     <plurals name="members_count">
         <item quantity="one">%1$d member</item>

@@ -3,6 +3,8 @@ package com.omerfarukay.paysnap.features.receipts.data.ai
 import android.content.Context
 import com.omerfarukay.paysnap.BuildConfig
 import com.omerfarukay.paysnap.features.receipts.domain.ai.AiResultParser
+import com.omerfarukay.paysnap.features.receipts.domain.ai.ReceiptAiFailure
+import com.omerfarukay.paysnap.features.receipts.domain.ai.ReceiptAiFailure.Reason
 import com.omerfarukay.paysnap.features.receipts.domain.ai.ReceiptAiService
 import com.omerfarukay.paysnap.features.receipts.domain.ai.model.AiCorrectionResult
 import com.omerfarukay.paysnap.features.receipts.domain.model.ReceiptItem
@@ -24,6 +26,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.io.IOException
+import java.io.InterruptedIOException
 import java.net.ConnectException
 import java.net.SocketTimeoutException
 import java.net.UnknownHostException
@@ -55,6 +58,8 @@ class GeminiReceiptServiceImpl(
     private val endpointUrl: String = GeminiConfig.generateContentEndpoint,
 ) : ReceiptAiService {
 
+    override val isConfigured: Boolean get() = apiKeyProvider().isNotBlank()
+
     private val jsonMediaType = "application/json; charset=utf-8".toMediaType()
 
     override suspend fun repairReceipt(
@@ -66,7 +71,7 @@ class GeminiReceiptServiceImpl(
         }
         val apiKey = apiKeyProvider().trim()
         if (apiKey.isBlank()) {
-            return Result.failure(IllegalStateException("AI için API anahtarı tanımlı değil (local.properties)."))
+            return Result.failure(ReceiptAiFailure(Reason.NOT_CONFIGURED))
         }
 
         val requestPayload = withContext(Dispatchers.Default) {
@@ -80,9 +85,11 @@ class GeminiReceiptServiceImpl(
 
         return executeWithSingleRetry(request) { responseText ->
             withContext(Dispatchers.Default) {
-                extractGeminiText(responseText)?.let { jsonContent ->
-                    AiResultParser.parse(jsonContent)
-                } ?: Result.failure(IllegalArgumentException("Yapay zeka yanıtı boş döndü veya güvenlik filtresine takıldı."))
+                val parsed = AiResultParser.parse(extractGeminiText(responseText))
+                parsed.fold(
+                    onSuccess = { Result.success(it) },
+                    onFailure = { Result.failure(ReceiptAiFailure(Reason.INVALID_RESPONSE)) },
+                )
             }
         }
     }
@@ -146,8 +153,7 @@ class GeminiReceiptServiceImpl(
 
                 // Kalıcı hata veya son deneme ise döngüyü sonlandır
                 if (!isTransient || attempts >= 2) {
-                    val userFriendlyMessage = mapErrorToTurkishMessage(e)
-                    return Result.failure(IOException(userFriendlyMessage, e))
+                    return Result.failure(ReceiptAiFailure(classifyTransportFailure(e)))
                 }
 
                 // Kısa backoff beklemesi ve iptal kontrolü
@@ -155,8 +161,7 @@ class GeminiReceiptServiceImpl(
             }
         }
 
-        val message = mapErrorToTurkishMessage(lastException ?: IOException("Ağ hatası."))
-        return Result.failure(IOException(message, lastException))
+        return Result.failure(ReceiptAiFailure(classifyTransportFailure(lastException)))
     }
 
     private suspend fun executeCancellableCall(request: Request): String {
@@ -173,16 +178,8 @@ class GeminiReceiptServiceImpl(
                         if (!continuation.isActive) return
                         val code = response.code
                         if (!response.isSuccessful) {
-                            val errorMessage = when (code) {
-                                400 -> "İstek biçimi hatalı (400)."
-                                401, 403 -> "Geçersiz veya yetkisiz API anahtarı. local.properties dosyanızı kontrol edin."
-                                404 -> "Seçilen Gemini modeli bulunamadı veya erişime kapalı (404)."
-                                429 -> "Gemini API kullanım kotası aşıldı (429). Lütfen bir süre sonra tekrar deneyin."
-                                in 500..599 -> "Google AI sunucu hatası ($code). Lütfen tekrar deneyin."
-                                else -> "Sunucu hatası ($code)."
-                            }
                             if (continuation.isActive) {
-                                continuation.resumeWithException(HttpException(code, errorMessage))
+                                continuation.resumeWithException(HttpException(code))
                             }
                             return
                         }
@@ -190,7 +187,7 @@ class GeminiReceiptServiceImpl(
                         val contentType = response.header("Content-Type") ?: ""
                         if (!contentType.contains("application/json", ignoreCase = true)) {
                             if (continuation.isActive) {
-                                continuation.resumeWithException(IOException("Beklenmeyen yanıt formatı (application/json bekleniyordu)."))
+                                continuation.resumeWithException(ReceiptAiFailure(Reason.INVALID_RESPONSE))
                             }
                             return
                         }
@@ -198,7 +195,7 @@ class GeminiReceiptServiceImpl(
                         val body = response.body
                         if (body == null) {
                             if (continuation.isActive) {
-                                continuation.resumeWithException(IOException("Sunucu yanıt gövdesi boş döndü."))
+                                continuation.resumeWithException(ReceiptAiFailure(Reason.INVALID_RESPONSE))
                             }
                             return
                         }
@@ -206,7 +203,7 @@ class GeminiReceiptServiceImpl(
                         val contentLength = body.contentLength()
                         if (contentLength > MAX_RESPONSE_BYTES) {
                             if (continuation.isActive) {
-                                continuation.resumeWithException(IOException("Yanıt gövdesi izin verilen 1 MB sınırını aştı."))
+                                continuation.resumeWithException(ReceiptAiFailure(Reason.INVALID_RESPONSE))
                             }
                             return
                         }
@@ -241,13 +238,22 @@ class GeminiReceiptServiceImpl(
         }
     }
 
-    private fun mapErrorToTurkishMessage(throwable: Throwable): String {
-        return when (throwable) {
-            is SocketTimeoutException -> "Sunucu yanıt vermedi (Zaman aşımı). Lütfen tekrar deneyin."
-            is UnknownHostException, is ConnectException -> "İnternet bağlantısı yok. Lütfen ağınızı kontrol edin."
-            is HttpException -> throwable.message ?: "Sunucu hatası (${throwable.code})."
-            else -> throwable.message ?: "Beklenmeyen bir hata oluştu."
+    internal fun classifyTransportFailure(error: Throwable?): Reason = when (error) {
+        is ReceiptAiFailure -> error.reason
+        is SocketTimeoutException -> Reason.TIMEOUT
+        is InterruptedIOException -> if (error.message.equals("timeout", ignoreCase = true)) {
+            Reason.TIMEOUT
+        } else {
+            Reason.SERVICE_ERROR
         }
+        is UnknownHostException, is ConnectException -> Reason.OFFLINE
+        is HttpException -> when (error.code) {
+            401, 403 -> Reason.UNAUTHORIZED
+            404 -> Reason.MODEL_UNAVAILABLE
+            429 -> Reason.QUOTA
+            else -> Reason.SERVICE_ERROR
+        }
+        else -> Reason.SERVICE_ERROR
     }
 
     internal fun extractGeminiText(jsonResponse: String): String? {
@@ -417,7 +423,7 @@ class GeminiReceiptServiceImpl(
         return root.toString()
     }
 
-    private class HttpException(val code: Int, message: String) : IOException(message)
+    private class HttpException(val code: Int) : IOException()
 
     companion object {
         internal const val MAX_RESPONSE_BYTES = 1_000_000

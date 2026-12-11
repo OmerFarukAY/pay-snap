@@ -26,7 +26,6 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.automirrored.rounded.Undo
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CloudOff
@@ -35,9 +34,7 @@ import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -83,6 +80,7 @@ import com.omerfarukay.paysnap.core.utils.ToastManager
 import com.omerfarukay.paysnap.features.receipts.domain.model.ConfirmedReceipt
 import com.omerfarukay.paysnap.features.receipts.domain.model.ParsedReceipt
 import com.omerfarukay.paysnap.features.receipts.domain.model.ReceiptItem
+import com.omerfarukay.paysnap.features.receipts.domain.model.productCount
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -121,23 +119,7 @@ fun ReceiptVerificationScreen(
         }
     }
 
-    val aiUnavailableMsg = stringResource(R.string.receipt_ai_unavailable)
-    val aiNoChangeMsg = stringResource(R.string.receipt_ai_no_change)
-    val aiUnsafeMsg = stringResource(R.string.receipt_ai_unsafe_proposal)
-    val aiStaleMsg = stringResource(R.string.receipt_ai_stale_proposal)
-    LaunchedEffect(aiUnavailableMsg, aiNoChangeMsg, aiUnsafeMsg, aiStaleMsg) {
-        viewModel.aiErrorEvent.collect { err ->
-            val displayMessage = when (err) {
-                ReceiptVerificationViewModel.AI_UNAVAILABLE_CODE -> aiUnavailableMsg
-                ReceiptVerificationViewModel.AI_NO_CHANGE_CODE -> aiNoChangeMsg
-                ReceiptVerificationViewModel.AI_UNSAFE_PROPOSAL_CODE -> aiUnsafeMsg
-                ReceiptVerificationViewModel.AI_STALE_PROPOSAL_CODE -> aiStaleMsg
-                else -> err
-            }
-            ToastManager.showError(displayMessage)
-        }
-    }
-
+    val aiFeedback by viewModel.aiFeedback.collectAsStateWithLifecycle()
     val editorState by viewModel.editorState.collectAsStateWithLifecycle()
     val currentImageUri by viewModel.imageUriString.collectAsStateWithLifecycle()
     val isAiLoading by viewModel.isAiLoading.collectAsStateWithLifecycle()
@@ -194,7 +176,7 @@ fun ReceiptVerificationScreen(
                         }
                     },
                     actions = {
-                        if (isConsentGranted) {
+                        if (isConsentGranted && viewModel.isApiKeyAvailable) {
                             IconButton(onClick = { viewModel.revokeConsent() }) {
                                 Icon(
                                     imageVector = Icons.Rounded.CloudOff,
@@ -321,34 +303,16 @@ fun ReceiptVerificationScreen(
                                 }
                             }
                         }
-                    } else if (viewModel.isApiKeyAvailable) {
+                    } else {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            FilledTonalButton(
+                            ReceiptAiRepairButton(
+                                available = viewModel.isApiKeyAvailable,
                                 onClick = { viewModel.requestAiRepair(currentImageUri, rawOcrText) },
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .heightIn(min = 48.dp),
-                                shape = RoundedCornerShape(12.dp),
-                                colors = ButtonDefaults.filledTonalButtonColors(
-                                    containerColor = colors.aiBg,
-                                    contentColor = colors.aiFg,
-                                ),
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.AutoAwesome,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(18.dp),
-                                )
-                                Spacer(Modifier.width(8.dp))
-                                Text(
-                                    text = stringResource(R.string.receipt_repair_with_ai),
-                                    style = AppTypography.Button.copy(color = colors.aiFg),
-                                )
-                            }
-
+                                modifier = Modifier.weight(1f),
+                            )
                             if (editorState.canUndoAi) {
                                 OutlinedButton(
                                     onClick = { viewModel.onUndoAiRequested() },
@@ -365,6 +329,17 @@ fun ReceiptVerificationScreen(
                                     Text(stringResource(R.string.receipt_ai_undo))
                                 }
                             }
+                        }
+                    }
+                }
+
+                if (viewModel.isApiKeyAvailable) {
+                    aiFeedback?.let { message ->
+                        item(key = "ai_feedback") {
+                            Text(
+                                text = stringResource(message),
+                                style = AppTypography.BodySmall.copy(color = colors.textSecondary),
+                            )
                         }
                     }
                 }
@@ -409,7 +384,7 @@ fun ReceiptVerificationScreen(
                                     Text(
                                         text = stringResource(
                                             R.string.receipt_extracted_items,
-                                            editorState.items.size,
+                                            editorState.items.productCount,
                                         ),
                                         style = AppTypography.BodySmall.copy(color = colors.textSecondary),
                                     )
@@ -429,7 +404,11 @@ fun ReceiptVerificationScreen(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
-                            text = stringResource(R.string.receipt_extracted_items, editorState.items.size),
+                            text = editorState.items.productCount.let { count ->
+                                if (count == 0) stringResource(R.string.receipt_no_products)
+                                else stringResource(R.string.receipt_extracted_items, count)
+                            },
+                            modifier = Modifier.weight(1f),
                             style = AppTypography.H3.copy(color = colors.textPrimary),
                         )
                         TextButton(onClick = { isAddingNewItem = true }) {
