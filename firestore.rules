@@ -78,7 +78,7 @@ service cloud.firestore {
 
     // Helper functions
     function isAuthUser() {
-      return request.auth != null;
+      return request.auth != null && !request.auth.uid.matches('guest:.*');
     }
 
     function hasValidUserDoc() {
@@ -240,67 +240,64 @@ service cloud.firestore {
               (s == 5 && v[0] is int && v[0] > 0 && v[1] is int && v[1] > 0 && v[2] is int && v[2] > 0 && v[3] is int && v[3] > 0 && v[4] is int && v[4] > 0 && v[0] + v[1] + v[2] + v[3] + v[4] == totalMinor));
     }
 
-    function isValidSplitSum(splits, totalMinor) {
-      let s = splits.size();
+    function areSplitsValid(splits, participants, totalMinor, groupMembers) {
+      let n = splits.size();
       let v = splits.values();
-      return (s == 1 && v[0] == totalMinor) ||
-             (s == 2 && v[0] + v[1] == totalMinor) ||
-             (s == 3 && v[0] + v[1] + v[2] == totalMinor) ||
-             (s == 4 && v[0] + v[1] + v[2] + v[3] == totalMinor) ||
-             (s == 5 && v[0] + v[1] + v[2] + v[3] + v[4] == totalMinor) ||
-             (s == 6 && v[0] + v[1] + v[2] + v[3] + v[4] + v[5] == totalMinor) ||
-             (s == 7 && v[0] + v[1] + v[2] + v[3] + v[4] + v[5] + v[6] == totalMinor) ||
-             (s == 8 && v[0] + v[1] + v[2] + v[3] + v[4] + v[5] + v[6] + v[7] == totalMinor) ||
-             (s == 9 && v[0] + v[1] + v[2] + v[3] + v[4] + v[5] + v[6] + v[7] + v[8] == totalMinor) ||
-             (s == 10 && v[0] + v[1] + v[2] + v[3] + v[4] + v[5] + v[6] + v[7] + v[8] + v[9] == totalMinor) ||
-             (s == 11 && v[0] + v[1] + v[2] + v[3] + v[4] + v[5] + v[6] + v[7] + v[8] + v[9] + v[10] == totalMinor) ||
-             (s == 12 && v[0] + v[1] + v[2] + v[3] + v[4] + v[5] + v[6] + v[7] + v[8] + v[9] + v[10] + v[11] == totalMinor) ||
-             (s == 13 && v[0] + v[1] + v[2] + v[3] + v[4] + v[5] + v[6] + v[7] + v[8] + v[9] + v[10] + v[11] + v[12] == totalMinor) ||
-             (s == 14 && v[0] + v[1] + v[2] + v[3] + v[4] + v[5] + v[6] + v[7] + v[8] + v[9] + v[10] + v[11] + v[12] + v[13] == totalMinor) ||
-             (s == 15 && v[0] + v[1] + v[2] + v[3] + v[4] + v[5] + v[6] + v[7] + v[8] + v[9] + v[10] + v[11] + v[12] + v[13] + v[14] == totalMinor) ||
-             (s == 16 && v[0] + v[1] + v[2] + v[3] + v[4] + v[5] + v[6] + v[7] + v[8] + v[9] + v[10] + v[11] + v[12] + v[13] + v[14] + v[15] == totalMinor) ||
-             (s == 17 && v[0] + v[1] + v[2] + v[3] + v[4] + v[5] + v[6] + v[7] + v[8] + v[9] + v[10] + v[11] + v[12] + v[13] + v[14] + v[15] + v[16] == totalMinor) ||
-             (s == 18 && v[0] + v[1] + v[2] + v[3] + v[4] + v[5] + v[6] + v[7] + v[8] + v[9] + v[10] + v[11] + v[12] + v[13] + v[14] + v[15] + v[16] + v[17] == totalMinor) ||
-             (s == 19 && v[0] + v[1] + v[2] + v[3] + v[4] + v[5] + v[6] + v[7] + v[8] + v[9] + v[10] + v[11] + v[12] + v[13] + v[14] + v[15] + v[16] + v[17] + v[18] == totalMinor) ||
-             (s == 20 && v[0] + v[1] + v[2] + v[3] + v[4] + v[5] + v[6] + v[7] + v[8] + v[9] + v[10] + v[11] + v[12] + v[13] + v[14] + v[15] + v[16] + v[17] + v[18] + v[19] == totalMinor);
+      // Positive padding for type/range checks, zero padding for a single bounded sum.
+      let checked = v.concat([1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1]);
+      let amounts = v.concat([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+      return splits is map && n >= 1 && n <= 20 &&
+             participants is list && participants.size() == n &&
+             participants.hasAll(splits.keys()) && splits.keys().hasAll(participants) &&
+             groupMembers.hasAll(participants) &&
+             checked[0] is int && checked[0] > 0 &&
+             checked[1] is int && checked[1] > 0 &&
+             checked[2] is int && checked[2] > 0 &&
+             checked[3] is int && checked[3] > 0 &&
+             checked[4] is int && checked[4] > 0 &&
+             checked[5] is int && checked[5] > 0 &&
+             checked[6] is int && checked[6] > 0 &&
+             checked[7] is int && checked[7] > 0 &&
+             checked[8] is int && checked[8] > 0 &&
+             checked[9] is int && checked[9] > 0 &&
+             checked[10] is int && checked[10] > 0 &&
+             checked[11] is int && checked[11] > 0 &&
+             checked[12] is int && checked[12] > 0 &&
+             checked[13] is int && checked[13] > 0 &&
+             checked[14] is int && checked[14] > 0 &&
+             checked[15] is int && checked[15] > 0 &&
+             checked[16] is int && checked[16] > 0 &&
+             checked[17] is int && checked[17] > 0 &&
+             checked[18] is int && checked[18] > 0 &&
+             checked[19] is int && checked[19] > 0 &&
+             amounts[0] + amounts[1] + amounts[2] + amounts[3] + amounts[4] +
+             amounts[5] + amounts[6] + amounts[7] + amounts[8] + amounts[9] +
+             amounts[10] + amounts[11] + amounts[12] + amounts[13] + amounts[14] +
+             amounts[15] + amounts[16] + amounts[17] + amounts[18] + amounts[19] == totalMinor;
     }
 
-    function areSplitsValid(splits, participants, totalMinor, groupMembers) {
-      let s = splits.size();
-      let v = splits.values();
-      return splits is map && s >= 1 && s <= 20 &&
-             participants is list && participants.size() == s &&
-             (s > 0 ? (v[0] is int && v[0] > 0) : true) &&
-             (s > 1 ? (v[1] is int && v[1] > 0) : true) &&
-             (s > 2 ? (v[2] is int && v[2] > 0) : true) &&
-             (s > 3 ? (v[3] is int && v[3] > 0) : true) &&
-             (s > 4 ? (v[4] is int && v[4] > 0) : true) &&
-             (s > 5 ? (v[5] is int && v[5] > 0) : true) &&
-             (s > 6 ? (v[6] is int && v[6] > 0) : true) &&
-             (s > 7 ? (v[7] is int && v[7] > 0) : true) &&
-             (s > 8 ? (v[8] is int && v[8] > 0) : true) &&
-             (s > 9 ? (v[9] is int && v[9] > 0) : true) &&
-             (s > 10 ? (v[10] is int && v[10] > 0) : true) &&
-             (s > 11 ? (v[11] is int && v[11] > 0) : true) &&
-             (s > 12 ? (v[12] is int && v[12] > 0) : true) &&
-             (s > 13 ? (v[13] is int && v[13] > 0) : true) &&
-             (s > 14 ? (v[14] is int && v[14] > 0) : true) &&
-             (s > 15 ? (v[15] is int && v[15] > 0) : true) &&
-             (s > 16 ? (v[16] is int && v[16] > 0) : true) &&
-             (s > 17 ? (v[17] is int && v[17] > 0) : true) &&
-             (s > 18 ? (v[18] is int && v[18] > 0) : true) &&
-             (s > 19 ? (v[19] is int && v[19] > 0) : true) &&
-             participants.hasAll(splits.keys()) &&
-             splits.keys().hasAll(participants) &&
-             groupMembers.hasAll(participants) &&
-             groupMembers.hasAll(splits.keys()) &&
-             isValidSplitSum(splits, totalMinor);
+    function guestRosterPath(groupId) {
+      return /databases/$(database)/documents/groups/$(groupId)/guests/roster;
+    }
+
+    function activeGuestIds(groupId) {
+      let roster = guestRosterPath(groupId);
+      return exists(roster) ? get(roster).data.names.keys().removeAll(get(roster).data.archived) : [];
+    }
+
+    function isSettlementParticipant(groupId, id) {
+      return id.matches('guest:.*')
+        ? (exists(guestRosterPath(groupId)) && id in get(guestRosterPath(groupId)).data.names)
+        : exists(/databases/$(database)/documents/groups/$(groupId)/members/$(id));
     }
 
     function isValidExpense(data, oldData, groupId) {
       let group = get(/databases/$(database)/documents/groups/$(groupId));
       let memberUids = 'memberUids' in group.data ? group.data.memberUids : [group.data.createdBy];
-      let validUids = (!('participants' in oldData) || !('payers' in oldData) || (memberUids.hasAll(oldData.participants) && memberUids.hasAll(oldData.payers.keys()))) ? memberUids : memberUids.concat(oldData.participants).concat(oldData.payers.keys());
+      let activeIds = memberUids.concat(activeGuestIds(groupId));
+      // Existing records may retain historical participant IDs after someone leaves or is archived.
+      let validUids = !('participants' in oldData) || !('payers' in oldData)
+        ? activeIds : activeIds.concat(oldData.participants).concat(oldData.payers.keys());
       return data.keys().hasAll(['id', 'groupId', 'title', 'category', 'currency', 'totalMinor', 'date', 'splitMethod', 'payers', 'participants', 'splits', 'createdBy', 'createdAt', 'updatedAt']) &&
              data.id is string &&
              data.groupId == groupId &&
@@ -331,6 +328,7 @@ service cloud.firestore {
 
       // Authenticated users can create groups if they set themselves as creator
       allow create: if isAuthenticated() &&
+                       !exists(guestRosterPath(groupId)) &&
                        request.resource.data.keys().hasAll(['id', 'name', 'defaultCurrency', 'inviteCode', 'createdBy', 'createdAt', 'updatedAt', 'memberCount', 'memberUids', 'active']) &&
                        request.resource.data.id == groupId &&
                        request.resource.data.createdBy == request.auth.uid &&
@@ -716,6 +714,55 @@ service cloud.firestore {
                        );
       }
 
+      // The financial roster never participates in memberUids, role checks, or invites.
+      match /guests/{documentId} {
+        function canManageRoster() {
+          return documentId == 'roster' && isGroupCreatorOrAdmin(groupId) &&
+            isActiveMemberDoc(groupId, request.auth.uid);
+        }
+
+        function validRoster(data) {
+          return data.keys().hasAll(['names', 'archived', 'changedId']) &&
+            data.keys().hasOnly(['names', 'archived', 'changedId']) &&
+            data.names is map && data.names.size() <= 200 &&
+            data.archived is list && data.changedId is string &&
+            data.changedId.matches('guest:[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}') &&
+            data.changedId in data.names;
+        }
+
+        function validGuestName(name) {
+          return name is string && name.size() >= 1 && name.size() <= 60 &&
+            name.matches('[^[:cntrl:]]*[^[:cntrl:][:space:]][^[:cntrl:]]*');
+        }
+
+        function isSingleGuestChange(old, next) {
+          let id = next.changedId;
+          return !(id in old.archived) &&
+            (
+              (next.archived.size() == old.archived.size() &&
+               next.archived.toSet() == old.archived.toSet() &&
+               next.names.diff(old.names).affectedKeys().hasOnly([id]) &&
+               validGuestName(next.names[id]))
+              ||
+              (id in old.names && next.names == old.names &&
+               next.archived.size() == old.archived.size() + 1 &&
+               next.archived.toSet() == old.archived.toSet().union([id].toSet()))
+            );
+        }
+
+        allow get: if documentId == 'roster' && isGroupMember(groupId);
+        allow create: if canManageRoster() &&
+          validRoster(request.resource.data) &&
+          request.resource.data.names.size() == 1 &&
+          request.resource.data.archived.size() == 0 &&
+          validGuestName(request.resource.data.names[request.resource.data.changedId]);
+        allow update: if canManageRoster() &&
+          validRoster(request.resource.data) &&
+          isSingleGuestChange(resource.data, request.resource.data);
+        allow delete: if documentId == 'roster' && isEffectiveGroupLeader(groupId) &&
+          !existsAfter(/databases/$(database)/documents/groups/$(groupId));
+      }
+
       // Subcollection: expenses
       match /expenses/{expenseId} {
         // ONLY group members can read or list expenses
@@ -755,8 +802,8 @@ service cloud.firestore {
                          request.resource.data.fromUid is string &&
                          request.resource.data.toUid is string &&
                          request.resource.data.fromUid != request.resource.data.toUid &&
-                         exists(/databases/$(database)/documents/groups/$(groupId)/members/$(request.resource.data.fromUid)) &&
-                         exists(/databases/$(database)/documents/groups/$(groupId)/members/$(request.resource.data.toUid)) &&
+                         isSettlementParticipant(groupId, request.resource.data.fromUid) &&
+                         isSettlementParticipant(groupId, request.resource.data.toUid) &&
                          request.resource.data.amountMinor is int && request.resource.data.amountMinor > 0 &&
                          isValidCurrency(request.resource.data.currency) &&
                          isValidCreationTimestamp(request.resource.data.settledAt);

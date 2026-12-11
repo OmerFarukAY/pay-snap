@@ -9,6 +9,11 @@ import com.google.firebase.firestore.Source
 import com.omerfarukay.paysnap.core.errors.AppException
 import com.omerfarukay.paysnap.di.FirebaseProvider
 import com.omerfarukay.paysnap.features.auth.domain.UserProfile
+import com.omerfarukay.paysnap.features.expenses.domain.ExpenseModel
+import com.omerfarukay.paysnap.features.expenses.domain.GroupBalanceCalculator
+import com.omerfarukay.paysnap.features.groups.domain.GuestParticipant
+import com.omerfarukay.paysnap.features.groups.domain.GuestRoster
+import com.omerfarukay.paysnap.features.settlements.domain.SettlementRecord
 import com.omerfarukay.paysnap.features.groups.domain.GroupMember
 import com.omerfarukay.paysnap.features.groups.domain.GroupModel
 import com.omerfarukay.paysnap.features.groups.domain.GroupRenamePolicy
@@ -36,6 +41,9 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 interface GroupRepository {
+    fun watchGuests(groupId: String): Flow<List<GuestParticipant>>
+    suspend fun saveGuest(groupId: String, guestId: String?, name: String)
+    suspend fun archiveGuest(groupId: String, guestId: String)
     suspend fun renameGroup(groupId: String, name: String)
     suspend fun deleteGroup(groupId: String)
     fun watchUserGroups(uid: String): Flow<List<GroupModel>>
@@ -230,6 +238,93 @@ class FirestoreGroupRepository @Inject constructor(
         } catch (e: AppException) {
             throw e
         } catch (e: Throwable) {
+            throw AppException.fromFirebase(e)
+        }
+    }
+
+    override fun watchGuests(groupId: String): Flow<List<GuestParticipant>> {
+        val firestore = firebaseProvider.firestoreOrNull ?: return flowOf(emptyList())
+        return callbackFlow {
+            var hasSnapshot = false
+            val registration = firestore.collection("groups").document(groupId)
+                .collection("guests").document("roster")
+                .addSnapshotListener { snapshot, error ->
+                    if (error == null) {
+                        hasSnapshot = true
+                        trySend(GuestRoster.fromMap(snapshot?.data).participants)
+                    } else if (!hasSnapshot) {
+                        // Groups remain usable with rules deployed before guest support.
+                        trySend(emptyList())
+                    }
+                }
+            awaitClose { registration.remove() }
+        }
+    }
+
+    override suspend fun saveGuest(groupId: String, guestId: String?, name: String) {
+        val validatedName = GuestRoster.validName(name)
+            ?: throw AppException("Invalid guest name.", "invalid-guest-name")
+        updateGuestRoster(groupId, guestId ?: GuestParticipant.newId(), validatedName, create = guestId == null)
+    }
+
+    override suspend fun archiveGuest(groupId: String, guestId: String) {
+        updateGuestRoster(groupId, guestId, name = null)
+    }
+
+    private suspend fun updateGuestRoster(
+        groupId: String,
+        guestId: String,
+        name: String?,
+        create: Boolean = false,
+    ) {
+        if (!GuestParticipant.isGuestId(guestId)) throw AppException("Guest not found.", "not-found")
+        val auth = firebaseProvider.requireAuth()
+        val uid = auth.currentUser?.uid ?: throw AppException("Access restricted.", "permission-denied")
+        val firestore = firebaseProvider.requireFirestore()
+        val groupRef = firestore.collection("groups").document(groupId)
+        val memberRef = groupRef.collection("members").document(uid)
+        val rosterRef = groupRef.collection("guests").document("roster")
+        try {
+            if (name == null) {
+                // Use server ledger data. Even if a later ledger edit creates a balance,
+                // archived guests remain in the ledger and can still settle it.
+                val group = groupRef.get(Source.SERVER).await()
+                val member = memberRef.get(Source.SERVER).await()
+                if (!GroupRenamePolicy.canRename(
+                        uid, group.getString("createdBy"), (group.get("memberUids") as? List<*>)?.contains(uid),
+                        member.exists() && member.get("leftAt") == null,
+                        member.getString("role") == MemberRole.ADMIN.firestoreValue,
+                    )
+                ) throw AppException("Access restricted.", "permission-denied")
+                val expenses = groupRef.collection("expenses").get(Source.SERVER).await().documents.map { doc ->
+                    ExpenseModel.fromMap(checkNotNull(doc.data), doc.id)
+                }
+                val settlements = groupRef.collection("settlements").get(Source.SERVER).await().documents.map { doc ->
+                    SettlementRecord.fromMap(checkNotNull(doc.data), doc.id)
+                }
+                val summaries = GroupBalanceCalculator.calculateByCurrency(
+                    expenses, emptyList(), group.getString("defaultCurrency") ?: "TRY", settlements,
+                )
+                if (!GuestRoster.canArchive(guestId, summaries)) {
+                    throw AppException("Guest balance must be settled.", "guest-open-balance")
+                }
+            }
+            firestore.runTransaction { transaction ->
+                val group = transaction.get(groupRef)
+                val member = transaction.get(memberRef)
+                if (auth.currentUser?.uid != uid || !GroupRenamePolicy.canRename(
+                        uid, group.getString("createdBy"), (group.get("memberUids") as? List<*>)?.contains(uid),
+                        member.exists() && member.get("leftAt") == null,
+                        member.getString("role") == MemberRole.ADMIN.firestoreValue,
+                    )
+                ) throw AppException("Access restricted.", "permission-denied")
+                val roster = GuestRoster.fromMap(transaction.get(rosterRef).data)
+                val updated = roster.update(guestId, name, create)
+                if (updated != roster) transaction.set(rosterRef, updated.toMap(guestId))
+            }.await()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
             throw AppException.fromFirebase(e)
         }
     }
@@ -946,6 +1041,13 @@ class FirestoreGroupRepository @Inject constructor(
                 }
             }
 
+            val guestRosterRef = groupRef.collection("guests").document("roster")
+            try {
+                if (guestRosterRef.get().await().exists()) addFinal(guestRosterRef)
+            } catch (e: com.google.firebase.firestore.FirebaseFirestoreException) {
+                if (e.code != com.google.firebase.firestore.FirebaseFirestoreException.Code.PERMISSION_DENIED) throw e
+                // Older deployed rules have no guests path.
+            }
             addFinal(groupRef)
 
             for (chunk in preRefs.values.toList().chunked(450)) {

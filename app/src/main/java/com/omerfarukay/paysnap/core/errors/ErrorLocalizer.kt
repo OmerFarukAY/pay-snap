@@ -20,6 +20,10 @@ fun Context.localizedErrorMessage(error: Throwable?): String {
                     getString(R.string.display_name_validation)
                 }
             }
+            "invalid-guest-name" -> return getString(R.string.guest_invalid_name)
+            "guest-open-balance" -> return getString(R.string.guest_open_balance)
+            "guest-limit" -> return getString(R.string.guest_limit)
+            "guest-archived" -> return getString(R.string.guest_is_archived)
             "invalid-code-format" -> return getString(R.string.error_invalid_code_format)
             "invite-not-found", "invite-inactive" ->
                 return getString(R.string.invalid_or_inactive_invite)

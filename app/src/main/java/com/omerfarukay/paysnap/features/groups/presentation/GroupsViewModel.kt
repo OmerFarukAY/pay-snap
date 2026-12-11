@@ -24,6 +24,7 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import com.omerfarukay.paysnap.features.groups.domain.GuestParticipant
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
@@ -46,7 +47,10 @@ data class GroupDashboardData(
     val members: List<GroupMember>,
     val expenses: List<ExpenseModel>,
     val settlements: List<SettlementRecord>,
-)
+    val guests: List<GuestParticipant> = emptyList(),
+) {
+    val financialMembers: List<GroupMember> = members + guests.map { it.asFinancialMember() }
+}
 
 data class JoinInvitePreview(
     val group: GroupModel,
@@ -176,14 +180,20 @@ class GroupsViewModel @Inject constructor(
         groupRepository.watchGroupMembers(groupId),
         expenseRepository.watchGroupExpenses(groupId),
         settlementRepository.watchGroupSettlements(groupId),
-    ) { group, members, expenses, settlements ->
+        groupRepository.watchGuests(groupId),
+    ) { group, members, expenses, settlements, guests ->
         GroupDashboardData(
             group = group,
             members = members,
             expenses = expenses,
             settlements = settlements,
+            guests = guests,
         )
     }
+
+    suspend fun saveGuest(groupId: String, id: String?, name: String) = groupRepository.saveGuest(groupId, id, name)
+
+    suspend fun archiveGuest(groupId: String, id: String) = groupRepository.archiveGuest(groupId, id)
 
     suspend fun renameGroup(groupId: String, name: String) = groupRepository.renameGroup(groupId, name)
 

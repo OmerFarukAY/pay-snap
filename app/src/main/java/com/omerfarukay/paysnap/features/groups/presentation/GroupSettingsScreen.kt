@@ -494,6 +494,17 @@ fun GroupSettingsScreen(
                     }
                 }
 
+                if (canRename || data.guests.isNotEmpty()) {
+                    item {
+                        GroupGuestsCard(
+                            guests = data.guests,
+                            canManage = canRename,
+                            onSave = { id, name -> groupsViewModel.saveGuest(effectiveGroup.id, id, name) },
+                            onArchive = { id -> groupsViewModel.archiveGuest(effectiveGroup.id, id) },
+                        )
+                    }
+                }
+
                 // SECTION 3: DANGER ZONE
                 item {
                     val canLeave = rbac.canLeave

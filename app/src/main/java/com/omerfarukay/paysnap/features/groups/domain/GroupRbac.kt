@@ -10,7 +10,7 @@ class GroupRbac(
     val currentUserId: String,
 ) {
     val activeMembers: List<GroupMember>
-        get() = members.filter { !it.hasLeft }
+        get() = members.filter { !it.hasLeft && !it.isGuest }
 
     val currentMember: GroupMember?
         get() = activeMembers.firstOrNull { it.uid == currentUserId }

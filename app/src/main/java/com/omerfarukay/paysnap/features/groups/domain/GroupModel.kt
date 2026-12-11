@@ -43,6 +43,7 @@ data class GroupMember(
     val isAdmin: Boolean get() = role == MemberRole.ADMIN
     val isMember: Boolean get() = role == MemberRole.MEMBER
     val hasLeft: Boolean get() = leftAt != null
+    val isGuest: Boolean get() = GuestParticipant.isGuestId(uid)
 
     fun toMap(): Map<String, Any> = buildMap {
         put("uid", uid)
