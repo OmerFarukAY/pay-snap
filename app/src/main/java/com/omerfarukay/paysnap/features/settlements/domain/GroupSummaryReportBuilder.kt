@@ -86,7 +86,13 @@ object GroupSummaryReportBuilder {
             .sortedByDescending { it.date }
 
         val memberRows = members
-            .filter { !it.hasLeft || (summary.memberBalances[it.uid]?.netBalanceMinor ?: 0L) != 0L }
+            .filter { member ->
+                val balance = summary.memberBalances[member.uid]
+                !member.hasLeft || (balance != null && (
+                    balance.netBalanceMinor != 0L ||
+                        (member.isGuest && (balance.totalPaidMinor != 0L || balance.totalOwedMinor != 0L))
+                    ))
+            }
             .map { member ->
                 val bal = summary.memberBalances[member.uid]
                 ReportMemberRow(

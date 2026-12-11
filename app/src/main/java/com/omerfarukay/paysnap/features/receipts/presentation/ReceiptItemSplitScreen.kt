@@ -16,12 +16,15 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -32,6 +35,7 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Groups
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
@@ -74,6 +78,7 @@ import com.omerfarukay.paysnap.core.theme.DenkThemeTokens
 import com.omerfarukay.paysnap.core.ui.DenkButton
 import com.omerfarukay.paysnap.core.ui.DenkCard
 import com.omerfarukay.paysnap.core.ui.DenkCurrencyPicker
+import com.omerfarukay.paysnap.core.ui.DenkPickerItem
 import com.omerfarukay.paysnap.core.ui.DenkPickerPill
 import com.omerfarukay.paysnap.core.utils.DecimalInputFilter
 import com.omerfarukay.paysnap.core.utils.ToastManager
@@ -95,6 +100,14 @@ import com.omerfarukay.paysnap.features.receipts.domain.receiptsplit.ReceiptSave
 import com.omerfarukay.paysnap.features.receipts.domain.receiptsplit.parseReceiptTipMinor
 import com.omerfarukay.paysnap.features.receipts.domain.receiptsplit.scaleSnapshotForCurrency
 import java.util.Date
+
+private const val MAX_RECEIPT_PARTICIPANTS = 20
+
+internal fun updateReceiptAssignment(
+    assignedIds: Set<String>,
+    oldSelection: Set<String>,
+    newSelection: Set<String>,
+): Set<String> = if (assignedIds == oldSelection) newSelection else assignedIds.intersect(newSelection)
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -120,26 +133,27 @@ internal fun ReceiptItemSplitScreen(
         if (session.operation.state.value.phase != ReceiptSavePhase.SAVING) onBack()
     }
 
-    val allActiveMembers = remember(members) { members.filter { !it.hasLeft } }
-    val activeMembers = remember(allActiveMembers, currentUserId) {
-        if (allActiveMembers.size <= 20) {
-            allActiveMembers
-        } else {
-            val currentMember = allActiveMembers.firstOrNull { it.uid == currentUserId }
-            val others = allActiveMembers.filter { it.uid != currentUserId }
-            if (currentMember != null) {
-                listOf(currentMember) + others.take(19)
-            } else {
-                allActiveMembers.take(20)
-            }
-        }
+    val eligibleMembers = remember(members, currentUserId) {
+        val frozenIds = frozen?.expense?.let { it.participants + it.payers.keys }.orEmpty()
+        val available = members.filter { !it.hasLeft || it.uid in frozenIds }
+        if (available.size > MAX_RECEIPT_PARTICIPANTS) available.sortedBy { it.uid != currentUserId } else available
     }
-    val truncatedMemberCount = (allActiveMembers.size - activeMembers.size).coerceAtLeast(0)
+    val defaultIds = remember(eligibleMembers) {
+        frozen?.expense?.participants?.toSet()
+            ?: eligibleMembers.take(MAX_RECEIPT_PARTICIPANTS).map { it.uid }.toSet()
+    }
+    var selectedIds by remember(defaultIds) { mutableStateOf(defaultIds) }
+    var draftIds by remember { mutableStateOf<Set<String>?>(null) }
+    val activeMembers = remember(eligibleMembers, selectedIds) { eligibleMembers.filter { it.uid in selectedIds } }
     val participants = remember(activeMembers) {
         activeMembers.map { m -> SplitParticipant(id = m.uid) }
     }
-    val memberNameById = remember(activeMembers) {
-        activeMembers.associate { it.uid to it.displayName }
+    val guestLabel = stringResource(R.string.guest_label)
+    val memberNameById = remember(members) { members.associate { it.uid to it.displayName } }
+    val memberLabelById = remember(eligibleMembers, guestLabel) {
+        eligibleMembers.associate { member ->
+            member.uid to if (member.isGuest) "${member.displayName} · $guestLabel" else member.displayName
+        }
     }
 
     val rawSnapshotResult = remember(confirmedReceipt) {
@@ -161,11 +175,11 @@ internal fun ReceiptItemSplitScreen(
         mutableStateOf(frozen?.expense?.title ?: confirmedReceipt.merchantName?.trim().orEmpty().ifBlank { "Receipt" }.take(100))
     }
     var category by remember { mutableStateOf(frozen?.expense?.category ?: ExpenseCategory.FOOD) }
-    var payerUid by remember(activeMembers) {
+    var payerUid by remember(eligibleMembers) {
         mutableStateOf(
             frozen?.expense?.payers?.keys?.firstOrNull()
-                ?: currentUserId.takeIf { uid -> activeMembers.any { it.uid == uid } }
-                ?: activeMembers.firstOrNull()?.uid
+                ?: currentUserId.takeIf { uid -> eligibleMembers.any { it.uid == uid } }
+                ?: eligibleMembers.firstOrNull()?.uid
                 ?: currentUserId
         )
     }
@@ -176,9 +190,9 @@ internal fun ReceiptItemSplitScreen(
     var errorMessage by remember { mutableStateOf<String?>(null) }
 
     // Per-item assigned member UIDs; default every item to split equally across all active members
-    val itemAssignments = remember(rawSnapshot, activeMembers) {
+    val itemAssignments = remember(rawSnapshot, defaultIds) {
         mutableStateMapOf<String, Set<String>>().apply {
-            val allUids = activeMembers.map { it.uid }.toSet()
+            val allUids = defaultIds
             rawSnapshot?.lineItems?.forEach { line ->
                 val savedAssignments = frozen?.archive?.items?.firstOrNull { it.id == line.id }?.assignedMemberIds
                 put(line.id, savedAssignments?.toSet() ?: allUids)
@@ -444,11 +458,43 @@ internal fun ReceiptItemSplitScreen(
                 }
             }
 
-            if (truncatedMemberCount > 0) {
-                Text(
-                    text = stringResource(R.string.receipt_split_members_capped, 20, truncatedMemberCount),
-                    style = AppTypography.Caption.copy(color = colors.textSecondary),
-                )
+            if (!draftLocked && eligibleMembers.size > MAX_RECEIPT_PARTICIPANTS) {
+                TextButton(enabled = !draftLocked, onClick = { draftIds = selectedIds }) {
+                    Text(stringResource(R.string.receipt_choose_participants, selectedIds.size, MAX_RECEIPT_PARTICIPANTS))
+                }
+                draftIds?.let { draft ->
+                    AlertDialog(
+                        onDismissRequest = { draftIds = null },
+                        title = {
+                            Text(stringResource(R.string.receipt_choose_participants, draft.size, MAX_RECEIPT_PARTICIPANTS))
+                        },
+                        text = {
+                            LazyColumn(Modifier.heightIn(max = 300.dp)) {
+                                items(eligibleMembers, key = { it.uid }) { member ->
+                                    val included = member.uid in draft
+                                    FilterChip(
+                                        selected = included,
+                                        enabled = included || draft.size < MAX_RECEIPT_PARTICIPANTS,
+                                        onClick = { draftIds = if (included) draft - member.uid else draft + member.uid },
+                                        label = { Text(memberLabelById[member.uid].orEmpty()) },
+                                    )
+                                }
+                            }
+                        },
+                        confirmButton = {
+                            TextButton(enabled = draft.isNotEmpty(), onClick = {
+                                itemAssignments.toMap().forEach { (id, selected) ->
+                                    itemAssignments[id] = updateReceiptAssignment(selected, selectedIds, draft)
+                                }
+                                selectedIds = draft
+                                draftIds = null
+                            }) { Text(stringResource(R.string.common_confirm)) }
+                        },
+                        dismissButton = {
+                            TextButton(onClick = { draftIds = null }) { Text(stringResource(R.string.common_cancel)) }
+                        },
+                    )
+                }
             }
 
             // 1. Expense Title, Currency & Category Card
@@ -520,16 +566,24 @@ internal fun ReceiptItemSplitScreen(
                     text = stringResource(R.string.expense_paid_by),
                     style = AppTypography.H3.copy(color = colors.textPrimary),
                 )
-                FlowRow(
+                if (eligibleMembers.size > MAX_RECEIPT_PARTICIPANTS && !draftLocked) {
+                    DenkPickerPill(
+                        selectedValue = payerUid,
+                        items = eligibleMembers.map { DenkPickerItem(it.uid, memberLabelById[it.uid].orEmpty()) },
+                        title = stringResource(R.string.expense_paid_by),
+                        onChanged = { payerUid = it },
+                    )
+                } else FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    activeMembers.forEach { member ->
+                    val payerChoices = if (draftLocked) eligibleMembers.filter { it.uid == payerUid } else eligibleMembers
+                    payerChoices.forEach { member ->
                         FilterChip(
                             selected = payerUid == member.uid,
                             onClick = { if (!draftLocked) payerUid = member.uid },
                             enabled = !draftLocked,
-                            label = { Text(member.displayName) },
+                            label = { Text(memberLabelById[member.uid].orEmpty()) },
                             colors = FilterChipDefaults.filterChipColors(
                                 selectedContainerColor = colorScheme.secondaryContainer,
                                 selectedLabelColor = colorScheme.onSecondaryContainer,
@@ -649,7 +703,7 @@ internal fun ReceiptItemSplitScreen(
                                         },
                                         label = {
                                             Text(
-                                                text = member.displayName,
+                                                text = memberLabelById[member.uid].orEmpty(),
                                                 style = AppTypography.LabelSmall,
                                             )
                                         },
@@ -729,7 +783,7 @@ internal fun ReceiptItemSplitScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Text(
-                                    text = memberNameById[share.participant.id] ?: share.participant.id,
+                                    text = memberLabelById[share.participant.id] ?: share.participant.id,
                                     style = AppTypography.BodyMedium.copy(color = colors.textPrimary),
                                 )
                                 Text(

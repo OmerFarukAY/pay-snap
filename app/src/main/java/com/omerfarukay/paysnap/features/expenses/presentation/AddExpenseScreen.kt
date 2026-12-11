@@ -197,7 +197,13 @@ fun AddExpenseScreen(
 
     val parsedTotalMinor = currency.parseToMinor(amountText) ?: 0L
     val leftSuffix = stringResource(R.string.member_left_suffix)
-    fun displayName(m: GroupMember): String = if (m.hasLeft) "${m.displayName}$leftSuffix" else m.displayName
+    val guestLabel = stringResource(R.string.guest_label)
+    val archivedGuestLabel = stringResource(R.string.guest_archived)
+    fun displayName(m: GroupMember): String = when {
+        m.isGuest -> "${m.displayName} · ${if (m.hasLeft) archivedGuestLabel else guestLabel}"
+        m.hasLeft -> "${m.displayName}$leftSuffix"
+        else -> m.displayName
+    }
 
     // Live error calculation
     val errNeg = stringResource(R.string.error_negative_amount)
@@ -275,8 +281,8 @@ fun AddExpenseScreen(
         val count = selectedParticipants.size
         val formattedTotal = currency.formatMinor(parsedTotalMinor)
         if (!isMultiplePayers && singlePayerUid != null) {
-            val payerName = activeMembers.firstOrNull { it.uid == singlePayerUid }?.displayName
-                ?: activeMembers.firstOrNull()?.displayName ?: ""
+            val payer = activeMembers.firstOrNull { it.uid == singlePayerUid } ?: activeMembers.firstOrNull()
+            val payerName = payer?.let(::displayName).orEmpty()
             stringResource(R.string.expense_live_summary, payerName, formattedTotal, count)
         } else {
             stringResource(R.string.expense_live_summary_multiple, formattedTotal, count)

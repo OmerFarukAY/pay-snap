@@ -121,6 +121,29 @@ class ReceiptSaveOperationTest {
     }
 
     @Test
+    fun guestPayerRetryKeepsOneExpenseAndTheAuthenticatedOwner() = runTest {
+        val f = Fixture()
+        val guest = "guest:12345678-0000-4000-8000-000000000001"
+        val original = f.draft.expense
+        val expense = original.copy(
+            payers = mapOf(guest to original.totalMinor),
+            participants = listOf(guest),
+            splits = mapOf(guest to original.totalMinor),
+        )
+        f.cloudWrite = {
+            f.writeCloud(it)
+            throw IOException("acknowledgement lost")
+        }
+        f.operation.save(f.scope, f.draft.copy(expense = expense))
+        f.cloudWrite = f::writeCloud
+        f.retry()
+        assertEquals(listOf(expense, expense), f.cloudAttempts)
+        assertEquals(expense, f.cloudDocuments.values.single())
+        assertEquals(f.scope.ownerUid, expense.createdBy)
+        assertEquals(ReceiptSavePhase.COMPLETE, f.phase)
+    }
+
+    @Test
     fun completedSaveIsNotRepeated() = runTest {
         val f = Fixture()
         f.save()

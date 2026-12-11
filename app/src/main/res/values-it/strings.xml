@@ -410,7 +410,6 @@
     <string name="widget_quick_add_expense">+ Spesa</string>
     <string name="widget_quick_scan_receipt">Scansiona</string>
     <string name="receipt_ai_undo_confirm_message">Le modifiche manuali successive all\'IA verranno annullate e verrà ripristinato l\'elenco precedente.</string>
-    <string name="receipt_split_members_capped">Visualizzati %1$d partecipanti (%2$d esclusi, limite massimo di 20).</string>
     <string name="share_summary_recent_expenses_limit_note">Mostrate le ultime %1$d di %2$d spese</string>
     <string name="error_sign_in_failed">Accesso non riuscito. Riprova.</string>
     <string name="account_already_linked_error">Questo account è già collegato a un altro profilo Denk. Usa un altro account.</string>

@@ -120,6 +120,8 @@ fun ExpenseDetailScreen(
     }
 
     val deletedUserLabel = stringResource(R.string.deleted_user_label)
+    val guestLabel = stringResource(R.string.guest_label)
+    val archivedGuestLabel = stringResource(R.string.guest_archived)
     val leftSuffix = " ${stringResource(R.string.member_left_suffix).trim()}"
 
     fun resolveMemberName(uid: String): Pair<String, Boolean> {
@@ -127,7 +129,11 @@ fun ExpenseDetailScreen(
         val isLeft = m == null || m.hasLeft
         val raw = m?.displayName ?: "Member"
         val base = if (raw == "Deleted User") deletedUserLabel else raw
-        val label = if (isLeft) "$base$leftSuffix" else base
+        val label = when {
+            m?.isGuest == true -> "${m.displayName} · ${if (m.hasLeft) archivedGuestLabel else guestLabel}"
+            isLeft -> "$base$leftSuffix"
+            else -> base
+        }
         return label to isLeft
     }
 

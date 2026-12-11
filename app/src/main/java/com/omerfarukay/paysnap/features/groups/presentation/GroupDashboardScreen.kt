@@ -267,7 +267,7 @@ fun GroupDashboardScreen(
         if (liveData == null) emptyMap()
         else GroupBalanceCalculator.calculateByCurrency(
             expenses = liveData.expenses,
-            members = liveData.members,
+            members = liveData.financialMembers,
             defaultCurrency = effectiveGroup.defaultCurrency,
             settlements = liveData.settlements,
             userPreferredCurrency = currentUser.preferredCurrency,
@@ -448,7 +448,7 @@ fun GroupDashboardScreen(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Surface(
-                        onClick = { onOpenScanReceipt(liveData.members, activeCurrencyCode) },
+                        onClick = { onOpenScanReceipt(liveData.financialMembers, activeCurrencyCode) },
                         shape = RoundedCornerShape(16.dp),
                         color = colors.surface,
                         border = BorderStroke(1.dp, colors.border),
@@ -468,7 +468,7 @@ fun GroupDashboardScreen(
                     }
 
                     Surface(
-                        onClick = { onOpenAddExpense(liveData.members, activeCurrencyCode) },
+                        onClick = { onOpenAddExpense(liveData.financialMembers, activeCurrencyCode) },
                         shape = RoundedCornerShape(16.dp),
                         color = Color.Transparent,
                         border = BorderStroke(
@@ -525,7 +525,9 @@ fun GroupDashboardScreen(
                 DenkErrorView(message = "${stringResource(R.string.your_balance)} ($activeCurrencyCode)")
             }
         } else {
-            val members = liveData.members
+            val members = liveData.financialMembers
+            val guestLabel = stringResource(R.string.guest_label)
+            val archivedGuestLabel = stringResource(R.string.guest_archived)
             val expenses = liveData.expenses
             val settlements = liveData.settlements
             val currency = activeSummary.currency
@@ -902,7 +904,10 @@ fun GroupDashboardScreen(
                                 val fullName = buildString {
                                     append(baseName)
                                     if (member.uid == currentUser.uid) append(youSuffix)
-                                    if (member.hasLeft) append(leftSuffix)
+                                    if (member.isGuest) {
+                                        append(" · ")
+                                        append(if (member.hasLeft) archivedGuestLabel else guestLabel)
+                                    } else if (member.hasLeft) append(leftSuffix)
                                 }
 
                                 DenkCard(

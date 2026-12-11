@@ -197,7 +197,7 @@ private fun AuthenticatedNavGraph(
 
         activeGroupId = targetGroup.id
         activeGroup = targetGroup
-        activeExpenseMembers = dashboard?.members.orEmpty()
+        activeExpenseMembers = dashboard?.financialMembers.orEmpty()
         activeExpenseCurrency = targetGroup.defaultCurrency
         editingExpenseId = null
         editingExpense = null
@@ -323,7 +323,7 @@ private fun AuthenticatedNavGraph(
                         null
                     }
                     if (dashboard != null) {
-                        activeExpenseMembers = dashboard.members
+                        activeExpenseMembers = dashboard.financialMembers
                         val editId = editingExpenseId
                         if (editId != null && editingExpense == null) {
                             editingExpense = dashboard.expenses.firstOrNull { it.id == editId }
@@ -382,7 +382,7 @@ private fun AuthenticatedNavGraph(
 
                 val targetExpenseId = detailExpenseId ?: detailExpense?.id
                 val liveExpense = liveDashboard?.expenses?.firstOrNull { it.id == targetExpenseId }
-                val liveMembers = liveDashboard?.members?.takeIf { it.isNotEmpty() } ?: activeExpenseMembers
+                val liveMembers = liveDashboard?.financialMembers?.takeIf { it.isNotEmpty() } ?: activeExpenseMembers
                 val expense = liveExpense ?: detailExpense
 
                 LaunchedEffect(liveExpense, liveMembers) {
