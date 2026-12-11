@@ -34,6 +34,7 @@
     <string name="apple_sign_in">Sign in with Apple</string>
     <string name="create_group">Create Group</string>
     <string name="join_group">Join Group</string>
+    <string name="group_rename">Rename group</string>
     <string name="group_name_label">Group Name</string>
     <string name="group_name_hint">e.g. Ankara Flat, Berlin Trip, Dinner Party</string>
     <string name="group_currency_label">Currency</string>

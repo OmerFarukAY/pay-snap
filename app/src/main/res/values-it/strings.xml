@@ -34,6 +34,7 @@
     <string name="apple_sign_in">Accedi con Apple</string>
     <string name="create_group">Crea Gruppo</string>
     <string name="join_group">Unisciti al Gruppo</string>
+    <string name="group_rename">Rinomina gruppo</string>
     <string name="group_name_label">Nome del Gruppo</string>
     <string name="group_name_hint">Es. Casa Roma, Viaggio a Parigi, Cena</string>
     <string name="group_currency_label">Valuta</string>

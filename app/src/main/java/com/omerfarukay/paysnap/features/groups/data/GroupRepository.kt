@@ -11,18 +11,20 @@ import com.omerfarukay.paysnap.di.FirebaseProvider
 import com.omerfarukay.paysnap.features.auth.domain.UserProfile
 import com.omerfarukay.paysnap.features.groups.domain.GroupMember
 import com.omerfarukay.paysnap.features.groups.domain.GroupModel
+import com.omerfarukay.paysnap.features.groups.domain.GroupRenamePolicy
 import com.omerfarukay.paysnap.features.groups.domain.InviteCodeGenerator
 import com.omerfarukay.paysnap.features.groups.domain.JoinRequestModel
 import com.omerfarukay.paysnap.features.groups.domain.JoinRequestStatus
 import com.omerfarukay.paysnap.features.groups.domain.MemberRole
 import com.omerfarukay.paysnap.features.receipts.data.local.ReceiptArchiveRepository
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.channels.awaitClose
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -34,6 +36,7 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 interface GroupRepository {
+    suspend fun renameGroup(groupId: String, name: String)
     suspend fun deleteGroup(groupId: String)
     fun watchUserGroups(uid: String): Flow<List<GroupModel>>
     fun watchGroup(groupId: String): Flow<GroupModel?>
@@ -87,57 +90,25 @@ class FirestoreGroupRepository @Inject constructor(
         groupCache.clear()
     }
 
+    @OptIn(ExperimentalCoroutinesApi::class)
     override fun watchUserGroups(uid: String): Flow<List<GroupModel>> {
         val firestore = firebaseProvider.firestoreOrNull ?: return flowOf(emptyList())
-        return callbackFlow {
-            var resolveJob: kotlinx.coroutines.Job? = null
-            val registration = firestore.collection("users")
-                .document(uid)
-                .collection("user_groups")
+        val groupIds = callbackFlow {
+            val registration = firestore.collection("users").document(uid).collection("user_groups")
                 .addSnapshotListener { snapshot, error ->
                     if (error != null) {
-                        resolveJob?.cancel()
                         close(AppException.fromFirebase(error))
-                        return@addSnapshotListener
-                    }
-                    resolveJob?.cancel()
-                    if (snapshot == null || snapshot.isEmpty) {
-                        trySend(emptyList())
-                        return@addSnapshotListener
-                    }
-                    resolveJob = launch {
-                        val groups = coroutineScope {
-                            snapshot.documents.map { doc ->
-                                async {
-                                    val data = doc.data ?: return@async null
-                                    val groupId = doc.id
-                                    if (data.containsKey("name") && data.containsKey("defaultCurrency")) {
-                                        val model = GroupModel.fromMap(data, groupId)
-                                        groupCache[groupId] = model
-                                        return@async model
-                                    }
-                                    groupCache[groupId]?.let { return@async it }
-                                    runCatching {
-                                        val groupDoc = firestore.collection("groups")
-                                            .document(groupId)
-                                            .get()
-                                            .await()
-                                        if (groupDoc.exists() && groupDoc.data != null) {
-                                            GroupModel.fromMap(groupDoc.data!!, groupDoc.id).also {
-                                                groupCache[groupId] = it
-                                            }
-                                        } else null
-                                    }.getOrNull()
-                                }
-                            }.awaitAll().filterNotNull()
-                        }
-                        trySend(groups)
+                    } else {
+                        trySend(snapshot?.documents.orEmpty().map { it.id })
                     }
                 }
-            awaitClose {
-                resolveJob?.cancel()
-                registration.remove()
-            }
+            awaitClose { registration.remove() }
+        }
+
+        // The index establishes membership. Observe the canonical documents for live metadata.
+        return groupIds.distinctUntilChanged().flatMapLatest { ids ->
+            if (ids.isEmpty()) flowOf(emptyList())
+            else combine(ids.map(::watchGroup)) { groups -> groups.filterNotNull() }
         }
     }
 
@@ -259,6 +230,46 @@ class FirestoreGroupRepository @Inject constructor(
         } catch (e: AppException) {
             throw e
         } catch (e: Throwable) {
+            throw AppException.fromFirebase(e)
+        }
+    }
+
+    override suspend fun renameGroup(groupId: String, name: String) {
+        val newName = GroupRenamePolicy.validName(name) ?: throw AppException(
+            "Invalid group name.", "invalid-name",
+        )
+        val auth = firebaseProvider.requireAuth()
+        val uid = auth.currentUser?.uid ?: throw AppException("Access restricted.", "permission-denied")
+        val firestore = firebaseProvider.requireFirestore()
+        val groupRef = firestore.collection("groups").document(groupId)
+        try {
+            firestore.runTransaction { transaction ->
+                val group = transaction.get(groupRef)
+                if (!group.exists()) throw AppException("Group not found.", "not-found")
+                val member = transaction.get(groupRef.collection("members").document(uid))
+                val memberUids = group.get("memberUids") as? List<*>
+                if (auth.currentUser?.uid != uid || !GroupRenamePolicy.canRename(
+                        uid = uid,
+                        creatorUid = group.getString("createdBy"),
+                        listedMember = memberUids?.contains(uid),
+                        activeMember = member.exists() && member.get("leftAt") == null,
+                        admin = member.getString("role") == MemberRole.ADMIN.firestoreValue,
+                    )
+                ) {
+                    throw AppException("Access restricted.", "permission-denied")
+                }
+                if (newName == group.getString("name")) return@runTransaction
+
+                val invite = group.getString("inviteCode")?.takeIf { it.isNotBlank() }
+                    ?.let { transaction.get(firestore.collection("invites").document(it)) }
+                transaction.update(groupRef, mapOf("name" to newName, "updatedAt" to FieldValue.serverTimestamp()))
+                if (invite?.getString("groupId") == groupId) {
+                    transaction.update(invite.reference, "groupName", newName)
+                }
+            }.await()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
             throw AppException.fromFirebase(e)
         }
     }

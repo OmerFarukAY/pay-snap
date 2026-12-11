@@ -34,6 +34,7 @@
     <string name="apple_sign_in">Apple ile Giriş Yap</string>
     <string name="create_group">Grup Oluştur</string>
     <string name="join_group">Gruba Katıl</string>
+    <string name="group_rename">Grup adını değiştir</string>
     <string name="group_name_label">Grup Adı</string>
     <string name="group_name_hint">Örn. Ankara Evi, Tatil, Akşam Yemeği</string>
     <string name="group_currency_label">Para Birimi</string>

@@ -31,6 +31,7 @@ import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.QrCode2
 import androidx.compose.material.icons.rounded.DeleteForever
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Group
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.PersonRemove
@@ -48,6 +49,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -87,7 +89,9 @@ import com.omerfarukay.paysnap.features.expenses.domain.GroupBalanceCalculator
 import com.omerfarukay.paysnap.features.groups.domain.GroupMember
 import com.omerfarukay.paysnap.features.groups.domain.GroupModel
 import com.omerfarukay.paysnap.features.groups.domain.GroupRbac
+import com.omerfarukay.paysnap.features.groups.domain.GroupRenamePolicy
 import com.omerfarukay.paysnap.features.groups.domain.MemberRole
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -111,6 +115,9 @@ fun GroupSettingsScreen(
     }.collectAsStateWithLifecycle(initialValue = null)
 
     val effectiveGroup = dashboardData?.group ?: group
+    var renameInput by remember(group.id) { mutableStateOf<String?>(null) }
+    var renameError by remember(group.id) { mutableStateOf<String?>(null) }
+    var isRenaming by remember(group.id) { mutableStateOf(false) }
     var isCopied by remember { mutableStateOf(false) }
     var showJoinRequestsSheet by remember { mutableStateOf(false) }
     var showQrInviteSheet by remember { mutableStateOf(false) }
@@ -180,6 +187,14 @@ fun GroupSettingsScreen(
                     onExitedGroup()
                 }
             }
+            val currentMember = rbac.currentMember
+            val canRename = GroupRenamePolicy.canRename(
+                uid = currentUserId,
+                creatorUid = effectiveGroup.createdBy,
+                listedMember = currentUserId in effectiveGroup.memberUids,
+                activeMember = currentMember != null,
+                admin = currentMember?.isAdmin == true,
+            )
             val pendingRequestsFlow = remember(effectiveGroup.id, rbac.canAcceptInvitations) {
                 if (rbac.canAcceptInvitations) {
                     groupsViewModel.watchGroupJoinRequests(effectiveGroup.id)
@@ -188,6 +203,51 @@ fun GroupSettingsScreen(
                 }
             }
             val pendingRequests by pendingRequestsFlow.collectAsStateWithLifecycle(initialValue = emptyList())
+
+            val draft = renameInput
+            if (canRename && draft != null) {
+                AlertDialog(
+                    onDismissRequest = { if (!isRenaming) renameInput = null },
+                    title = { Text(stringResource(R.string.group_rename)) },
+                    text = {
+                        OutlinedTextField(
+                            value = draft,
+                            onValueChange = { renameInput = it; renameError = null },
+                            label = { Text(stringResource(R.string.group_name_label)) },
+                            singleLine = true,
+                            enabled = !isRenaming,
+                            isError = renameError != null,
+                            supportingText = renameError?.let { message -> { Text(message) } },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    },
+                    confirmButton = {
+                        TextButton(
+                            enabled = !isRenaming && GroupRenamePolicy.validName(draft) != null,
+                            onClick = {
+                                isRenaming = true
+                                scope.launch {
+                                    try {
+                                        groupsViewModel.renameGroup(effectiveGroup.id, draft)
+                                        renameInput = null
+                                    } catch (error: CancellationException) {
+                                        throw error
+                                    } catch (error: Exception) {
+                                        renameError = context.localizedErrorMessage(error)
+                                    } finally {
+                                        isRenaming = false
+                                    }
+                                }
+                            },
+                        ) { Text(stringResource(R.string.common_save)) }
+                    },
+                    dismissButton = {
+                        TextButton(enabled = !isRenaming, onClick = { renameInput = null }) {
+                            Text(stringResource(R.string.common_cancel))
+                        }
+                    },
+                )
+            }
 
             LazyColumn(
                 modifier = Modifier
@@ -234,6 +294,17 @@ fun GroupSettingsScreen(
                                             color = colors.textPrimary.copy(alpha = 0.55f),
                                         ),
                                     )
+                                }
+                                if (canRename) {
+                                    IconButton(onClick = {
+                                        renameError = null
+                                        renameInput = effectiveGroup.name
+                                    }) {
+                                        Icon(
+                                            Icons.Rounded.Edit,
+                                            contentDescription = stringResource(R.string.group_rename),
+                                        )
+                                    }
                                 }
                             }
                             Spacer(modifier = Modifier.height(16.dp))

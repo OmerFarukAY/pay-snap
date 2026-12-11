@@ -34,6 +34,7 @@
     <string name="apple_sign_in">Se connecter avec Apple</string>
     <string name="create_group">Créer un groupe</string>
     <string name="join_group">Rejoindre un groupe</string>
+    <string name="group_rename">Renommer le groupe</string>
     <string name="group_name_label">Nom du groupe</string>
     <string name="group_name_hint">Ex. Coloc Paris, Voyage à Rome, Dîner</string>
     <string name="group_currency_label">Devise</string>

@@ -34,6 +34,7 @@
     <string name="apple_sign_in">Iniciar sesión con Apple</string>
     <string name="create_group">Crear Grupo</string>
     <string name="join_group">Unirse al Grupo</string>
+    <string name="group_rename">Cambiar el nombre del grupo</string>
     <string name="group_name_label">Nombre del Grupo</string>
     <string name="group_name_hint">Ej. Piso compartido, Viaje a Roma, Cena</string>
     <string name="group_currency_label">Moneda</string>

@@ -345,7 +345,7 @@ service cloud.firestore {
                        isValidCreationTimestamp(request.resource.data.createdAt) &&
                        isValidCreationTimestamp(request.resource.data.updatedAt);
 
-      // Members can update group details, or group creator / admin can approve pending requests or kick
+      // Group creator / admin can update group details, approve pending requests or kick
       allow update: if isAuthenticated() &&
                        request.resource.data.id == resource.data.id &&
                        request.resource.data.name is string && request.resource.data.name.size() >= 1 && request.resource.data.name.size() <= 60 &&
@@ -361,12 +361,12 @@ service cloud.firestore {
                              (!('memberCount' in resource.data) || request.resource.data.memberCount == resource.data.memberCount) &&
                              (
                                // 1a: Group creator can update name, defaultCurrency, updatedAt
-                               (request.auth.uid == resource.data.createdBy &&
+                               (isGroupCreator(groupId) && isActiveMemberDoc(groupId, request.auth.uid) &&
                                 request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'defaultCurrency', 'updatedAt']) &&
                                 request.resource.data.defaultCurrency is string && request.resource.data.defaultCurrency.size() == 3)
                                ||
-                               // 1b: Regular member may update only name and updatedAt (defaultCurrency immutable)
-                               (request.auth.uid != resource.data.createdBy &&
+                               // 1b: Active admin may update only name and updatedAt (defaultCurrency immutable)
+                               (request.auth.uid != resource.data.createdBy && isGroupAdmin(groupId) &&
                                 request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'updatedAt']) &&
                                 request.resource.data.defaultCurrency == resource.data.defaultCurrency)
                              ))

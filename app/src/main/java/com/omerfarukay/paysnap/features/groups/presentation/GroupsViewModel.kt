@@ -185,6 +185,8 @@ class GroupsViewModel @Inject constructor(
         )
     }
 
+    suspend fun renameGroup(groupId: String, name: String) = groupRepository.renameGroup(groupId, name)
+
     suspend fun createGroup(
         name: String,
         description: String? = null,

@@ -204,6 +204,7 @@ class AccountDeletionServiceTest {
         private val membersByGroup: Map<String, List<GroupMember>> = emptyMap(),
         private val deleteGroupError: Throwable? = null,
     ) : GroupRepository {
+        override suspend fun renameGroup(groupId: String, name: String) = error("Unused in account deletion")
         override suspend fun getOwnedGroups(uid: String): List<GroupModel> = ownedGroups
         override suspend fun getMemberOnlyGroupIds(uid: String): List<String> = memberOnlyGroupIds
         override suspend fun getGroupMembersList(groupId: String): List<GroupMember> =
