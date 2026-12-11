@@ -1,8 +1,7 @@
 package com.omerfarukay.paysnap.features.expenses.domain
 
 import com.omerfarukay.paysnap.core.errors.AppException
-import kotlin.math.abs
-import kotlin.math.roundToLong
+import java.math.BigDecimal
 
 /**
  * Pure financial calculation and split engine operating strictly in 64-bit integer minor units.
@@ -35,52 +34,41 @@ object ExpenseSplitEngine {
     ): Map<String, Long> {
         if (percentages.isEmpty() || totalMinor <= 0L) return emptyMap()
 
-        var totalPct = 0.0
-        for ((_, pct) in percentages) {
+        val weights = percentages.mapValues { (_, pct) ->
             if (!pct.isFinite() || pct < 0.0) {
                 throw AppException(
                     message = "Percentages must be non-negative finite numbers.",
                     code = "invalid-percentage-value",
                 )
             }
-            totalPct += pct
+            BigDecimal.valueOf(pct)
         }
-        if (!totalPct.isFinite() || abs(totalPct - 100.0) > 0.1) {
+        val totalWeight = weights.values.fold(BigDecimal.ZERO, BigDecimal::add)
+        if (totalWeight.subtract(BigDecimal.valueOf(100L)).abs() > BigDecimal("0.1")) {
             throw AppException(
                 message = "The sum of all percentages must equal 100%.",
                 code = "invalid-percentage-sum",
             )
         }
 
-        // Largest-remainder (Hamilton) allocation normalized by totalPct:
-        // guarantees non-negative shares and exact conservation of totalMinor.
-        data class Entry(val uid: String, val floorAmt: Long, val frac: Double)
-
-        val entries = ArrayList<Entry>(percentages.size)
-        var sumFloors = 0L
-        for ((uid, pct) in percentages) {
-            val exact = totalMinor.toDouble() * (pct / totalPct)
-            val floorAmt = kotlin.math.floor(exact).toLong().coerceAtLeast(0L)
-            entries.add(Entry(uid, floorAmt, exact - floorAmt))
-            sumFloors += floorAmt
+        val total = BigDecimal.valueOf(totalMinor)
+        val splits = LinkedHashMap<String, Long>(weights.size)
+        val remainders = weights.map { (uid, weight) ->
+            val (whole, remainder) = total.multiply(weight).divideAndRemainder(totalWeight)
+            // Every integral share is between zero and totalMinor.
+            splits[uid] = whole.toLong()
+            uid to remainder
         }
 
-        val remainder = (totalMinor - sumFloors).coerceAtLeast(0L)
-        val sortedForExtra = entries.indices.sortedByDescending { entries[it].frac }
-        val extras = LongArray(entries.size)
-        var rem = remainder
-        var idx = 0
-        while (rem > 0L && sortedForExtra.isNotEmpty()) {
-            extras[sortedForExtra[idx % sortedForExtra.size]] += 1L
-            rem--
-            idx++
+        // All remainders have the same divisor. Only positive remainders can
+        // receive an extra unit, and a stable sort preserves input order on ties.
+        val extraUnits = (totalMinor - splits.values.sum()).toInt()
+        if (extraUnits > 0) {
+            remainders.filter { (_, remainder) -> remainder.signum() > 0 }
+                .sortedByDescending { (_, remainder) -> remainder }
+                .take(extraUnits)
+                .forEach { (uid, _) -> splits[uid] = splits.getValue(uid) + 1L }
         }
-
-        val splits = LinkedHashMap<String, Long>(entries.size)
-        entries.forEachIndexed { i, entry ->
-            splits[entry.uid] = entry.floorAmt + extras[i]
-        }
-
         return splits
     }
 

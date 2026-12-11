@@ -90,4 +90,68 @@ class ExpenseSplitEngineTest {
         assertEquals(2, splits.size)
         assertEquals(1000L, splits.values.sum())
     }
+
+    @Test
+    fun percentageSplit_preservesLongMaxForEqualPercentages() {
+        val splits = ExpenseSplitEngine.calculatePercentageSplits(
+            Long.MAX_VALUE, linkedMapOf("first" to 50.0, "second" to 50.0),
+        )
+
+        assertEquals(
+            linkedMapOf("first" to 4611686018427387904L, "second" to 4611686018427387903L),
+            splits,
+        )
+        ExpenseSplitEngine.validateCustomSplits(Long.MAX_VALUE, splits)
+    }
+
+    @Test
+    fun percentageSplit_preservesLongMaxForUnequalPercentages() {
+        val splits = ExpenseSplitEngine.calculatePercentageSplits(
+            Long.MAX_VALUE, linkedMapOf("a" to 17.5, "b" to 32.5, "c" to 50.0),
+        )
+
+        assertEquals(
+            linkedMapOf("a" to 1614090106449585766L, "b" to 2997595911977802137L, "c" to 4611686018427387904L),
+            splits,
+        )
+        ExpenseSplitEngine.validateCustomSplits(Long.MAX_VALUE, splits)
+    }
+
+    @Test
+    fun percentageSplit_fourMinorUnitsForEightPeoplePreservesInputOrderForTies() {
+        val people = List(8) { "u${8 - it}" }
+        val splits = ExpenseSplitEngine.calculatePercentageSplits(4L, people.associateWith { 12.5 })
+
+        assertEquals(people, splits.keys.toList())
+        assertEquals(listOf(1L, 1L, 1L, 1L, 0L, 0L, 0L, 0L), splits.values.toList())
+    }
+
+    @Test
+    fun percentageSplit_zeroWeightsNeverReceiveRemainders() {
+        val splits = ExpenseSplitEngine.calculatePercentageSplits(
+            2L, linkedMapOf("zero" to 0.0, "z" to 33.33, "a" to 33.33, "m" to 33.33),
+        )
+
+        assertEquals(listOf("zero", "z", "a", "m"), splits.keys.toList())
+        assertEquals(listOf(0L, 1L, 1L, 0L), splits.values.toList())
+    }
+
+    @Test
+    fun percentageSplit_preservesSumToleranceAndRejectsNonFiniteInputs() {
+        for (percent in listOf(Double.NaN, Double.POSITIVE_INFINITY, Double.NEGATIVE_INFINITY, -1.0)) {
+            val error = assertThrows(AppException::class.java) {
+                ExpenseSplitEngine.calculatePercentageSplits(10L, mapOf("u1" to percent, "u2" to 100.0))
+            }
+            assertEquals("invalid-percentage-value", error.code)
+        }
+        for (percent in listOf(0.0, 99.89, 100.11)) {
+            val error = assertThrows(AppException::class.java) {
+                ExpenseSplitEngine.calculatePercentageSplits(10L, mapOf("u1" to percent))
+            }
+            assertEquals("invalid-percentage-sum", error.code)
+        }
+
+        assertEquals(mapOf("u1" to 10L), ExpenseSplitEngine.calculatePercentageSplits(10L, mapOf("u1" to 99.9)))
+        assertEquals(mapOf("u1" to 10L), ExpenseSplitEngine.calculatePercentageSplits(10L, mapOf("u1" to 100.1)))
+    }
 }

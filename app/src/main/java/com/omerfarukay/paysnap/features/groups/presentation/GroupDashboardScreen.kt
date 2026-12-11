@@ -78,6 +78,7 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -109,6 +110,7 @@ import com.omerfarukay.paysnap.core.ui.DenkCard
 import com.omerfarukay.paysnap.core.ui.DenkCurrencyPicker
 import com.omerfarukay.paysnap.core.ui.DenkDashboardSkeleton
 import com.omerfarukay.paysnap.core.ui.DenkEmptyState
+import com.omerfarukay.paysnap.core.ui.DenkErrorView
 import com.omerfarukay.paysnap.core.ui.DenkPickerPill
 import com.omerfarukay.paysnap.core.utils.ToastManager
 import com.omerfarukay.paysnap.features.auth.domain.UserProfile
@@ -126,6 +128,7 @@ import com.omerfarukay.paysnap.features.settlements.presentation.ShareGroupSumma
 import com.omerfarukay.paysnap.widget.WidgetSummaryStore
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import java.io.IOException
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -167,11 +170,7 @@ fun GroupDashboardScreen(
     var selectedMemberUid by remember { mutableStateOf<String?>(null) }
     var selectedViewCurrency by rememberSaveable { mutableStateOf<String?>(null) }
     var isKickedOrLeft by remember { mutableStateOf(false) }
-    var showInsightsSheet by remember { mutableStateOf(false) }
-    var showShareSummarySheet by remember { mutableStateOf(false) }
     var showQrInviteSheet by remember { mutableStateOf(false) }
-    var pendingSettlementConfirm by remember { mutableStateOf<Pair<SettlementTransaction, String>?>(null) }
-    var pendingSettlementDelete by remember { mutableStateOf<SettlementRecord?>(null) }
     val inFlightSettlementKeys = remember { mutableStateListOf<String>() }
 
     val settlementCompletedToast = stringResource(R.string.settlement_completed)
@@ -264,9 +263,9 @@ fun GroupDashboardScreen(
         return
     }
 
-    val summaries = remember(liveData, effectiveGroup.defaultCurrency, currentUser.preferredCurrency) {
+    val balancesByCurrency = remember(liveData, effectiveGroup.defaultCurrency, currentUser.preferredCurrency) {
         if (liveData == null) emptyMap()
-        else GroupBalanceCalculator.calculateAll(
+        else GroupBalanceCalculator.calculateByCurrency(
             expenses = liveData.expenses,
             members = liveData.members,
             defaultCurrency = effectiveGroup.defaultCurrency,
@@ -274,12 +273,42 @@ fun GroupDashboardScreen(
             userPreferredCurrency = currentUser.preferredCurrency,
         )
     }
-    val availableCurrencies = remember(summaries) { summaries.keys.sorted() }
-    val activeCurrencyCode = selectedViewCurrency?.takeIf { it in summaries } ?: effectiveGroup.defaultCurrency
-    val activeSummary = summaries[activeCurrencyCode] ?: summaries[effectiveGroup.defaultCurrency]
+    val availableCurrencies = remember(balancesByCurrency) { balancesByCurrency.keys.sorted() }
+    val unavailableCurrencies = remember(balancesByCurrency) {
+        balancesByCurrency.filterValues { it.isFailure }.keys
+    }
+    val activeCurrencyCode = selectedViewCurrency?.takeIf { it in balancesByCurrency }
+        ?: effectiveGroup.defaultCurrency.uppercase(Locale.ROOT)
+    val activeSummary = balancesByCurrency[activeCurrencyCode]?.getOrNull()
+    val latestCalculatedCurrency by rememberUpdatedState(activeSummary?.currencyCode)
 
-    LaunchedEffect(effectiveGroup.id, effectiveGroup.name, activeSummary, currentUser.uid) {
-        val summary = activeSummary ?: return@LaunchedEffect
+    // Drop open financial dialogs as soon as their summary is no longer available.
+    var showInsightsSheet by remember(activeSummary?.currencyCode) { mutableStateOf(false) }
+    var showShareSummarySheet by remember(activeSummary?.currencyCode) { mutableStateOf(false) }
+    var pendingSettlementConfirm by remember(activeSummary?.currencyCode) {
+        mutableStateOf<Pair<SettlementTransaction, String>?>(null)
+    }
+    var pendingSettlementDelete by remember(activeSummary?.currencyCode) { mutableStateOf<SettlementRecord?>(null) }
+
+    LaunchedEffect(effectiveGroup.id, effectiveGroup.name, activeSummary, unavailableCurrencies, currentUser.uid) {
+        val appContext = context.applicationContext
+        val summary = activeSummary
+        if (summary == null) {
+            if (unavailableCurrencies.isEmpty()) return@LaunchedEffect
+            try {
+                val cached = WidgetSummaryStore.read(appContext)
+                if (cached.hasFinancialSnapshot && cached.activeGroupId == effectiveGroup.id &&
+                    cached.currencyCode in unavailableCurrencies
+                ) {
+                    WidgetSummaryStore.clear(appContext)
+                    val otherGroups = groupsViewModel.uiState.value.groups.filterNot { it.id == effectiveGroup.id }
+                    WidgetSummaryStore.syncFromGroups(appContext, listOf(effectiveGroup) + otherGroups)
+                }
+            } catch (_: IOException) {
+                // Keep the dashboard usable when the local widget cache is unavailable.
+            }
+            return@LaunchedEffect
+        }
         val netBalances = summary.memberBalances.mapValues { it.value.netBalanceMinor }
         val memberNames = summary.memberBalances.mapValues { it.value.displayName }
         val transfersCount = SettlementEngine.simplifyDebts(
@@ -289,7 +318,7 @@ fun GroupDashboardScreen(
         ).size
         runCatching {
             WidgetSummaryStore.syncGroupBalance(
-                context = context.applicationContext,
+                context = appContext,
                 groupId = effectiveGroup.id,
                 groupName = effectiveGroup.name,
                 currencyCode = summary.currencyCode,
@@ -484,8 +513,17 @@ fun GroupDashboardScreen(
             }
         },
     ) { innerPadding ->
-        if (liveData == null || activeSummary == null) {
+        if (liveData == null) {
             DenkDashboardSkeleton(modifier = Modifier.padding(innerPadding))
+        } else if (activeSummary == null) {
+            Column(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
+                GroupDashboardCurrencySelector(
+                    activeCurrencyCode = activeCurrencyCode,
+                    availableCurrencies = availableCurrencies,
+                    onCurrencySelected = { selectedViewCurrency = it },
+                )
+                DenkErrorView(message = "${stringResource(R.string.your_balance)} ($activeCurrencyCode)")
+            }
         } else {
             val members = liveData.members
             val expenses = liveData.expenses
@@ -553,31 +591,11 @@ fun GroupDashboardScreen(
                     .fillMaxSize()
                     .padding(innerPadding),
             ) {
-                // Multi-currency selector
-                if (availableCurrencies.size > 1) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(start = 16.dp, end = 16.dp, top = 12.dp),
-                        horizontalArrangement = Arrangement.End,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = stringResource(R.string.currency),
-                            style = AppTypography.LabelSmall.copy(color = colors.textPrimary),
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        DenkPickerPill(
-                            selectedValue = activeCurrencyCode,
-                            items = remember(availableCurrencies) {
-                                DenkCurrencyPicker.buildStringItems(availableCurrencies)
-                            },
-                            title = stringResource(R.string.currency),
-                            isCompact = true,
-                            onChanged = { selectedViewCurrency = it },
-                        )
-                    }
-                }
+                GroupDashboardCurrencySelector(
+                    activeCurrencyCode = activeCurrencyCode,
+                    availableCurrencies = availableCurrencies,
+                    onCurrencySelected = { selectedViewCurrency = it },
+                )
 
                 // HERO BALANCE CARD
                 Box(
@@ -1135,14 +1153,15 @@ fun GroupDashboardScreen(
                 )
             }
 
-            if (showQrInviteSheet) {
-                GroupQrInviteSheet(
-                    groupName = effectiveGroup.name,
-                    inviteCode = effectiveGroup.inviteCode,
-                    onDismiss = { showQrInviteSheet = false },
-                )
-            }
         }
+    }
+
+    if (showQrInviteSheet && liveData != null) {
+        GroupQrInviteSheet(
+            groupName = effectiveGroup.name,
+            inviteCode = effectiveGroup.inviteCode,
+            onDismiss = { showQrInviteSheet = false },
+        )
     }
 
     pendingSettlementConfirm?.let { (tx, activityToken) ->
@@ -1159,6 +1178,7 @@ fun GroupDashboardScreen(
                 Button(
                     onClick = {
                         pendingSettlementConfirm = null
+                        if (latestCalculatedCurrency != tx.currency) return@Button
                         val txKey = "${tx.fromUid}_${tx.toUid}_${tx.currency}_${tx.amountMinor}"
                         if (txKey in inFlightSettlementKeys) return@Button
                         inFlightSettlementKeys.add(txKey)
@@ -1183,6 +1203,7 @@ fun GroupDashboardScreen(
                         )
                         scope.launch {
                             try {
+                                if (latestCalculatedCurrency != tx.currency) return@launch
                                 onRecordSettlement(record)
                                 AppHaptics.medium(view)
                                 ToastManager.showSuccess(settlementCompletedToast)
@@ -1220,8 +1241,10 @@ fun GroupDashboardScreen(
                 Button(
                     onClick = {
                         pendingSettlementDelete = null
+                        if (!record.currency.equals(latestCalculatedCurrency, ignoreCase = true)) return@Button
                         scope.launch {
                             try {
+                                if (!record.currency.equals(latestCalculatedCurrency, ignoreCase = true)) return@launch
                                 onDeleteSettlement(effectiveGroup.id, record.id)
                                 AppHaptics.medium(view)
                             } catch (e: Throwable) {
@@ -1242,6 +1265,39 @@ fun GroupDashboardScreen(
                     Text(stringResource(R.string.common_cancel))
                 }
             },
+        )
+    }
+}
+
+@Composable
+private fun GroupDashboardCurrencySelector(
+    activeCurrencyCode: String,
+    availableCurrencies: List<String>,
+    onCurrencySelected: (String) -> Unit,
+) {
+    if (availableCurrencies.size <= 1) return
+
+    val colors = DenkThemeTokens.colors
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 16.dp, end = 16.dp, top = 12.dp),
+        horizontalArrangement = Arrangement.End,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = stringResource(R.string.currency),
+            style = AppTypography.LabelSmall.copy(color = colors.textPrimary),
+        )
+        Spacer(modifier = Modifier.width(8.dp))
+        DenkPickerPill(
+            selectedValue = activeCurrencyCode,
+            items = remember(availableCurrencies) {
+                DenkCurrencyPicker.buildStringItems(availableCurrencies)
+            },
+            title = stringResource(R.string.currency),
+            isCompact = true,
+            onChanged = onCurrencySelected,
         )
     }
 }
