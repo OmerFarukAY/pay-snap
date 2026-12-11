@@ -229,15 +229,18 @@ service cloud.firestore {
     }
 
     function arePayersValid(payers, totalMinor, groupMembers) {
-      let s = payers.size();
+      let n = payers.size();
       let v = payers.values();
-      return payers is map && s >= 1 && s <= 5 &&
+      let checked = v.concat([1, 1, 1, 1, 1]);
+      let amounts = v.concat([0, 0, 0, 0, 0]);
+      return payers is map && n >= 1 && n <= 5 &&
              groupMembers.hasAll(payers.keys()) &&
-             ((s == 1 && v[0] is int && v[0] > 0 && v[0] == totalMinor) ||
-              (s == 2 && v[0] is int && v[0] > 0 && v[1] is int && v[1] > 0 && v[0] + v[1] == totalMinor) ||
-              (s == 3 && v[0] is int && v[0] > 0 && v[1] is int && v[1] > 0 && v[2] is int && v[2] > 0 && v[0] + v[1] + v[2] == totalMinor) ||
-              (s == 4 && v[0] is int && v[0] > 0 && v[1] is int && v[1] > 0 && v[2] is int && v[2] > 0 && v[3] is int && v[3] > 0 && v[0] + v[1] + v[2] + v[3] == totalMinor) ||
-              (s == 5 && v[0] is int && v[0] > 0 && v[1] is int && v[1] > 0 && v[2] is int && v[2] > 0 && v[3] is int && v[3] > 0 && v[4] is int && v[4] > 0 && v[0] + v[1] + v[2] + v[3] + v[4] == totalMinor));
+             checked[0] is int && checked[0] > 0 &&
+             checked[1] is int && checked[1] > 0 &&
+             checked[2] is int && checked[2] > 0 &&
+             checked[3] is int && checked[3] > 0 &&
+             checked[4] is int && checked[4] > 0 &&
+             amounts[0] + amounts[1] + amounts[2] + amounts[3] + amounts[4] == totalMinor;
     }
 
     function areSplitsValid(splits, participants, totalMinor, groupMembers) {
@@ -280,9 +283,9 @@ service cloud.firestore {
       return /databases/$(database)/documents/groups/$(groupId)/guests/roster;
     }
 
-    function activeGuestIds(groupId) {
+    function guestRoster(groupId) {
       let roster = guestRosterPath(groupId);
-      return exists(roster) ? get(roster).data.names.keys().removeAll(get(roster).data.archived) : [];
+      return exists(roster) ? get(roster).data : {'names': {}, 'archived': []};
     }
 
     function isSettlementParticipant(groupId, id) {
@@ -294,10 +297,13 @@ service cloud.firestore {
     function isValidExpense(data, oldData, groupId) {
       let group = get(/databases/$(database)/documents/groups/$(groupId));
       let memberUids = 'memberUids' in group.data ? group.data.memberUids : [group.data.createdBy];
-      let activeIds = memberUids.concat(activeGuestIds(groupId));
-      // Existing records may retain historical participant IDs after someone leaves or is archived.
-      let validUids = !('participants' in oldData) || !('payers' in oldData)
-        ? activeIds : activeIds.concat(oldData.participants).concat(oldData.payers.keys());
+      let guests = guestRoster(groupId);
+      let previousPayers = oldData.get('payers', {}).keys();
+      let previousParticipants = oldData.get('participants', []);
+      // Keep the existing rules for departed account holders. An archived guest may only
+      // keep the financial role they already occupied in this expense.
+      let activeIds = memberUids.concat(guests.names.keys().removeAll(guests.archived));
+      let reusableIds = activeIds.concat(previousPayers.concat(previousParticipants).removeAll(guests.archived));
       return data.keys().hasAll(['id', 'groupId', 'title', 'category', 'currency', 'totalMinor', 'date', 'splitMethod', 'payers', 'participants', 'splits', 'createdBy', 'createdAt', 'updatedAt']) &&
              data.id is string &&
              data.groupId == groupId &&
@@ -311,8 +317,8 @@ service cloud.firestore {
              isValidHistoricalDate(data.date) &&
              // A user could leave, so the original createdBy might not be in memberUids anymore.
              // But the creator was valid when it was created. We check auth.uid in memberUids for CREATE and UPDATE permissions above.
-             arePayersValid(data.payers, data.totalMinor, validUids) &&
-             areSplitsValid(data.splits, data.participants, data.totalMinor, validUids);
+             arePayersValid(data.payers, data.totalMinor, reusableIds.concat(previousPayers)) &&
+             areSplitsValid(data.splits, data.participants, data.totalMinor, reusableIds.concat(previousParticipants));
     }
 
     // ===============================================================

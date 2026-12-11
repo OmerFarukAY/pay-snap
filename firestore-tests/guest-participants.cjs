@@ -2,8 +2,9 @@ const { readFileSync } = require('node:fs');
 const { join } = require('node:path');
 const { after, before, test } = require('node:test');
 const assert = require('node:assert/strict');
+const { isDeepStrictEqual } = require('node:util');
 const { initializeTestEnvironment, assertFails, assertSucceeds } = require('@firebase/rules-unit-testing');
-const { deleteDoc, doc, getDoc, setDoc, updateDoc, writeBatch, Timestamp } = require('firebase/firestore');
+const { deleteDoc, doc, getDoc, runTransaction, setDoc, updateDoc, writeBatch, Timestamp } = require('firebase/firestore');
 
 const projectId = 'demo-denk-guest';
 const host = process.env.FIRESTORE_EMULATOR_HOST;
@@ -50,14 +51,14 @@ before(async () => {
     for (const uid of [owner, admin, member, outsider, guest]) {
       await setDoc(doc(firestore, 'users', uid), { uid });
     }
-    for (const groupId of ['group-a', 'legacy', 'forged-membership']) {
+    for (const groupId of ['group-a', 'legacy', 'forged-membership', 'race', 'capacity', 'withdrawal', 'old-client', 'cleanup']) {
       await setDoc(doc(firestore, 'groups', groupId), {
         id: groupId, name: 'Denk', createdBy: owner,
         memberUids: groupId === 'forged-membership' ? [owner, admin, member, guest] : [owner, admin, member],
         memberCount: 3, createdAt: now, updatedAt: now, defaultCurrency: 'TRY',
       });
       for (const [uid, role] of [[owner, 'owner'], [admin, 'admin'], [member, 'member']]) {
-        await setDoc(doc(firestore, 'groups', groupId, 'members', uid), { uid, role });
+        await setDoc(doc(firestore, 'groups', groupId, 'members', uid), { uid, role, joinedAt: now, displayName: uid });
       }
     }
     await setDoc(doc(firestore, 'groups', 'forged-membership', 'members', guest), { uid: guest, role: 'admin' });
@@ -113,6 +114,16 @@ test('20 guest participants and five guest payers fit one financial write', asyn
     participants: ids, splits: amounts,
   };
   await assertSucceeds(setDoc(ref(member, 'groups/legacy/expenses/twenty'), value));
+  await assertSucceeds(updateDoc(ref(member, 'groups/legacy/expenses/twenty'), { title: 'Updated twenty-person split' }));
+  await assertFails(updateDoc(ref(member, 'groups/legacy/expenses/twenty'), {
+    payers: Object.fromEntries(ids.slice(0, 6).map((id, i) => [id, i === 5 ? 15 : 17])),
+  }));
+  await assertFails(updateDoc(ref(member, 'groups/legacy/expenses/twenty'), {
+    payers: { ...value.payers, [ids[0]]: 19.5, [ids[1]]: 20.5 },
+  }));
+  await assertFails(updateDoc(ref(member, 'groups/legacy/expenses/twenty'), {
+    payers: { ...value.payers, [ids[0]]: 19 },
+  }));
   await assertFails(updateDoc(ref(member, 'groups/legacy/expenses/twenty'), {
     splits: { ...amounts, [ids[19]]: 6 },
   }));
@@ -132,6 +143,123 @@ test('archive keeps history and settlement eligibility but prevents new expenses
   await assertSucceeds(updateDoc(ref(member, 'groups/group-a/expenses/with-guest'), { title: 'Reviewed' }));
   await assertSucceeds(setDoc(ref(member, 'groups/group-a/settlements/settled'), settlement('settled')));
   await assertFails(setDoc(ref(member, 'groups/group-a/settlements/unknown'), settlement('unknown', member, member, guest.replace(/1$/, '9'))));
+});
+
+test('archive races retain allowed history and prevent adding an archived guest in a new role', async () => {
+  const path = 'groups/race/guests/roster';
+  await assertSucceeds(setDoc(ref(owner, path), roster({ [guest]: 'Ada' })));
+  const expensePath = 'groups/race/expenses/paid-by-guest';
+  const value = {
+    ...expense('paid-by-guest', guest, member, 'race'),
+    participants: [member], splits: { [member]: 10001 },
+  };
+  await assertSucceeds(setDoc(ref(member, expensePath), value));
+  const splitPath = 'groups/race/expenses/split-to-guest';
+  await assertSucceeds(setDoc(ref(member, splitPath), {
+    ...value, id: 'split-to-guest', payers: { [member]: 10001 },
+    participants: [guest], splits: { [guest]: 10001 },
+  }));
+  await assertSucceeds(setDoc(ref(owner, path), roster({ [guest]: 'Ada' }, guest, [guest])));
+  await assertSucceeds(updateDoc(ref(member, expensePath), { title: 'Retains historical payer' }));
+  await assertSucceeds(updateDoc(ref(member, splitPath), { title: 'Retains historical share' }));
+  await assertFails(updateDoc(ref(member, splitPath), { payers: { [guest]: 10001 } }));
+  await assertFails(updateDoc(ref(member, expensePath), {
+    participants: [member, guest], splits: { [member]: 5001, [guest]: 5000 },
+  }));
+  await assertFails(setDoc(ref(member, 'groups/race/expenses/after-archive'), {
+    ...value, id: 'after-archive',
+  }));
+  await assertSucceeds(setDoc(ref(member, 'groups/race/settlements/after-archive'), {
+    ...settlement('after-archive'), groupId: 'race',
+  }));
+});
+
+test('an authorized member can leave and loses access while legacy expense references survive', async () => {
+  const group = 'groups/withdrawal';
+  await assertSucceeds(setDoc(ref(owner, group + '/guests/roster'), roster({ [guest]: 'Ada' })));
+  await assertSucceeds(setDoc(ref(member, group + '/expenses/before-leaving'), expense('before-leaving', guest, member, 'withdrawal')));
+  const db = env.authenticatedContext(member).firestore();
+  const leave = writeBatch(db);
+  leave.update(doc(db, group), { memberUids: [owner, admin], memberCount: 2, lastRemovedUid: member, updatedAt: now });
+  leave.update(doc(db, group + '/members/' + member), { leftAt: now, updatedAt: now });
+  await assertSucceeds(leave.commit());
+  await assertFails(getDoc(ref(member, group + '/guests/roster')));
+  await assertFails(getDoc(ref(member, group + '/expenses/before-leaving')));
+  await assertFails(setDoc(ref(owner, group + '/expenses/after-leaving'), expense('after-leaving', member, owner, 'withdrawal')));
+  await assertSucceeds(updateDoc(ref(owner, group + '/expenses/before-leaving'), { title: 'History still readable and editable' }));
+});
+
+test('guest capacity stops at 200 and a group id with orphaned guest data cannot be recreated', async () => {
+  const ids = Array.from({ length: 199 }, (_, index) =>
+    'guest:33456789-0000-4000-8000-' + String(index).padStart(12, '0')
+  );
+  const names = Object.fromEntries(ids.map((id) => [id, 'Guest']));
+  const path = 'groups/capacity/guests/roster';
+  await env.withSecurityRulesDisabled(async (context) => {
+    await setDoc(doc(context.firestore(), path), roster(names, ids[0]));
+  });
+  await assertSucceeds(setDoc(ref(owner, path), roster({ ...names, [guest]: 'Ada' })));
+  await assertFails(setDoc(ref(owner, path), roster({ ...names, [guest]: 'Ada', [second]: 'Ece' }, second)));
+
+  const oldPath = 'groups/old-client';
+  await assertSucceeds(setDoc(ref(owner, oldPath + '/guests/roster'), roster({ [guest]: 'Ada' })));
+  // Current rules still admit the old client's group-only delete, which leaves an inaccessible roster.
+  await assertSucceeds(deleteDoc(ref(owner, oldPath)));
+  await assertFails(getDoc(ref(owner, oldPath + '/guests/roster')));
+  const makeGroup = id => ({
+    id, name: 'New group', createdBy: owner, defaultCurrency: 'TRY', inviteCode: 'ABCDEF',
+    memberUids: [owner], memberCount: 1, active: true, createdAt: now, updatedAt: now,
+  });
+  await assertFails(setDoc(ref(owner, oldPath), makeGroup('old-client')));
+  const freshPath = 'groups/cleanup';
+  await assertSucceeds(setDoc(ref(owner, freshPath + '/guests/roster'), roster({ [guest]: 'Ada' })));
+  const db = env.authenticatedContext(owner).firestore();
+  const cleanup = writeBatch(db);
+  cleanup.delete(doc(db, freshPath + '/guests/roster'));
+  cleanup.delete(doc(db, freshPath));
+  await assertSucceeds(cleanup.commit());
+  await assertSucceeds(setDoc(ref(owner, freshPath), makeGroup('cleanup')));
+});
+
+test('rename and invite mirror update atomically for admin, and a regular member is denied', async () => {
+  await env.withSecurityRulesDisabled(async (context) => {
+    await setDoc(doc(context.firestore(), 'invites/DENK06'), {
+      inviteCode: 'DENK06', groupId: 'legacy', groupName: 'Denk', createdBy: owner, createdAt: now, active: true,
+    });
+  });
+  async function rename(uid, name) {
+    const db = env.authenticatedContext(uid).firestore();
+    const batch = writeBatch(db);
+    batch.update(doc(db, 'groups/legacy'), { name, updatedAt: now });
+    batch.update(doc(db, 'invites/DENK06'), { groupName: name });
+    return batch.commit();
+  }
+  await assertFails(rename(member, 'Denied'));
+  assert.equal((await getDoc(ref(member, 'invites/DENK06'))).data().groupName, 'Denk');
+  await assertSucceeds(rename(admin, 'Synchronized'));
+  assert.equal((await getDoc(ref(member, 'groups/legacy'))).data().name, 'Synchronized');
+  assert.equal((await getDoc(ref(member, 'invites/DENK06'))).data().groupName, 'Synchronized');
+});
+
+test('receipt transaction retries a matching payload and keeps collisions and unauthorized writes out', async () => {
+  const payload = expense('receipt-retry', owner, member, 'legacy');
+  async function createIfAbsentOrMatches(uid, candidate) {
+    const db = env.authenticatedContext(uid).firestore();
+    return runTransaction(db, async tx => {
+      const target = doc(db, 'groups/legacy/expenses/' + candidate.id);
+      const current = await tx.get(target);
+      if (current.exists()) return isDeepStrictEqual(current.data(), candidate);
+      tx.set(target, candidate);
+      return true;
+    });
+  }
+  assert.equal(await createIfAbsentOrMatches(member, payload), true);
+  assert.equal(await createIfAbsentOrMatches(member, payload), true);
+  assert.equal(await createIfAbsentOrMatches(member, { ...payload, title: 'Different data' }), false);
+  await assertFails(createIfAbsentOrMatches(outsider, payload));
+  await assertFails(createIfAbsentOrMatches(member, { ...payload, id: 'forged-owner', createdBy: owner }));
+  await assertFails(updateDoc(ref(member, 'groups/legacy/expenses/receipt-retry'), { createdAt: Timestamp.fromMillis(1) }));
+  assert.deepEqual((await getDoc(ref(member, 'groups/legacy/expenses/receipt-retry'))).data(), payload);
 });
 
 test('legacy groups and DENK-04 group rename retain rules; whole-group deletion cleans guests', async () => {
