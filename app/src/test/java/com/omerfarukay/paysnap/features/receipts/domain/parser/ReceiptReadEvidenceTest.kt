@@ -246,6 +246,34 @@ class ReceiptReadEvidenceTest {
         assertTrue(ReceiptGeometryParser.parse(r.ocr.copy(requiresReview = true)).requiresOcrReview)
     }
 
+    @Test fun completeSummaryRestoresAnObservedDiscountEvenWhenNoEarlierLabelWasFound() {
+        val original = read(listOf(item("Kahve", 1800)), total = 1600)
+        val improved = read(listOf(item("Kahve", 1800), item("İndirim", -200)), total = 1600)
+        assertSame(improved, ReceiptReadSelection.regional(original, improved, ReceiptRegion.SUMMARY))
+    }
+
+    @Test fun unclearDiscountLabelRequiresANegativeAmountInTheSeparateColumn() {
+        val header = listOf(row("Market", 0), row("Kahve 18,00", 1), row("ARA TOPLAM 18,00", 2))
+        val end = listOf(row("TOPLAM 16,00", 4))
+        val signed = analyze(header + listOf(row("Indirin", 3), row("-2,00 TL", 3, 270)) + end)
+        val unsigned = analyze(header + listOf(row("Indirin", 3), row("2,00 TL", 3, 270)) + end)
+        assertEquals(-200L, signed.adjustments.single().totalPriceKurus)
+        assertTrue(signed.adjustments.single().confidenceWarning)
+        assertTrue(unsigned.adjustments.isEmpty())
+    }
+
+    @Test fun corroboratedSubtotalReplacesOnlyTheMisreadPhysicalSummaryRow() {
+        val start = listOf(row("Market", 0), row("Kahve 5,00", 1), row("Ekmek 3,00", 2))
+        val end = listOf(row("Service 1,00", 4), row("TOPLAM 9,00", 5))
+        val original = analyze(start + listOf(row("SuhTotal 8,00", 3)) + end)
+        val evidence = analyze(start + listOf(row("Subtotal 8,00", 3)) + end)
+        val distantEvidence = analyze(start + listOf(row("Subtotal 8,00", 3, 70)) + end)
+        val updated = ReceiptGeometryParser.corroborateSubtotal(original, evidence)
+        assertNotNull(updated)
+        assertEquals(listOf("Kahve", "Ekmek"), ReceiptGeometryParser.inspect(updated!!).products.map { it.name })
+        assertNull(ReceiptGeometryParser.corroborateSubtotal(original, distantEvidence))
+    }
+
     private fun scan(vararg values: String) =
         analyze(listOf(row("Örnek işletme", 0)) + values.mapIndexed { i, value -> row(value, i + 1) })
 

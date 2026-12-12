@@ -253,7 +253,14 @@ class ReceiptOcrService : Closeable {
                         mapDeskewedOcrBackToNaturalSpace(result, deskew, bitmap.width, bitmap.height, skew)
                     } else result
                 }
-                if (enhanced != null) best = ReceiptReadSelection.global(best, inspect(enhanced))
+                if (enhanced != null) {
+                    val enhancedRead = inspect(enhanced)
+                    val corroborated = withContext(Dispatchers.Default) {
+                        ReceiptGeometryParser.corroborateSubtotal(best, enhancedRead)
+                    }
+                    best = if (corroborated != null) inspect(corroborated)
+                    else ReceiptReadSelection.global(best, enhancedRead)
+                }
             }
 
             Result.success(best.forReview())

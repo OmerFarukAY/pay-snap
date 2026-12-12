@@ -86,7 +86,11 @@ internal object ReceiptReadSelection {
         if (region != ReceiptRegion.SUMMARY && !next.complete && !next.subtotalSupported) return current
         if (combined && !next.subtotalSupported && keys(current.products) != keys(next.products)) return current
 
-        val strongerEvidence = independentlyReconciled || next.products.size > current.products.size ||
+        val recoveredPrintedAdjustment = region != ReceiptRegion.PRODUCTS &&
+            !current.parsed.isTotalMatched && next.parsed.isTotalMatched &&
+            next.adjustments.size > current.adjustments.size && !next.ambiguousTotal
+
+        val strongerEvidence = recoveredPrintedAdjustment || independentlyReconciled || next.products.size > current.products.size ||
             (supportedReduction && next.products.size < current.products.size) ||
             next.missingAdjustments < current.missingAdjustments ||
             next.unpricedProductRows < current.unpricedProductRows ||

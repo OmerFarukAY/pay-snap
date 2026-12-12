@@ -170,6 +170,53 @@ object ReceiptGeometryParser {
         )
     }
 
+    /**
+     * An independently read subtotal can restore the boundary without substituting any
+     * product text. Both passes must read the amount in the same physical row.
+     */
+    internal fun corroborateSubtotal(current: ReceiptRead, enhanced: ReceiptRead): OcrResult? {
+        if (current.printedSubtotalKurus != null || current.products.size <= enhanced.products.size) return null
+        val amount = enhanced.printedSubtotalKurus ?: return null
+        val total = current.parsed.detectedTotalKurus ?: return null
+        if (enhanced.parsed.detectedTotalKurus != total || !enhanced.subtotalSupported) return null
+
+        val evidence = clusterLinesIntoRows(enhanced.ocr.lines, enhanced.ocr.imageWidth, enhanced.ocr.imageHeight)
+            .singleOrNull { hasSubtotal(it) && extractPriceFromRow(it.rowText)?.kurus == amount } ?: return null
+        val base = current.ocr
+        val rows = clusterLinesIntoRows(base.lines, base.imageWidth, base.imageHeight)
+        val bounds = evidence.boxes.mapNotNull { it.box }
+        if (bounds.isEmpty()) return null
+        val first = bounds.first()
+        val last = bounds.last()
+        val tolerance = max(first.height, last.height)
+        val original = rows.singleOrNull { row ->
+            val left = row.boxes.firstOrNull()?.box ?: return@singleOrNull false
+            val right = row.boxes.lastOrNull()?.box ?: return@singleOrNull false
+            abs(row.meanCenterY - evidence.meanCenterY) <= tolerance / 2f &&
+                abs(left.left - first.left) <= tolerance && abs(right.right - last.right) <= tolerance &&
+                !ReceiptTextTokenizer.isTotalLine(row.rowText) &&
+                extractPriceFromRow(row.rowText)?.kurus == amount
+        } ?: return null
+        val replaced = original.boxes.toSet()
+        val lines = (base.lines.filterNot { it in replaced } + evidence.boxes)
+            .sortedBy { it.box?.top ?: Int.MAX_VALUE }
+        val blocks = base.blocks.mapNotNull { block ->
+            val retained = block.lines.filterNot { it in replaced }
+            if (retained.isEmpty()) null else block.copy(lines = retained, text = retained.joinToString("\n") { it.text })
+        } + com.omerfarukay.paysnap.features.receipts.domain.model.OcrBlock(
+            evidence.rowText, evidence.boxes, null,
+        )
+        val candidate = base.copy(lines = lines, blocks = blocks, fullText = lines.joinToString("\n") { it.text })
+        val validated = inspect(candidate)
+        return candidate.takeIf {
+            validated.printedSubtotalKurus == amount && validated.subtotalSupported &&
+                validated.parsed.detectedTotalKurus == total &&
+                validated.adjustments.map { it.name to it.totalPriceKurus } ==
+                current.adjustments.map { it.name to it.totalPriceKurus } &&
+                validated.products.isNotEmpty() && validated.products.size < current.products.size
+        }
+    }
+
     private fun hasSubtotal(row: ClusteredRow): Boolean =
         ReceiptRowLabels.isSubtotal(row.rowText) || row.boxes.any { ReceiptRowLabels.isSubtotal(it.text) }
 
@@ -281,7 +328,10 @@ object ReceiptGeometryParser {
                 i++
                 continue
             }
-            val summaryDiscount = (ReceiptRowLabels.isDiscount(rawRowText) ||
+            val damagedDiscount = inSummary && currentRow.boxes.size > 1 &&
+                ReceiptRowLabels.isNearDiscountLabel(currentRow.boxes.first().text) &&
+                extractPriceFromRow(currentRow.boxes.last().text, requirePriceSuffix = true)?.kurus?.let { it < 0 } == true
+            val summaryDiscount = damagedDiscount || (ReceiptRowLabels.isDiscount(rawRowText) ||
                 currentRow.boxes.any { ReceiptRowLabels.isDiscount(it.text) }) &&
                 isSummaryAdjustment(bodyRows, i - tableHeader - 1, subtotalIndex)
             val summaryFee = inSummary && ReceiptRowLabels.isFee(rawRowText)
@@ -338,7 +388,7 @@ object ReceiptGeometryParser {
                     val isShortAmbiguousName = qtyName.name.length <= 2 &&
                         !ReceiptTextTokenizer.isKnownShortItemName(qtyName.name)
 
-                    val hasUncertainty = priceResult.correctionApplied ||
+                    val hasUncertainty = damagedDiscount || priceResult.correctionApplied ||
                         (summaryDiscount && printedPrice > 0 && !inSummary) ||
                         ReceiptRowLabels.hasAmbiguousQuantity(rowText) ||
                         isInvalidZeroOrHuge ||

@@ -33,6 +33,16 @@ internal object ReceiptRowLabels {
 
     fun isDiscount(text: String) = discount.containsMatchIn(normalize(text))
 
+    private val longerDiscountLabels = listOf("INDIRIM", "ISKONTO", "DISCOUNT", "REMISE", "SCONTO", "DESCUENTO")
+
+    fun isNearDiscountLabel(text: String): Boolean {
+        val term = normalize(text).trimEnd(':')
+        return longerDiscountLabels.any { label ->
+            term.length == label.length && term.all { it.isLetter() } &&
+                term.indices.count { term[it] != label[it] } == 1
+        }
+    }
+
     fun isFee(text: String) = fee.containsMatchIn(normalize(text))
 
     fun isTax(text: String) = tax.containsMatchIn(normalize(text))
