@@ -185,13 +185,13 @@ object ReceiptTextTokenizer {
 
         // 2. Durum: Açık adet belirteçleri: "2 AD LAHMACUN", "1 ADET", "2x", "2 *"
         val explicitQtyMatch = Regex(
-            """^(\d{1,2})\s*(?:[xX*]|AD\.?|ADET)(?:\s+(.*))?$""",
+            """^(\d{1,2})\s*(?:[xX×*](?:\s*(?=\p{L})(.*)|\s*)|(?:ADET|AD\.?)(?:\s+(.*))?)$""",
             RegexOption.IGNORE_CASE
         ).find(trimmed)
 
         if (explicitQtyMatch != null) {
             val qtyStr = explicitQtyMatch.groupValues[1]
-            val restName = explicitQtyMatch.groupValues.getOrNull(2) ?: ""
+            val restName = explicitQtyMatch.groupValues[2].ifBlank { explicitQtyMatch.groupValues[3] }
             val qty = qtyStr.toIntOrNull()
             if (qty != null && qty in 1..99) {
                 return QuantityNameResult(qty, cleanItemName(restName))

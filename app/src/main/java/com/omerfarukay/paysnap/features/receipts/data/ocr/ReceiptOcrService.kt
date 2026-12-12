@@ -10,8 +10,13 @@ import com.omerfarukay.paysnap.features.receipts.domain.model.OcrElement
 import com.omerfarukay.paysnap.features.receipts.domain.model.OcrLine
 import com.omerfarukay.paysnap.features.receipts.domain.model.OcrPoint
 import com.omerfarukay.paysnap.features.receipts.domain.model.OcrResult
+import com.omerfarukay.paysnap.features.receipts.domain.model.OcrSymbol
+import com.omerfarukay.paysnap.features.receipts.domain.model.ReceiptOcrPass
 import com.omerfarukay.paysnap.features.receipts.domain.model.ParsedReceipt
 import com.omerfarukay.paysnap.features.receipts.domain.parser.ReceiptGeometryParser
+import com.omerfarukay.paysnap.features.receipts.domain.parser.ReceiptRead
+import com.omerfarukay.paysnap.features.receipts.domain.parser.ReceiptReadSelection
+import com.omerfarukay.paysnap.features.receipts.domain.parser.ReceiptRegion
 import com.omerfarukay.paysnap.features.receipts.util.ImageUtils
 import com.omerfarukay.paysnap.features.receipts.util.ReceiptBitmapPreprocessor
 import com.google.android.gms.tasks.Task
@@ -24,6 +29,9 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import android.os.SystemClock
+import java.io.IOException
 import java.io.Closeable
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
@@ -186,162 +194,142 @@ class ReceiptOcrService : Closeable {
     private val recognizer: TextRecognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
 
     /**
-     * Verilen [uri] üzerindeki görseli koşullu iki geçişli ML Kit OCR ile analiz eder:
-     * Pass 1 doğal RGB görselde çalışır; tutarlı ve eşleşen sonuç üretirse doğrudan döner.
-     * Düşük güven, eğiklik (>5°) veya toplam uyumsuzluğunda Pass 2 saf-Kotlin DSP ön işleme çalışır
-     * ve iki geçiş arasında tutarlılık puanı yüksek olan sonuç seçilir.
+     * The natural read is always retained. A scan may add up to two targeted regions and
+     * one enhanced full-image read. Optional passes share a clock budget.
      */
     suspend fun processImage(context: Context, uri: Uri): Result<OcrResult> = withContext(Dispatchers.IO) {
-        var naturalBitmap: Bitmap? = null
-        var enhancedBitmap: Bitmap? = null
-        var naturalInFlightTask: Task<Text>? = null
-        var enhancedInFlightTask: Task<Text>? = null
+        var natural: Bitmap? = null
+        var workingTask: Task<Text>? = null
         try {
-            naturalBitmap = ImageUtils.prepareNaturalOcrBitmap(context, uri)
-            if (naturalBitmap == null) {
-                val fallbackInput = ImageUtils.getInputImageFromUri(context, uri)
-                val visionText = recognizer.process(fallbackInput).awaitCancellable()
-                val isSwapped = fallbackInput.rotationDegrees == 90 || fallbackInput.rotationDegrees == 270
-                val postW = if (isSwapped) fallbackInput.height else fallbackInput.width
-                val postH = if (isSwapped) fallbackInput.width else fallbackInput.height
-                return@withContext Result.success(
-                    mapVisionTextToOcrResult(visionText, postW, postH)
-                )
+            val bitmap = ImageUtils.prepareNaturalOcrBitmap(context, uri)
+                ?: throw IOException("The receipt image could not be decoded within the OCR size limit.")
+            natural = bitmap
+            val firstOcr = withTimeoutOrNull(10_000L) {
+                recognize(bitmap, ReceiptOcrPass.NATURAL) { workingTask = it }
+            }
+                ?: throw IOException("Receipt recognition took too long.")
+            var best = inspect(firstOcr)
+            if (best.complete && !ReceiptOcrScorer.shouldRunEnhancedPass(best.ocr, best.parsed)) {
+                return@withContext Result.success(best.forReview())
             }
 
-            val naturalWidth = naturalBitmap.width
-            val naturalHeight = naturalBitmap.height
-            val pass1Input = InputImage.fromBitmap(naturalBitmap, 0)
-            val task1 = recognizer.process(pass1Input)
-            naturalInFlightTask = task1
-            val visionText1 = task1.awaitCancellable()
-            naturalInFlightTask = null
-            val pass1Ocr = mapVisionTextToOcrResult(visionText1, naturalWidth, naturalHeight)
-            val pass1Parsed = withContext(Dispatchers.Default) {
-                ReceiptGeometryParser.parse(pass1Ocr)
+            val deadline = SystemClock.elapsedRealtime() + 7_000L
+            suspend fun readRegion(base: ReceiptRead, region: OcrBox, kind: ReceiptRegion): ReceiptRead? {
+                val merged = optionalPass(deadline) {
+                    retryRegion(context, uri, bitmap, base.ocr, region, kind)
+                } ?: return null
+                return inspect(merged)
             }
 
-            if (!ReceiptOcrScorer.shouldRunEnhancedPass(pass1Ocr, pass1Parsed)) {
-                return@withContext Result.success(pass1Ocr)
+            // A product crop can be credible on its own while an older subtotal is still wrong.
+            // Give the summary crop a chance to corroborate it, and only then publish a result.
+            val productCandidate = best.productRegion?.takeIf { best.shouldReadProducts }?.let {
+                readRegion(best, it, ReceiptRegion.PRODUCTS)
             }
+            if (productCandidate != null) best = ReceiptReadSelection.regional(best, productCandidate, ReceiptRegion.PRODUCTS)
 
-
-            if (!pass1Parsed.isTotalMatched && pass1Parsed.detectedTotalKurus != null) {
-                val regional = try {
-                    retryProductTable(naturalBitmap, pass1Ocr)
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (_: OutOfMemoryError) {
-                    null
-                } catch (_: Exception) {
-                    null
+            val summaryBase = productCandidate?.takeIf {
+                !best.complete && it.products.any { item -> !item.confidenceWarning } &&
+                    it.shouldReadSummary && it.summaryRegion != null
+            } ?: best
+            if (summaryBase.shouldReadSummary) summaryBase.summaryRegion?.let { region ->
+                val summarized = readRegion(summaryBase, region, ReceiptRegion.SUMMARY)
+                if (summarized != null) {
+                    val kind = if (summaryBase === best) ReceiptRegion.SUMMARY else ReceiptRegion.PRODUCTS_AND_SUMMARY
+                    best = ReceiptReadSelection.regional(best, summarized, kind)
                 }
-                if (regional != null) {
-                    val refined = withContext(Dispatchers.Default) { ReceiptGeometryParser.parse(regional) }
-                    if (refined.isTotalMatched && refined.detectedTotalKurus == pass1Parsed.detectedTotalKurus &&
-                        refined.items.any { it.totalPriceKurus >= 0L }
-                    ) {
-                        return@withContext Result.success(regional)
+            }
+
+            // After a clean regional recovery there is no reason to OCR the full page again.
+            if (!best.complete || best.ocr === firstOcr) {
+                val enhanced = optionalPass(deadline) {
+                    val skew = firstOcr.skewAngleDegrees
+                    val processed = ReceiptBitmapPreprocessor.enhanceBitmapForOcr(bitmap, skew)
+                    val result = recognize(processed, ReceiptOcrPass.ENHANCED, recycle = processed !== bitmap) {
+                        if (processed === bitmap) workingTask = it
                     }
+                    val deskew = ReceiptBitmapPreprocessor.resolveAppliedDeskewDegrees(skew)
+                    if (deskew != 0f || result.imageWidth != bitmap.width || result.imageHeight != bitmap.height) {
+                        mapDeskewedOcrBackToNaturalSpace(result, deskew, bitmap.width, bitmap.height, skew)
+                    } else result
                 }
+                if (enhanced != null) best = ReceiptReadSelection.global(best, inspect(enhanced))
             }
 
-            val appliedDeskewDegrees = ReceiptBitmapPreprocessor.resolveAppliedDeskewDegrees(pass1Ocr.skewAngleDegrees)
-            return@withContext try {
-                enhancedBitmap = withContext(Dispatchers.Default) {
-                    ReceiptBitmapPreprocessor.enhanceBitmapForOcr(
-                        source = naturalBitmap,
-                        skewAngleDegrees = pass1Ocr.skewAngleDegrees
-                    )
-                }
-                if (enhancedBitmap !== naturalBitmap) {
-                    naturalBitmap.recycle()
-                    naturalBitmap = null
-                }
-
-                val activeEnhanced = enhancedBitmap ?: return@withContext Result.success(pass1Ocr)
-                val enhancedWidth = activeEnhanced.width
-                val enhancedHeight = activeEnhanced.height
-                val pass2Input = InputImage.fromBitmap(activeEnhanced, 0)
-                val task2 = recognizer.process(pass2Input)
-                enhancedInFlightTask = task2
-                val visionText2 = task2.awaitCancellable()
-                enhancedInFlightTask = null
-                val pass2OcrRaw = mapVisionTextToOcrResult(visionText2, enhancedWidth, enhancedHeight)
-                val pass2Parsed = withContext(Dispatchers.Default) {
-                    ReceiptGeometryParser.parse(pass2OcrRaw)
-                }
-                val selected = ReceiptOcrScorer.selectBetterResult(
-                    pass1Ocr = pass1Ocr,
-                    pass1Parsed = pass1Parsed,
-                    pass2Ocr = pass2OcrRaw,
-                    pass2Parsed = pass2Parsed
-                )
-                val needsInverseMapping = selected === pass2OcrRaw && (
-                    appliedDeskewDegrees != 0f ||
-                        enhancedWidth != naturalWidth ||
-                        enhancedHeight != naturalHeight
-                    )
-                val finalOcr = if (needsInverseMapping) {
-                    mapDeskewedOcrBackToNaturalSpace(
-                        deskewedOcr = pass2OcrRaw,
-                        appliedDeskewDegrees = appliedDeskewDegrees,
-                        naturalWidth = naturalWidth,
-                        naturalHeight = naturalHeight,
-                        originalSkewDegrees = pass1Ocr.skewAngleDegrees
-                    )
-                } else {
-                    selected
-                }
-                Result.success(finalOcr)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: OutOfMemoryError) {
-                Result.success(pass1Ocr)
-            } catch (_: Exception) {
-                Result.success(pass1Ocr)
-            }
-        } catch (e: Exception) {
-            if (e is CancellationException) {
-                throw e // Coroutine iptal mekanizmasının yutulmaması şarttır
-            }
-            Result.failure(e)
+            Result.success(best.forReview())
+        } catch (failure: CancellationException) {
+            throw failure
+        } catch (failure: OutOfMemoryError) {
+            Result.failure(IOException("The receipt image is too large to read safely."))
+        } catch (failure: Exception) {
+            Result.failure(failure)
         } finally {
-            recycleAfterTask(naturalBitmap, naturalInFlightTask)
-            recycleAfterTask(enhancedBitmap, enhancedInFlightTask)
+            recycleAfterTask(natural, workingTask)
         }
     }
 
+    private suspend fun inspect(ocr: OcrResult): ReceiptRead = withContext(Dispatchers.Default) {
+        ReceiptGeometryParser.inspect(ocr)
+    }
 
-    private suspend fun retryProductTable(bitmap: Bitmap, natural: OcrResult): OcrResult? {
-        val region = withContext(Dispatchers.Default) {
-            ReceiptGeometryParser.productTableCrop(natural)
-        } ?: return null
-
-        val area = region.width.toLong() * region.height
-        // A wider aspect makes condensed receipt glyphs clearer without amplifying vertical bleed-through.
-        val widthScale = minOf(1.6, kotlin.math.sqrt(2_000_000.0 / area), 2048.0 / region.width)
-        if (widthScale < 1.0) return null
-        val targetWidth = (region.width * widthScale).toInt()
-        val targetHeight = (region.height * 0.9).toInt()
-        val crop = Bitmap.createBitmap(bitmap, region.left, region.top, region.width, region.height)
-        var scaled: Bitmap? = null
-        var inFlight: Task<Text>? = null
+    private suspend fun <T> optionalPass(deadline: Long, run: suspend () -> T): T? {
+        val remaining = deadline - SystemClock.elapsedRealtime()
+        if (remaining <= 0) return null
         return try {
-            val input = Bitmap.createScaledBitmap(crop, targetWidth, targetHeight, true)
-            scaled = input
-            val task = recognizer.process(InputImage.fromBitmap(input, 0))
-            inFlight = task
-            val text = task.awaitCancellable()
-            inFlight = null
-            mergeProductRegion(natural, mapVisionTextToOcrResult(text, input.width, input.height), region)
-        } finally {
-            recycleAfterTask(crop, inFlight.takeIf { crop === scaled })
-            if (scaled !== crop) recycleAfterTask(scaled, inFlight)
+            withTimeoutOrNull(remaining) { run() }
+        } catch (failure: CancellationException) {
+            throw failure
+        } catch (_: OutOfMemoryError) {
+            null
+        } catch (_: Exception) {
+            null
         }
     }
 
-    private fun mergeProductRegion(natural: OcrResult, regional: OcrResult, region: OcrBox): OcrResult {
+    private suspend fun recognize(
+        bitmap: Bitmap,
+        pass: ReceiptOcrPass,
+        recycle: Boolean = false,
+        started: (Task<Text>) -> Unit = {},
+    ): OcrResult {
+        var task: Task<Text>? = null
+        try {
+            task = recognizer.process(InputImage.fromBitmap(bitmap, 0))
+            started(task)
+            val text = task.awaitCancellable()
+            return mapVisionTextToOcrResult(text, bitmap.width, bitmap.height, pass)
+        } finally {
+            if (recycle) recycleAfterTask(bitmap, task)
+        }
+    }
+
+    private suspend fun retryRegion(
+        context: Context,
+        uri: Uri,
+        bitmap: Bitmap,
+        base: OcrResult,
+        region: OcrBox,
+        kind: ReceiptRegion,
+    ): OcrResult {
+        if (region.width == bitmap.width && region.height == bitmap.height) return base
+        val crop = ImageUtils.readOriginalOcrRegion(context, uri, bitmap.width, bitmap.height, region)
+            ?: Bitmap.createBitmap(bitmap, region.left, region.top, region.width, region.height)
+        var input: Bitmap? = null
+        try {
+            val area = crop.width.toLong() * crop.height
+            val maxScale = minOf(kotlin.math.sqrt(2_000_000.0 / area), 2048.0 / max(crop.width, crop.height))
+            val widthScale = minOf(if (kind == ReceiptRegion.PRODUCTS) 1.6 else 1.3, maxScale)
+            val heightScale = minOf(if (kind == ReceiptRegion.PRODUCTS) 0.9 else 1.2, maxScale)
+            input = Bitmap.createScaledBitmap(crop, (crop.width * widthScale).toInt().coerceAtLeast(1),
+                (crop.height * heightScale).toInt().coerceAtLeast(1), true)
+            val pass = if (kind == ReceiptRegion.PRODUCTS) ReceiptOcrPass.PRODUCTS else ReceiptOcrPass.SUMMARY
+            return mergeRegion(base, recognize(input, pass, recycle = true), region)
+        } finally {
+            if (input !== crop && !crop.isRecycled) crop.recycle()
+        }
+    }
+
+    private fun mergeRegion(natural: OcrResult, regional: OcrResult, region: OcrBox): OcrResult {
         fun position(x: Int, y: Int) = OcrPoint(
             region.left + (x.toLong() * region.width / regional.imageWidth).toInt(),
             region.top + (y.toLong() * region.height / regional.imageHeight).toInt(),
@@ -365,7 +353,10 @@ class ReceiptOcrService : Closeable {
                         angleDegrees = null,
                         cornerPoints = points(line.cornerPoints),
                         elements = line.elements.map { element ->
-                            element.copy(box = box(element.box), angleDegrees = null, cornerPoints = points(element.cornerPoints))
+                            element.copy(box = box(element.box), angleDegrees = null,
+                                cornerPoints = points(element.cornerPoints), symbols = element.symbols.map {
+                                    it.copy(box = box(it.box), cornerPoints = points(it.cornerPoints))
+                                })
                         },
                     )
                 },
@@ -403,7 +394,8 @@ class ReceiptOcrService : Closeable {
     private fun mapVisionTextToOcrResult(
         visionText: Text,
         postRotationWidth: Int,
-        postRotationHeight: Int
+        postRotationHeight: Int,
+        pass: ReceiptOcrPass,
     ): OcrResult {
         val blocks = mutableListOf<OcrBlock>()
         val allLines = mutableListOf<OcrLine>()
@@ -423,7 +415,15 @@ class ReceiptOcrService : Closeable {
                         box = elBox,
                         angleDegrees = element.angle.takeIf { it.isFinite() },
                         confidence = ReceiptOcrScorer.normalizeMlKitConfidence(element.confidence),
-                        cornerPoints = mapCornerPoints(element.cornerPoints)
+                        cornerPoints = mapCornerPoints(element.cornerPoints),
+                        symbols = element.symbols.map { symbol ->
+                            OcrSymbol(
+                                symbol.text,
+                                symbol.boundingBox?.let { OcrBox(it.left, it.top, it.right, it.bottom) },
+                                ReceiptOcrScorer.normalizeMlKitConfidence(symbol.confidence),
+                                mapCornerPoints(symbol.cornerPoints),
+                            )
+                        },
                     )
                 }
                 val ocrLine = OcrLine(
@@ -432,7 +432,8 @@ class ReceiptOcrService : Closeable {
                     angleDegrees = line.angle.takeIf { it.isFinite() },
                     confidence = ReceiptOcrScorer.normalizeMlKitConfidence(line.confidence),
                     cornerPoints = mapCornerPoints(line.cornerPoints),
-                    elements = lineElements
+                    elements = lineElements,
+                    pass = pass,
                 )
                 blockLines.add(ocrLine)
                 allLines.add(ocrLine)
@@ -531,7 +532,11 @@ class ReceiptOcrService : Closeable {
                     el.copy(
                         box = inverseBox(el.box),
                         angleDegrees = originalSkewDegrees,
-                        cornerPoints = el.cornerPoints.map { inversePoint(it.x, it.y) }
+                        cornerPoints = el.cornerPoints.map { inversePoint(it.x, it.y) },
+                        symbols = el.symbols.map { symbol ->
+                            symbol.copy(box = inverseBox(symbol.box),
+                                cornerPoints = symbol.cornerPoints.map { inversePoint(it.x, it.y) })
+                        },
                     )
                 }
             )

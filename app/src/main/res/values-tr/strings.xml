@@ -449,4 +449,5 @@
     <string name="receipt_save_archive_pending">Grup harcaması kaydedildi. Fişi bu cihazda arşivlemek için yeniden deneyin.</string>
     <string name="receipt_save_conflict">Mevcut kayıt bu işlemden farklı ve korundu. Yeniden denemeden önce grup harcamalarını kontrol edin.</string>
     <string name="receipt_save_recovery_unavailable">Önceki kayıt işlemi sürdürülemedi. Bu fişi tekrar taramadan veya kaydetmeden önce grup harcamalarını kontrol edin.</string>
+    <string name="receipt_ocr_review_needed">Fiş görselini kontrol edin. Bazı alanlar güvenilir biçimde okunamadı.</string>
 </resources>

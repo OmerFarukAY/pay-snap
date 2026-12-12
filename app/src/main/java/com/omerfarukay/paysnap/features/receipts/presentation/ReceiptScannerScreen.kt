@@ -717,7 +717,7 @@ internal fun ReceiptSummarySheet(
             )
 
             // Match / mismatch banner
-            if (parsedReceipt.isTotalMatched && productCount > 0) {
+            if (parsedReceipt.isTotalMatched && !parsedReceipt.requiresOcrReview && productCount > 0) {
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(14.dp),
@@ -773,8 +773,11 @@ internal fun ReceiptSummarySheet(
                         Column {
                             Text(
                                 text = stringResource(
-                                    if (parsedReceipt.detectedTotalKurus == null) R.string.receipt_total_missing
-                                    else R.string.receipt_total_mismatch
+                                    when {
+                                        parsedReceipt.detectedTotalKurus == null -> R.string.receipt_total_missing
+                                        !parsedReceipt.isTotalMatched -> R.string.receipt_total_mismatch
+                                        else -> R.string.receipt_ocr_review_needed
+                                    }
                                 ),
                                 style = AppTypography.LabelMedium.copy(
                                     color = fg,
@@ -819,7 +822,7 @@ internal fun ReceiptSummarySheet(
                 color = colors.borderSubtle,
             )
 
-            val needsAiRepair = !parsedReceipt.isTotalMatched ||
+            val needsAiRepair = parsedReceipt.requiresOcrReview || !parsedReceipt.isTotalMatched ||
                 productCount == 0 ||
                 parsedReceipt.items.any { it.confidenceWarning }
 

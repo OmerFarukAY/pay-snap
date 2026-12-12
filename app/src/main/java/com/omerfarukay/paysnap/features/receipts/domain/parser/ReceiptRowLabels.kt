@@ -6,10 +6,10 @@ internal object ReceiptRowLabels {
     )
     private val subtotal = Regex("""^(?:ARA\s*TOPLAM|SUB\s*TOTAL|SOUS[- ]TOTAL|SUBTOTALE)(?:\s|:|$)""")
     private val discount = Regex(
-        """^(?:(?:GENEL|TOPLAM|SIPARIS) )?(?:INDIRIM(?:I|LER)?|ISKONTO|DISCOUNT|REMISE|SCONTO|DESCUENTO)(?:\s*[:%\-+]|\s+(?:[₺€$£¥]\s*)?\d|\s*$)"""
+        """^(?:(?:GENEL|TOPLAM|SIPARIS) )?(?:INDIRIM(?:I|LER)?|ISKONTO|DISCOUNT|REMISE|SCONTO|DESCUENTO|KUPON|COUPON|VOUCHER|BON DE REDUCTION)(?:\s*[:%\-+]|\s+(?:[₺€$£¥]\s*)?\d|\s*$)"""
     )
     private val fee = Regex(
-        """^(?:SERVIS (?:BEDELI|UCRETI)|HIZMET BEDELI|BAHSIS|SERVICE CHARGE|TIP|GRATUITY)(?:\s*[:%]|\s+\d|\s*$)"""
+        """^(?:SERVIS (?:BEDELI|UCRETI)|HIZMET BEDELI|BAHSIS|TESLIMAT (?:BEDELI|UCRETI)|DELIVERY FEE|SERVICE CHARGE|TIP|GRATUITY|FRAIS DE LIVRAISON|GASTOS DE ENVIO|COSTO DI CONSEGNA)(?:\s*[:%]|\s+\d|\s*$)"""
     )
     private val tax = Regex(
         """^(?:TOP\s*KDV|TOPLAM KDV|KDV|VAT|TAX|TVA|IVA)(?:\s*[:%]|\s+\d|\s*$)"""
@@ -34,6 +34,15 @@ internal object ReceiptRowLabels {
     fun isDiscount(text: String) = discount.containsMatchIn(normalize(text))
 
     fun isFee(text: String) = fee.containsMatchIn(normalize(text))
+
+    fun isTax(text: String) = tax.containsMatchIn(normalize(text))
+
+    private val explicitQuantity = Regex("""^\d{1,2}\s*(?:[xX×*](?=\s*\p{L}|\s|$)|(?:AD(?:ET)?)(?:[.\s]|$))""", RegexOption.IGNORE_CASE)
+    private val ambiguousQuantity = Regex("""^[ILl|]\s*[xX×]\s*\p{L}""")
+
+    fun hasExplicitQuantity(text: String) = explicitQuantity.containsMatchIn(text.trimStart())
+
+    fun hasAmbiguousQuantity(text: String) = ambiguousQuantity.containsMatchIn(text.trimStart())
 
     fun isOrderHeading(text: String) = orderHeading.matches(normalize(text))
 

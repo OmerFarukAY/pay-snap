@@ -259,6 +259,13 @@ fun ReceiptVerificationScreen(
                         onEditTotalClick = { isEditingTotal = true },
                     )
                 }
+                if (initialReceipt.requiresOcrReview) {
+                    Text(
+                        text = stringResource(R.string.receipt_ocr_review_needed),
+                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp),
+                        style = AppTypography.BodySmall.copy(color = colors.warningFg),
+                    )
+                }
             }
             HorizontalDivider(color = colors.borderSubtle)
 

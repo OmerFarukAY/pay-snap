@@ -449,4 +449,5 @@
     <string name="receipt_save_archive_pending">The group expense was saved. Retry to finish saving the receipt on this device.</string>
     <string name="receipt_save_conflict">An existing record differs from this save. It was kept. Check the group expenses before trying again.</string>
     <string name="receipt_save_recovery_unavailable">The previous save could not be resumed. Check the group expenses before scanning or saving this receipt again.</string>
+    <string name="receipt_ocr_review_needed">Check the receipt image. Some fields could not be read reliably.</string>
 </resources>

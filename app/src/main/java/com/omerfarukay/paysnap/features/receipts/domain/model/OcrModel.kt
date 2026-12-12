@@ -31,8 +31,18 @@ data class OcrElement(
     val box: OcrBox?,
     val angleDegrees: Float? = null,
     val confidence: Float? = null,
-    val cornerPoints: List<OcrPoint> = emptyList()
+    val cornerPoints: List<OcrPoint> = emptyList(),
+    val symbols: List<OcrSymbol> = emptyList(),
 )
+
+data class OcrSymbol(
+    val text: String,
+    val box: OcrBox?,
+    val confidence: Float?,
+    val cornerPoints: List<OcrPoint> = emptyList(),
+)
+
+enum class ReceiptOcrPass { NATURAL, ENHANCED, PRODUCTS, SUMMARY }
 
 /**
  * Fiş üzerindeki tek bir metin satırı.
@@ -43,7 +53,8 @@ data class OcrLine(
     val angleDegrees: Float? = null,
     val confidence: Float? = null,
     val cornerPoints: List<OcrPoint> = emptyList(),
-    val elements: List<OcrElement> = emptyList()
+    val elements: List<OcrElement> = emptyList(),
+    val pass: ReceiptOcrPass = ReceiptOcrPass.NATURAL,
 )
 
 /**
@@ -67,6 +78,7 @@ data class OcrResult(
     val imageWidth: Int,
     val imageHeight: Int,
     val meanConfidence: Float? = null,
-    val skewAngleDegrees: Float = 0f
+    val skewAngleDegrees: Float = 0f,
+    val requiresReview: Boolean = false,
 )
 

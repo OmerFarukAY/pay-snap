@@ -3,10 +3,16 @@ package com.omerfarukay.paysnap.features.receipts.util
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.BitmapRegionDecoder
+import android.graphics.Rect
+import android.graphics.RectF
 import android.graphics.Matrix
 import android.media.ExifInterface
 import android.net.Uri
 import androidx.core.content.FileProvider
+import com.omerfarukay.paysnap.features.receipts.domain.model.OcrBox
+import kotlin.math.ceil
+import kotlin.math.floor
 import com.google.mlkit.vision.common.InputImage
 import java.io.File
 import java.io.IOException
@@ -165,13 +171,16 @@ object ImageUtils {
             val target = computeReceiptTargetDimensions(bounds.outWidth, bounds.outHeight)
             if (target.width <= 0 || target.height <= 0) return null
 
-            val sampleSize = computeInSampleSize(
+            var sampleSize = computeInSampleSize(
                 origWidth = bounds.outWidth,
                 origHeight = bounds.outHeight,
                 targetWidth = target.width,
                 targetHeight = target.height
             )
 
+            while ((bounds.outWidth / sampleSize).toLong() * (bounds.outHeight / sampleSize) > 8_000_000L) {
+                sampleSize *= 2
+            }
             val decodeOptions = BitmapFactory.Options().apply {
                 inSampleSize = sampleSize
                 inPreferredConfig = Bitmap.Config.ARGB_8888
@@ -208,6 +217,79 @@ object ImageUtils {
                 throw e
             }
         } catch (_: Exception) {
+            null
+        }
+    }
+
+    /**
+     * Re-decodes only the region when the source was meaningfully downsampled. The requested
+     * bounds are in upright OCR coordinates. Unsupported formats fall back to the working image.
+     */
+    internal fun readOriginalOcrRegion(
+        context: Context,
+        uri: Uri,
+        ocrWidth: Int,
+        ocrHeight: Int,
+        region: OcrBox,
+    ): Bitmap? {
+        if (ocrWidth <= 0 || ocrHeight <= 0 || region.width <= 0 || region.height <= 0) return null
+        val resolver = context.contentResolver
+        return try {
+            val orientation = resolver.openInputStream(uri)?.use {
+                ExifInterface(it).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)
+            } ?: return null
+            val transform = exifOrientationToTransform(orientation)
+            resolver.openInputStream(uri)?.use { stream ->
+                @Suppress("DEPRECATION")
+                val decoder = BitmapRegionDecoder.newInstance(stream, false) ?: return null
+                try {
+                    val orientationMatrix = Matrix().apply {
+                        postRotate(transform.rotationDegrees)
+                        if (transform.flipHorizontal) postScale(-1f, 1f)
+                    }
+                    val upright = RectF(0f, 0f, decoder.width.toFloat(), decoder.height.toFloat())
+                    orientationMatrix.mapRect(upright)
+                    if (upright.width() < ocrWidth * 1.2f || upright.height() < ocrHeight * 1.2f) return null
+                    val xs = upright.width() / ocrWidth
+                    val ys = upright.height() / ocrHeight
+                    val requested = RectF(
+                        upright.left + region.left * xs, upright.top + region.top * ys,
+                        upright.left + region.right * xs, upright.top + region.bottom * ys,
+                    )
+                    val inverse = Matrix()
+                    if (!orientationMatrix.invert(inverse)) return null
+                    inverse.mapRect(requested)
+                    val rawBounds = Rect(
+                        floor(requested.left).toInt().coerceIn(0, decoder.width),
+                        floor(requested.top).toInt().coerceIn(0, decoder.height),
+                        ceil(requested.right).toInt().coerceIn(0, decoder.width),
+                        ceil(requested.bottom).toInt().coerceIn(0, decoder.height),
+                    )
+                    if (rawBounds.isEmpty) return null
+                    var sample = 1
+                    while ((rawBounds.width() / sample).toLong() * (rawBounds.height() / sample) > 2_000_000L ||
+                        max(rawBounds.width(), rawBounds.height()) / sample > 2048
+                    ) sample *= 2
+                    val bitmap = decoder.decodeRegion(rawBounds, BitmapFactory.Options().apply {
+                        inSampleSize = sample
+                        inPreferredConfig = Bitmap.Config.ARGB_8888
+                    }) ?: return null
+                    try {
+                        val rotated = Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height,
+                            orientationMatrix, true)
+                        if (rotated !== bitmap) bitmap.recycle()
+                        rotated
+                    } catch (failure: Throwable) {
+                        bitmap.recycle()
+                        throw failure
+                    }
+                } finally {
+                    decoder.recycle()
+                }
+            }
+        } catch (_: IOException) {
+            null
+        } catch (_: IllegalArgumentException) {
             null
         }
     }

@@ -449,4 +449,5 @@
     <string name="receipt_save_archive_pending">La dépense du groupe a été enregistrée. Réessayez pour enregistrer le reçu sur cet appareil.</string>
     <string name="receipt_save_conflict">Le résultat diffère du document existant, qui a été conservé. Vérifiez les dépenses du groupe avant de réessayer.</string>
     <string name="receipt_save_recovery_unavailable">La sauvegarde précédente n’a pas pu reprendre. Vérifiez les dépenses du groupe avant de scanner ou d’enregistrer de nouveau ce reçu.</string>
+    <string name="receipt_ocr_review_needed">Vérifiez l’image du reçu. Certains champs n’ont pas pu être lus de façon fiable.</string>
 </resources>

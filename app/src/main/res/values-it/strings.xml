@@ -449,4 +449,5 @@
     <string name="receipt_save_archive_pending">La spesa del gruppo è stata salvata. Riprova per archiviare la ricevuta su questo dispositivo.</string>
     <string name="receipt_save_conflict">Il record esistente è diverso ed è stato conservato. Controlla le spese del gruppo prima di riprovare.</string>
     <string name="receipt_save_recovery_unavailable">Il salvataggio precedente non può essere ripreso. Controlla le spese del gruppo prima di scansionare o salvare di nuovo questa ricevuta.</string>
+    <string name="receipt_ocr_review_needed">Controlla l’immagine dello scontrino. Alcuni campi non sono stati letti in modo affidabile.</string>
 </resources>
