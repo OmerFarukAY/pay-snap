@@ -339,8 +339,8 @@
     <string name="receipt_set_total_hint">Enter the grand total printed at the bottom of the receipt.</string>
     <string name="receipt_ai_repairing">Gemini is repairing receipt...</string>
     <string name="receipt_ai_consent_title">Cloud AI Permission</string>
-    <string name="receipt_ai_consent_body">The receipt image and local OCR text will be sent to Google Gemini to repair faded or misread items. This is optional; if declined, everything stays on-device.</string>
-    <string name="receipt_ai_consent_accept">Allow &amp; Continue</string>
+    <string name="receipt_ai_consent_body">Send only a receipt image from which you have removed names, addresses, card details, phone numbers and QR codes. Confirm that you have removed this information before sending the image to Google Gemini.</string>
+    <string name="receipt_ai_consent_accept">Send anonymized image</string>
     <string name="receipt_ai_preview_title">AI Repair Preview</string>
     <string name="receipt_ai_current">Current</string>
     <string name="receipt_ai_proposed">Gemini Suggestion</string>
@@ -450,4 +450,6 @@
     <string name="receipt_save_conflict">An existing record differs from this save. It was kept. Check the group expenses before trying again.</string>
     <string name="receipt_save_recovery_unavailable">The previous save could not be resumed. Check the group expenses before scanning or saving this receipt again.</string>
     <string name="receipt_ocr_review_needed">Check the receipt image. Some fields could not be read reliably.</string>
+    <string name="receipt_ocr_confirm_title">Confirm the receipt fields</string>
+    <string name="receipt_ocr_confirm_body">Compare the items, quantities, prices, discount and printed total with the photo. Edit any uncertain fields or retake the photo. Confirm only after checking the amounts.</string>
 </resources>

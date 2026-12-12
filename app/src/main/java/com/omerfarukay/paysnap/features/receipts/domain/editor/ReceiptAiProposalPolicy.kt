@@ -23,6 +23,12 @@ internal object ReceiptAiProposalPolicy {
         }
 
         val knownTotal = current.detectedTotalKurus
+        if (knownTotal != null && proposed.aiDetectedTotalKurus != null &&
+            knownTotal != proposed.aiDetectedTotalKurus
+        ) return Decision.UNSAFE
+        val currentDiscounts = current.items.filter { it.totalPriceKurus < 0 }.map { it.totalPriceKurus }.sorted()
+        val proposedDiscounts = proposed.items.filter { it.totalPriceKurus < 0 }.map { it.totalPriceKurus }.sorted()
+        if (currentDiscounts.isNotEmpty() && currentDiscounts != proposedDiscounts) return Decision.UNSAFE
         val currentTotal = sum(current.items)
         if (knownTotal != null && current.items.isNotEmpty() && currentTotal != null) {
             if (distance(proposedTotal, knownTotal) > distance(currentTotal, knownTotal)) {

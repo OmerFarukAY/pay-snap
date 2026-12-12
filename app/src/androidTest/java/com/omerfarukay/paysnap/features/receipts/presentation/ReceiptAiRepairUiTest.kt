@@ -1,6 +1,9 @@
 package com.omerfarukay.paysnap.features.receipts.presentation
 
 import android.app.Application
+import android.graphics.Bitmap
+import android.net.Uri
+import java.io.File
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -65,13 +68,13 @@ class ReceiptAiRepairUiTest {
     fun runningRepairIsCancellableAndTimeoutKeepsTheEditor() {
         val service = FakeAi()
         val model = showVerification(service)
-        tap(R.string.receipt_repair_with_ai)
+        requestAnonymizedRepair()
         node(R.string.receipt_ai_repairing).assertIsDisplayed()
         tap(R.string.common_cancel)
         node(R.string.receipt_ai_cancelled).assertIsDisplayed()
         assertEquals(before.items, model.editorState.value.items)
 
-        tap(R.string.receipt_repair_with_ai)
+        requestAnonymizedRepair()
         service.response.complete(Result.failure(ReceiptAiFailure(ReceiptAiFailure.Reason.TIMEOUT)))
         compose.waitUntil(5000) { model.aiFeedback.value == R.string.receipt_ai_timeout }
         node(R.string.receipt_ai_timeout).assertIsDisplayed()
@@ -82,7 +85,7 @@ class ReceiptAiRepairUiTest {
     fun previewRequiresApprovalAndCanBeUndone() {
         val service = FakeAi()
         val model = showVerification(service)
-        tap(R.string.receipt_repair_with_ai)
+        requestAnonymizedRepair()
         val proposed = listOf(ReceiptItem(id = "repair", name = "Suggested item", totalPriceKurus = 10000))
         service.response.complete(Result.success(AiCorrectionResult(items = proposed)))
         compose.waitUntil(5000) { model.aiPreviewResult.value != null }
@@ -99,7 +102,7 @@ class ReceiptAiRepairUiTest {
     fun manualEditDuringRepairRejectsTheStaleSuggestion() {
         val service = FakeAi()
         val model = showVerification(service)
-        tap(R.string.receipt_repair_with_ai)
+        requestAnonymizedRepair()
         val edited = before.items.single().copy(name = "Manually edited")
         compose.runOnIdle { model.updateItem(edited) }
         service.response.complete(Result.success(AiCorrectionResult(
@@ -110,7 +113,37 @@ class ReceiptAiRepairUiTest {
         assertEquals(listOf(edited), model.editorState.value.items)
     }
 
-    private fun showVerification(service: FakeAi, autoTrigger: Boolean = false): ReceiptVerificationViewModel {
+    @Test
+    fun uncertainReceiptRequiresExplicitVerificationBeforeProceeding() {
+        var confirmations = 0
+        showVerification(
+            service = FakeAi(configured = false),
+            receipt = before.copy(detectedTotalKurus = null, requiresOcrReview = true),
+            onConfirm = { confirmations++ },
+        )
+        tap(R.string.receipt_confirm_and_split)
+        node(R.string.receipt_ocr_confirm_title).assertIsDisplayed()
+        assertEquals(0, confirmations)
+        tap(R.string.common_confirm)
+        assertEquals(1, confirmations)
+    }
+
+    private fun requestAnonymizedRepair() {
+        tap(R.string.receipt_repair_with_ai)
+        node(R.string.receipt_ai_consent_body).assertIsDisplayed()
+        tap(R.string.receipt_ai_consent_accept)
+    }
+
+    private fun showVerification(
+        service: FakeAi,
+        autoTrigger: Boolean = false,
+        receipt: ParsedReceipt = before,
+        onConfirm: () -> Unit = {},
+    ): ReceiptVerificationViewModel {
+        val temp = File.createTempFile("synthetic-receipt", ".jpg", app.cacheDir)
+        val bitmap = Bitmap.createBitmap(64, 96, Bitmap.Config.ARGB_8888)
+        temp.outputStream().use { bitmap.compress(Bitmap.CompressFormat.JPEG, 90, it) }
+        bitmap.recycle()
         val model = ReceiptVerificationViewModel(app, SavedStateHandle(), service,
             object : CloudAiConsentManager(app) {
                 override fun isConsented() = true
@@ -120,11 +153,11 @@ class ReceiptAiRepairUiTest {
             DenkTheme(themeMode = AppThemeMode.LIGHT) {
                 ReceiptVerificationScreen(
                     sessionId = "test-session",
-                    initialReceipt = before,
-                    imageUriString = null,
+                    initialReceipt = receipt,
+                    imageUriString = Uri.fromFile(temp).toString(),
                     autoTriggerAi = autoTrigger,
                     onBack = {},
-                    onConfirmReceipt = { _, _ -> },
+                    onConfirmReceipt = { _, _ -> onConfirm() },
                     viewModel = model,
                 )
             }
@@ -147,6 +180,7 @@ class ReceiptAiRepairUiTest {
             private set
 
         override suspend fun repairReceipt(imageBytes: ByteArray?, rawOcrText: String): Result<AiCorrectionResult> {
+            check(imageBytes != null && rawOcrText.isEmpty())
             calls++
             return response.await()
         }

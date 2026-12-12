@@ -96,7 +96,7 @@ object ReceiptGeometryParser {
 
         // 3. Aşama: POS/Sadakat Alt Bilgi Sınırı ve Aritmetik Puanlamalı TOPLAM Tespiti
         val footerCutoff = findFooterCutoffIndex(clusteredRows, tableHeader + 1)
-        val (detectedTotalKurus, totalRowIndex) = selectBestTotalCandidate(
+        val totalCandidate = selectBestTotalCandidate(
             clusteredRows = clusteredRows,
             tableHeader = tableHeader,
             footerCutoff = footerCutoff,
@@ -105,6 +105,10 @@ object ReceiptGeometryParser {
             pivotX = pivotX,
             pivotY = pivotY
         )
+
+        val detectedTotalKurus = totalCandidate?.price?.kurus
+        val totalRowIndex = totalCandidate?.rowIndex ?: -1
+        val uncertainTotal = totalCandidate?.price?.correctionApplied == true
 
         // 4. Aşama: Ürün Satırlarının Ayrıştırılması ve Multi-line Birleştirme
         val upperLimit = if (totalRowIndex != -1) totalRowIndex else footerCutoff
@@ -154,7 +158,7 @@ object ReceiptGeometryParser {
             items = items,
             detectedTotalKurus = detectedTotalKurus,
             rawOcrText = ocrResult.fullText.ifBlank { null },
-            requiresOcrReview = ocrResult.requiresReview || unresolvedAdjustments > 0 || competingTotals ||
+            requiresOcrReview = ocrResult.requiresReview || unresolvedAdjustments > 0 || competingTotals || uncertainTotal ||
                 subtotalContradicted || unpricedProducts > 0 || items.any { it.confidenceWarning },
         )
         return ReceiptRead(
@@ -164,7 +168,7 @@ object ReceiptGeometryParser {
             summaryRegion = summaryCrop(ocrResult, clusteredRows, itemStart, upperLimit, adjustmentRows.map { it.index }),
             missingAdjustments = unresolvedAdjustments,
             unpricedProductRows = unpricedProducts,
-            ambiguousTotal = competingTotals,
+            ambiguousTotal = competingTotals || uncertainTotal,
             subtotalMismatch = subtotalContradicted,
             printedSubtotalKurus = subtotal,
         )
@@ -359,7 +363,7 @@ object ReceiptGeometryParser {
             // Önce "2 x 140,00 = 280,00 KEBAP" gibi fiyatın ürün adından önce geldiği satırları kontrol et
             val directQtyName = ReceiptTextTokenizer.extractQuantityAndName(normalizeRowForPriceExtraction(rowText))
             val priceResult = if (directQtyName.explicitTotalKurus != null) {
-                ExtractedPrice(directQtyName.explicitTotalKurus, "", false)
+                ExtractedPrice(directQtyName.explicitTotalKurus, "", directQtyName.explicitTotalNeedsReview)
             } else {
                 extractProductPrice(currentRow, rowText, thetaDeg, pivotX, pivotY, amountHeading)
             }
@@ -422,7 +426,8 @@ object ReceiptGeometryParser {
                         !ReceiptRowLabels.isDiscount(nextRawText) &&
                         !ReceiptRowLabels.isTableHeader(nextRawText) &&
                         !ReceiptRowLabels.isNonProduct(nextRawText) &&
-                        !ReceiptTextTokenizer.isPosOrLoyaltyFooterCutoff(nextRawText)
+                        !ReceiptTextTokenizer.isPosOrLoyaltyFooterCutoff(nextRawText) &&
+                        neighboringRows(currentRow, nextRow)
                     ) {
                         val nextText = buildRowTextForItemExtraction(nextRow, thetaDeg, pivotX, pivotY)
                         val nextPriceResult = extractProductPrice(nextRow, nextText, thetaDeg, pivotX, pivotY, amountHeading)
@@ -480,12 +485,20 @@ object ReceiptGeometryParser {
             bounds.right <= (amountHeading?.left ?: (first.right + first.height * 2)) &&
                 it.text.all { char -> char.isLetter() || char.isWhitespace() || char in "&'’-" }
         }
+        // A text fragment followed by a separate numeric cell still belongs to its own row.
+        if (continuation.size != nextRow.boxes.size) return null
         val left = continuation.firstOrNull()?.box?.left ?: return null
         val indent = left - first.left
         val separation = nextRow.meanCenterY - pricedRow.meanCenterY
         return if (indent in 1..(first.height * 2) && separation in 1f..(first.height * 1.9f)) {
             ReceiptRowLabels.cleanName(continuation.joinToString(" ") { it.text.trim() }).takeIf { it.isNotBlank() }
         } else null
+    }
+
+    private fun neighboringRows(first: ClusteredRow, second: ClusteredRow): Boolean {
+        val smallerHeight = min(first.maxBottom - first.minTop, second.maxBottom - second.minTop)
+        val interveningGap = second.minTop - first.maxBottom
+        return interveningGap <= smallerHeight
     }
 
     private fun extractProductPrice(
@@ -530,7 +543,7 @@ object ReceiptGeometryParser {
         thetaDeg: Float,
         pivotX: Float,
         pivotY: Float
-    ): Pair<Long?, Int> {
+    ): TotalCandidate? {
         val primaryCandidates = mutableListOf<TotalCandidate>()
         for (i in tableHeader + 1 until footerCutoff) {
             val row = clusteredRows[i]
@@ -558,8 +571,8 @@ object ReceiptGeometryParser {
             fallbackCandidates
         }
 
-        if (candidates.isEmpty()) return null to -1
-        if (candidates.size == 1) return candidates[0].price.kurus to candidates[0].rowIndex
+        if (candidates.isEmpty()) return null
+        if (candidates.size == 1) return candidates.single()
 
         var bestCandidate = candidates[0]
         var bestScore = Int.MIN_VALUE
@@ -579,6 +592,7 @@ object ReceiptGeometryParser {
             val tentativeSum = tentativeItems.sumOf { it.totalPriceKurus }
 
             var score = idx // Eşitlik halinde en alttaki toplam tercih edilir
+            if (candidate.price.correctionApplied) score -= 200
             if (tentativeItems.isNotEmpty()) {
                 val tolerance = max(100L, priceKurus / 20L)
                 if (tentativeSum == priceKurus) {
@@ -603,7 +617,7 @@ object ReceiptGeometryParser {
             }
         }
 
-        return bestCandidate.price.kurus to bestCandidate.rowIndex
+        return bestCandidate
     }
 
     private fun hasLoyaltyContext(clusteredRows: List<ClusteredRow>, idx: Int): Boolean {
@@ -1012,7 +1026,7 @@ object ReceiptGeometryParser {
             // Ayırıcısız tamsayı (örn: "500 ML SU" veya "CALVE 2 LI SET") ürün adının ortasında ise fiyat değildir;
             // yalnızca satırın en sağında (veya sadece para birimi sembolü öncesi) ise fiyat kabul edilir.
             if (sepCount == 0) {
-                if (digitCount >= 5) continue
+                if (digitCount >= 5 && !explicitCurrency) continue
                 if (!suffixIsCurrency || (!allowBareInteger && !explicitCurrency)) continue
             }
             if (digitCount > 8) {

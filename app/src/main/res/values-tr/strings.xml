@@ -339,8 +339,8 @@
     <string name="receipt_set_total_hint">Fişin en altında yazan genel toplam tutarını girin.</string>
     <string name="receipt_ai_repairing">Gemini fişi onarıyor...</string>
     <string name="receipt_ai_consent_title">Bulut Yapay Zeka İzni</string>
-    <string name="receipt_ai_consent_body">Fiş görseli ve yerel OCR metni, silik veya hatalı okunan kalemleri onarmak için Google Gemini bulut servisine gönderilecektir. İsteğe bağlıdır; reddederseniz hiçbir veri cihazınızdan çıkmaz.</string>
-    <string name="receipt_ai_consent_accept">Onayla ve Devam Et</string>
+    <string name="receipt_ai_consent_body">Yalnız ad, adres, kart bilgisi, telefon numarası ve QR kodlarını kaldırdığınız fiş görselini gönderin. Google Gemini’ye göndermeden önce bu bilgileri kaldırdığınızı onaylayın.</string>
+    <string name="receipt_ai_consent_accept">Anonim görseli gönder</string>
     <string name="receipt_ai_preview_title">Yapay Zeka Onarım Önizlemesi</string>
     <string name="receipt_ai_current">Mevcut Durum</string>
     <string name="receipt_ai_proposed">Gemini Önerisi</string>
@@ -450,4 +450,6 @@
     <string name="receipt_save_conflict">Mevcut kayıt bu işlemden farklı ve korundu. Yeniden denemeden önce grup harcamalarını kontrol edin.</string>
     <string name="receipt_save_recovery_unavailable">Önceki kayıt işlemi sürdürülemedi. Bu fişi tekrar taramadan veya kaydetmeden önce grup harcamalarını kontrol edin.</string>
     <string name="receipt_ocr_review_needed">Fiş görselini kontrol edin. Bazı alanlar güvenilir biçimde okunamadı.</string>
+    <string name="receipt_ocr_confirm_title">Fiş alanlarını doğrula</string>
+    <string name="receipt_ocr_confirm_body">Ürünleri, adetleri, fiyatları, indirimi ve basılı toplamı fotoğrafla karşılaştırın. Belirsiz alanları düzenleyin veya yeniden çekin. Tutarları kontrol ettikten sonra onaylayın.</string>
 </resources>

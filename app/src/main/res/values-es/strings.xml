@@ -339,8 +339,8 @@
     <string name="receipt_set_total_hint">Introduce el total impreso al final del recibo.</string>
     <string name="receipt_ai_repairing">Gemini está corrigiendo el recibo...</string>
     <string name="receipt_ai_consent_title">Permiso de IA en la nube</string>
-    <string name="receipt_ai_consent_body">La imagen y el texto OCR se enviarán a Google Gemini para corregir artículos borrosos. Es opcional; si lo rechazas, todo permanece en tu dispositivo.</string>
-    <string name="receipt_ai_consent_accept">Permitir y continuar</string>
+    <string name="receipt_ai_consent_body">Envía solo una imagen del recibo de la que hayas eliminado nombres, direcciones, datos de tarjetas, teléfonos y códigos QR. Confirma que has eliminado esos datos antes de enviar la imagen a Google Gemini.</string>
+    <string name="receipt_ai_consent_accept">Enviar imagen anonimizada</string>
     <string name="receipt_ai_preview_title">Vista previa de reparación IA</string>
     <string name="receipt_ai_current">Actual</string>
     <string name="receipt_ai_proposed">Sugerencia de Gemini</string>
@@ -450,4 +450,6 @@
     <string name="receipt_save_conflict">El registro existente es distinto y se ha conservado. Revisa los gastos del grupo antes de volver a intentarlo.</string>
     <string name="receipt_save_recovery_unavailable">No se pudo reanudar el guardado anterior. Revisa los gastos del grupo antes de volver a escanear o guardar este recibo.</string>
     <string name="receipt_ocr_review_needed">Revisa la imagen del recibo. Algunos campos no se pudieron leer con fiabilidad.</string>
+    <string name="receipt_ocr_confirm_title">Verifica los campos del recibo</string>
+    <string name="receipt_ocr_confirm_body">Compara los artículos, cantidades, precios, descuento y total impreso con la foto. Edita los campos dudosos o vuelve a tomar la foto. Confirma tras comprobar los importes.</string>
 </resources>

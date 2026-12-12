@@ -8,6 +8,23 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AiResultParserTest {
+    @Test
+    fun structuredRepairRejectsUnreadableOrPartialFinancialFields() {
+        val complete = """{"merchantName":null,"currencyCode":"TRY","hasUnreadableFields":false,
+            "detectedTotalText":"12,00","discountText":"3,00",
+            "items":[{"name":"Tea","quantity":3,"priceText":"15,00"},{"name":"Bag","quantity":1,"priceText":"0,00"}]}"""
+        val result = AiResultParser.parseStructured(complete).getOrThrow()
+        assertEquals(listOf(1500L, 0L, -300L), result.items.map { it.totalPriceKurus })
+        assertEquals(1200L, result.aiDetectedTotalKurus)
+        assertTrue(result.items.all { it.confidenceWarning })
+        assertTrue(AiResultParser.parseStructured(complete.replace("false", "true")).isFailure)
+        assertTrue(AiResultParser.parseStructured(complete.replace("\"15,00\"", "null")).isFailure)
+        assertTrue(AiResultParser.parseStructured(complete.replace("\"12,00\"", "null")).isFailure)
+        assertTrue(AiResultParser.parseStructured(complete.replace("\"3,00\"", "\"6,00\"")).isFailure)
+        assertTrue(AiResultParser.parseStructured(complete.replace("\"TRY\"", "\"USD\"")).isFailure)
+        assertTrue(AiResultParser.parseStructured(complete.replace("\"15,00\"", "\"15,0\"")).isFailure)
+    }
+
 
     @Test
     fun parse_validStandardJson_success() {
@@ -340,4 +357,3 @@ class AiResultParserTest {
         assertTrue(result.items[2].confidenceWarning)
     }
 }
-

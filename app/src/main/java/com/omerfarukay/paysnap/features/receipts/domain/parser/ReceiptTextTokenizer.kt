@@ -12,7 +12,8 @@ data class PriceParseResult(
 data class QuantityNameResult(
     val quantity: Int,
     val name: String,
-    val explicitTotalKurus: Long? = null
+    val explicitTotalKurus: Long? = null,
+    val explicitTotalNeedsReview: Boolean = false,
 )
 
 object ReceiptTextTokenizer {
@@ -171,15 +172,23 @@ object ReceiptTextTokenizer {
 
         // 1. Durum: "qty x unitPrice = totalPrice" deseni
         val qtyMultiplicationMatch = Regex(
-            """^(\d+)\s*[xX*]\s*[\d.,]+\s*=\s*([\d.,]+)\s+(.+)"""
+            """^(\d+)\s*[xX×*]\s*([\d.,]+)\s*=\s*([\d.,]+)\s+(.+)"""
         ).find(trimmed)
 
         if (qtyMultiplicationMatch != null) {
-            val (qtyStr, totalStr, restName) = qtyMultiplicationMatch.destructured
+            val (qtyStr, unitStr, totalStr, restName) = qtyMultiplicationMatch.destructured
             val qty = qtyStr.toIntOrNull()
             if (qty != null && qty in 1..99) {
-                val explicitTotal = parsePriceKurus(totalStr)?.kurus
-                return QuantityNameResult(qty, cleanItemName(restName), explicitTotal)
+                val unit = parsePriceKurus(unitStr)
+                val printed = parsePriceKurus(totalStr)
+                val computed = unit?.let {
+                    runCatching { Math.multiplyExact(it.kurus, qty.toLong()) }.getOrNull()
+                }
+                val fractionalDigits = totalStr.substringAfterLast('.').substringAfterLast(',').length
+                val incompleteFraction = ('.' in totalStr || ',' in totalStr) && fractionalDigits == 1
+                val needsReview = printed == null || printed.kurus != computed ||
+                    printed.correctionApplied || unit?.correctionApplied == true || incompleteFraction
+                return QuantityNameResult(qty, cleanItemName(restName), printed?.kurus, needsReview)
             }
         }
 

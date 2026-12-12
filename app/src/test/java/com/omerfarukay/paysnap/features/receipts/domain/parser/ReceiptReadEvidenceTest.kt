@@ -274,6 +274,44 @@ class ReceiptReadEvidenceTest {
         assertNull(ReceiptGeometryParser.corroborateSubtotal(original, distantEvidence))
     }
 
+    @Test fun aCorrectSumDoesNotHideAnIncompletePrintedFraction() {
+        val result = scan("Tea 10,00", "TOPLAM 10,0")
+        assertEquals(1000L, result.parsed.detectedTotalKurus)
+        assertTrue(result.parsed.isTotalMatched)
+        assertTrue(result.parsed.requiresOcrReview)
+        assertTrue(result.ambiguousTotal)
+    }
+
+    @Test fun explicitCurrencyAllowsLargeWholeAmountWithoutExpandingProductCodes() {
+        val result = analyze(listOf(
+            row("Tea", 0), row("$12000", 0, 270),
+            row("SKU 90001", 1),
+            row("Total", 2), row("$12000", 2, 270),
+        ))
+        assertEquals(listOf("Tea"), result.products.map { it.name })
+        assertEquals(1200000L, result.products.single().totalPriceKurus)
+        assertEquals(1200000L, result.parsed.detectedTotalKurus)
+    }
+
+    @Test fun aSeparatedPriceCellPreventsJoiningAnAdjacentIndentedProductName() {
+        val result = analyze(listOf(
+            row("Tea 2,00", 0),
+            row("Cake", 1, 20), row("3", 1, 270),
+            row("TOPLAM 5,00", 2),
+        ))
+        assertEquals(listOf("Tea", "Cake"), result.products.map { it.name })
+        assertEquals(listOf(200L, 300L), result.products.map { it.totalPriceKurus })
+    }
+
+    @Test fun disagreeingUnitPriceDoesNotReplaceTheObservedLineTotal() {
+        val result = scan("2 x 5,00 = 9,00 Tea", "TOPLAM 9,00")
+        val product = result.products.single()
+        assertEquals(2, product.quantity)
+        assertEquals(900L, product.totalPriceKurus)
+        assertTrue(product.confidenceWarning)
+        assertTrue(result.parsed.requiresOcrReview)
+    }
+
     private fun scan(vararg values: String) =
         analyze(listOf(row("Örnek işletme", 0)) + values.mapIndexed { i, value -> row(value, i + 1) })
 

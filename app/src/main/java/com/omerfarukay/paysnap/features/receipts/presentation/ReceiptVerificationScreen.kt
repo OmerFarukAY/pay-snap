@@ -48,6 +48,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -97,15 +98,11 @@ fun ReceiptVerificationScreen(
     val colorScheme = MaterialTheme.colorScheme
     val view = LocalView.current
 
-    val rawOcrText = remember(initialReceipt) {
-        initialReceipt.rawOcrText?.takeIf { it.isNotBlank() } ?: buildString {
-            appendLine(initialReceipt.merchantName.orEmpty())
-            initialReceipt.items.forEach { item ->
-                appendLine("${item.quantity}x ${item.name} ${item.formattedTotalPrice}")
-            }
-            if (initialReceipt.detectedTotalKurus != null) {
-                appendLine("Total: ${initialReceipt.formattedDetectedTotal}")
-            }
+    DisposableEffect(viewModel, sessionId) {
+        onDispose {
+            viewModel.cancelAiRepair()
+            viewModel.rejectAiPreview()
+            viewModel.declineConsent()
         }
     }
 
@@ -115,7 +112,7 @@ fun ReceiptVerificationScreen(
         viewModel.initialize(sessionId, initialReceipt, imageUriString)
         if (autoTriggerAi && !hasAutoTriggeredAi && viewModel.isApiKeyAvailable) {
             hasAutoTriggeredAi = true
-            viewModel.requestAiRepair(imageUriString, rawOcrText)
+            viewModel.requestAiRepair()
         }
     }
 
@@ -132,7 +129,10 @@ fun ReceiptVerificationScreen(
     var isAddingNewItem by remember { mutableStateOf(false) }
     var isEditingTotal by remember { mutableStateOf(false) }
     var isEditingMerchant by remember { mutableStateOf(false) }
-    var showMismatchDialog by remember { mutableStateOf(false) }
+    var showMismatchDialog by remember(sessionId) { mutableStateOf(false) }
+    val requiresManualReview = initialReceipt.requiresOcrReview ||
+        editorState.items.any { it.confidenceWarning }
+    val hasMismatchedTotal = editorState.detectedTotalKurus != null && !editorState.isTotalMatched
     var showFullScreenImage by remember { mutableStateOf(false) }
 
     val deletedToastText = stringResource(R.string.common_delete)
@@ -227,7 +227,7 @@ fun ReceiptVerificationScreen(
                         onClick = if (canConfirm) {
                             {
                                 AppHaptics.medium(view)
-                                if (!editorState.isTotalMatched && editorState.detectedTotalKurus != null) {
+                                if (hasMismatchedTotal || requiresManualReview) {
                                     showMismatchDialog = true
                                 } else {
                                     onConfirmReceipt(viewModel.getConfirmedReceipt(), currentImageUri)
@@ -253,13 +253,14 @@ fun ReceiptVerificationScreen(
                 Box(modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp)) {
                     TotalValidationBanner(
                         isMatched = editorState.isTotalMatched,
+                        requiresReview = requiresManualReview,
                         detectedTotal = editorState.formattedDetectedTotal,
                         calculatedTotal = editorState.formattedCalculatedTotal,
                         difference = editorState.formattedDifference,
                         onEditTotalClick = { isEditingTotal = true },
                     )
                 }
-                if (initialReceipt.requiresOcrReview) {
+                if (requiresManualReview) {
                     Text(
                         text = stringResource(R.string.receipt_ocr_review_needed),
                         modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp),
@@ -317,7 +318,7 @@ fun ReceiptVerificationScreen(
                         ) {
                             ReceiptAiRepairButton(
                                 available = viewModel.isApiKeyAvailable,
-                                onClick = { viewModel.requestAiRepair(currentImageUri, rawOcrText) },
+                                onClick = viewModel::requestAiRepair,
                                 modifier = Modifier.weight(1f),
                             )
                             if (editorState.canUndoAi) {
@@ -451,7 +452,7 @@ fun ReceiptVerificationScreen(
     // Dialogs & Sheets
     if (showConsentDialog) {
         AiConsentDialog(
-            onConfirm = { viewModel.grantConsentAndStartRepair(currentImageUri, rawOcrText) },
+            onConfirm = viewModel::grantConsentAndStartRepair,
             onDismiss = { viewModel.declineConsent() },
         )
     }
@@ -560,15 +561,23 @@ fun ReceiptVerificationScreen(
         AlertDialog(
             onDismissRequest = { showMismatchDialog = false },
             containerColor = colors.surface,
-            title = { Text(stringResource(R.string.receipt_mismatch_confirm_title)) },
+            title = {
+                Text(stringResource(
+                    if (hasMismatchedTotal) R.string.receipt_mismatch_confirm_title
+                    else R.string.receipt_ocr_confirm_title,
+                ))
+            },
             text = {
-                Text(
-                    text = stringResource(
-                        R.string.receipt_mismatch_confirm_body,
-                        editorState.formattedCalculatedTotal,
-                        editorState.formattedDetectedTotal ?: stringResource(R.string.receipt_unknown_value),
-                    ),
-                )
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (hasMismatchedTotal) {
+                        Text(stringResource(
+                            R.string.receipt_mismatch_confirm_body,
+                            editorState.formattedCalculatedTotal,
+                            editorState.formattedDetectedTotal ?: stringResource(R.string.receipt_unknown_value),
+                        ))
+                    }
+                    if (requiresManualReview) Text(stringResource(R.string.receipt_ocr_confirm_body))
+                }
             },
             confirmButton = {
                 Button(
@@ -628,6 +637,7 @@ fun ReceiptVerificationScreen(
 @Composable
 private fun TotalValidationBanner(
     isMatched: Boolean,
+    requiresReview: Boolean,
     detectedTotal: String?,
     calculatedTotal: String,
     difference: String?,
@@ -635,16 +645,18 @@ private fun TotalValidationBanner(
 ) {
     val colors = DenkThemeTokens.colors
     val bg = when {
+        requiresReview -> colors.warningBg
         isMatched -> colors.positiveBg
         detectedTotal == null -> colors.surfaceSubtle
         else -> colors.warningBg
     }
     val fg = when {
+        requiresReview -> colors.warningFg
         isMatched -> colors.positiveFg
         detectedTotal == null -> colors.textSecondary
         else -> colors.warningFg
     }
-    val icon = if (isMatched) Icons.Rounded.CheckCircle else Icons.Rounded.WarningAmber
+    val icon = if (isMatched && !requiresReview) Icons.Rounded.CheckCircle else Icons.Rounded.WarningAmber
 
     Surface(
         modifier = Modifier
@@ -669,8 +681,9 @@ private fun TotalValidationBanner(
                 Column {
                     Text(
                         text = when {
-                            isMatched -> stringResource(R.string.receipt_total_matched)
                             detectedTotal == null -> stringResource(R.string.receipt_total_missing)
+                            requiresReview -> stringResource(R.string.receipt_ocr_confirm_title)
+                            isMatched -> stringResource(R.string.receipt_total_matched)
                             else -> stringResource(R.string.receipt_total_mismatch)
                         },
                         style = AppTypography.LabelMedium.copy(color = fg, fontWeight = FontWeight.Bold),

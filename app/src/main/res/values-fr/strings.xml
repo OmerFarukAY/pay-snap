@@ -339,8 +339,8 @@
     <string name="receipt_set_total_hint">Saisissez le total imprimé en bas du reçu.</string>
     <string name="receipt_ai_repairing">Gemini corrige le reçu...</string>
     <string name="receipt_ai_consent_title">Autorisation IA cloud</string>
-    <string name="receipt_ai_consent_body">L\'image du reçu et le texte OCR seront envoyés à Google Gemini pour corriger les lignes floues. Optionnel : en cas de refus, rien ne quitte votre appareil.</string>
-    <string name="receipt_ai_consent_accept">Autoriser et continuer</string>
+    <string name="receipt_ai_consent_body">Envoyez seulement une image du reçu dont vous avez retiré les noms, adresses, coordonnées bancaires, numéros de téléphone et codes QR. Confirmez ce retrait avant l’envoi à Google Gemini.</string>
+    <string name="receipt_ai_consent_accept">Envoyer l’image anonymisée</string>
     <string name="receipt_ai_preview_title">Aperçu de correction IA</string>
     <string name="receipt_ai_current">Actuel</string>
     <string name="receipt_ai_proposed">Suggestion Gemini</string>
@@ -450,4 +450,6 @@
     <string name="receipt_save_conflict">Le résultat diffère du document existant, qui a été conservé. Vérifiez les dépenses du groupe avant de réessayer.</string>
     <string name="receipt_save_recovery_unavailable">La sauvegarde précédente n’a pas pu reprendre. Vérifiez les dépenses du groupe avant de scanner ou d’enregistrer de nouveau ce reçu.</string>
     <string name="receipt_ocr_review_needed">Vérifiez l’image du reçu. Certains champs n’ont pas pu être lus de façon fiable.</string>
+    <string name="receipt_ocr_confirm_title">Vérifiez les champs du reçu</string>
+    <string name="receipt_ocr_confirm_body">Comparez les articles, quantités, prix, remise et total imprimé à la photo. Corrigez les champs incertains ou reprenez la photo. Confirmez après vérification des montants.</string>
 </resources>

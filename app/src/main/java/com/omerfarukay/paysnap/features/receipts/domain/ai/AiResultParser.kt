@@ -32,6 +32,53 @@ object AiResultParser {
         val correctionApplied: Boolean
     )
 
+    /** Keep the original draft when any required proposal field cannot be verified. */
+    internal fun parseStructured(response: String?): Result<AiCorrectionResult> = runCatching {
+        val root = JSONObject(requireNotNull(response))
+        require(root.opt("hasUnreadableFields") == false)
+        // Cloud repair must not reinterpret a receipt's currency or its decimal separator.
+        require(root.opt("currencyCode") == "TRY")
+        require(root.has("merchantName") && (root.isNull("merchantName") || root.opt("merchantName") is String))
+        val total = structuredAmount(root, "detectedTotalText", nullable = false)
+        val discount = structuredAmount(root, "discountText", nullable = true)
+        require(discount == null || discount > 0)
+        val rows = root.getJSONArray("items")
+        require(rows.length() in 1..MAX_ITEMS)
+        val items = (0 until rows.length()).map { index ->
+            val row = rows.getJSONObject(index)
+            val name = (row.opt("name") as? String)?.trim().orEmpty()
+            require(name.length in 1..MAX_STRING_LENGTH && name.none { Character.isISOControl(it) })
+            require(name.count(Char::isLetter) >= 2 && !isUncertaintyPlaceholder(name))
+            require(!ReceiptTextTokenizer.isDiscountLine(name))
+            val quantity = requireNotNull(parseStrictQuantity(row))
+            val amount = requireNotNull(structuredAmount(row, "priceText", nullable = false))
+            ReceiptItem(name = name, quantity = quantity, totalPriceKurus = amount, confidenceWarning = true)
+        }
+        val discounts = discount?.let {
+            listOf(ReceiptItem(name = "Discount", quantity = 1, totalPriceKurus = -it, confidenceWarning = true))
+        }.orEmpty()
+        val net = items.sumOf { it.totalPriceKurus } - (discount ?: 0)
+        require(net >= 0 && net == total)
+        AiCorrectionResult(
+            merchantName = (root.opt("merchantName") as? String)?.trim()
+                ?.takeIf(String::isNotBlank)?.take(MAX_STRING_LENGTH),
+            items = items + discounts,
+            aiDetectedTotalKurus = total,
+        )
+    }
+
+    private fun structuredAmount(obj: JSONObject, key: String, nullable: Boolean): Long? {
+        require(obj.has(key))
+        if (obj.isNull(key) && nullable) return null
+        val literal = obj.opt(key) as? String ?: throw IllegalArgumentException("Missing printed amount")
+        require(STRUCTURED_PRICE.matches(literal))
+        val amount = requireNotNull(ReceiptTextTokenizer.parsePriceKurus(literal))
+        require(!amount.correctionApplied && amount.kurus in 0..MAX_PRICE_KURUS)
+        return amount.kurus
+    }
+
+    private val STRUCTURED_PRICE = Regex("""(?:\d+|\d{1,3}(?:\.\d{3})+)(?:,\d{2})?""")
+
     fun parse(
         rawResponse: String?,
         idProvider: () -> String = { UUID.randomUUID().toString() }

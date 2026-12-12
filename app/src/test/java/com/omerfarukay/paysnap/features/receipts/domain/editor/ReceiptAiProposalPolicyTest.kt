@@ -44,5 +44,17 @@ class ReceiptAiProposalPolicyTest {
         assertEquals(Decision.UNSAFE, ReceiptAiProposalPolicy.evaluate(current, negative))
     }
 
+    @Test fun compensatingPriceAndDiscountChangesCannotDisguiseKnownDiscount() {
+        val current = ReceiptEditorState(
+            items = listOf(item("Tea", 1500), item("Discount", -300)),
+            detectedTotalKurus = 1200,
+        )
+        val proposal = AiCorrectionResult(
+            items = listOf(item("Tea", 1800), item("Discount", -600)),
+            aiDetectedTotalKurus = 1200,
+        )
+        assertEquals(Decision.UNSAFE, ReceiptAiProposalPolicy.evaluate(current, proposal))
+    }
+
     private fun item(name: String, price: Long) = ReceiptItem(name = name, quantity = 1, totalPriceKurus = price)
 }

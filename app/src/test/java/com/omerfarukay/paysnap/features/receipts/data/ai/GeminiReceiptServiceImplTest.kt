@@ -90,6 +90,20 @@ class GeminiReceiptServiceImplTest {
     }
 
     @Test
+    fun quotaFailureIsNotRetried() = runTest {
+        var calls = 0
+        val service = createService(interceptor = Interceptor { chain ->
+            calls++
+            Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1)
+                .code(429).message("Mock").body("{}".toResponseBody("application/json".toMediaType()))
+                .build()
+        })
+        val error = service.repairReceipt(null, "Fixture").exceptionOrNull() as ReceiptAiFailure
+        assertEquals(ReceiptAiFailure.Reason.QUOTA, error.reason)
+        assertEquals(1, calls)
+    }
+
+    @Test
     fun repairReportsOfflineAndTimeoutSeparately() = runTest {
         for ((failure, expected) in listOf(
             java.net.UnknownHostException() to ReceiptAiFailure.Reason.OFFLINE,

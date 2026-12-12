@@ -154,23 +154,29 @@ class ReceiptVerificationViewModel @Inject constructor(
 
     fun getConfirmedReceipt(): ConfirmedReceipt = editor.toConfirmedReceipt()
 
-    fun requestAiRepair(imageUriString: String?, rawOcrText: String) {
+    fun requestAiRepair() {
         if (!isApiKeyAvailable) {
             _aiFeedback.value = R.string.receipt_ai_unavailable
             return
         }
         if (inFlightAiJob?.isActive == true) return
         _aiFeedback.value = null
-        if (!consentManager.isConsented()) {
-            _showConsentDialog.value = true
+        if (_imageUriString.value.isNullOrBlank()) {
+            _aiFeedback.value = R.string.receipt_ai_missing_input
             return
         }
+        // Confirmation applies to this photograph, even after earlier consent.
+        _showConsentDialog.value = true
+    }
+
+    private fun startAiRepair(imageUriString: String) {
+        if (inFlightAiJob?.isActive == true || !consentManager.isConsented()) return
         rejectAiPreview()
         val requestBase = editor
         _isAiLoading.value = true
         val launchedJob = viewModelScope.launch(start = CoroutineStart.LAZY) {
             try {
-                val imageBytes = imageUriString?.let { uriStr ->
+                val imageBytes = imageUriString.let { uriStr ->
                     try {
                         ReceiptImagePreparer.prepareImageBytes(getApplication(), Uri.parse(uriStr))
                     } catch (e: CancellationException) {
@@ -179,11 +185,11 @@ class ReceiptVerificationViewModel @Inject constructor(
                         null
                     }
                 }
-                if (imageBytes == null && rawOcrText.isBlank()) {
+                if (imageBytes == null) {
                     _aiFeedback.value = R.string.receipt_ai_missing_input
                     return@launch
                 }
-                aiService.repairReceipt(imageBytes, rawOcrText).fold(
+                aiService.repairReceipt(imageBytes, rawOcrText = "").fold(
                     onSuccess = { correction ->
                         if (editor !== requestBase) {
                             _aiFeedback.value = R.string.receipt_ai_stale_proposal
@@ -240,11 +246,13 @@ class ReceiptVerificationViewModel @Inject constructor(
         ReceiptAiFailure.Reason.SERVICE_ERROR, null -> R.string.receipt_ai_service_error
     }
 
-    fun grantConsentAndStartRepair(imageUriString: String?, rawOcrText: String) {
+    fun grantConsentAndStartRepair() {
+        if (!_showConsentDialog.value || !isApiKeyAvailable) return
+        val image = _imageUriString.value ?: return
         consentManager.setConsent(true)
         _isConsentGranted.value = true
         _showConsentDialog.value = false
-        requestAiRepair(imageUriString, rawOcrText)
+        startAiRepair(image)
     }
 
     fun declineConsent() {

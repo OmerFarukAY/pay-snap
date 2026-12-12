@@ -339,8 +339,8 @@
     <string name="receipt_set_total_hint">Inserisci il totale stampato in fondo allo scontrino.</string>
     <string name="receipt_ai_repairing">Gemini sta correggendo lo scontrino...</string>
     <string name="receipt_ai_consent_title">Permesso IA cloud</string>
-    <string name="receipt_ai_consent_body">L\'immagine e il testo OCR verranno inviati a Google Gemini per correggere voci sbiadite. È facoltativo; se rifiuti, tutto resta sul dispositivo.</string>
-    <string name="receipt_ai_consent_accept">Consenti e continua</string>
+    <string name="receipt_ai_consent_body">Invia solo un’immagine dello scontrino da cui hai rimosso nomi, indirizzi, dati delle carte, numeri di telefono e codici QR. Conferma di averli rimossi prima di inviare l’immagine a Google Gemini.</string>
+    <string name="receipt_ai_consent_accept">Invia immagine anonimizzata</string>
     <string name="receipt_ai_preview_title">Anteprima correzione IA</string>
     <string name="receipt_ai_current">Attuale</string>
     <string name="receipt_ai_proposed">Suggerimento Gemini</string>
@@ -450,4 +450,6 @@
     <string name="receipt_save_conflict">Il record esistente è diverso ed è stato conservato. Controlla le spese del gruppo prima di riprovare.</string>
     <string name="receipt_save_recovery_unavailable">Il salvataggio precedente non può essere ripreso. Controlla le spese del gruppo prima di scansionare o salvare di nuovo questa ricevuta.</string>
     <string name="receipt_ocr_review_needed">Controlla l’immagine dello scontrino. Alcuni campi non sono stati letti in modo affidabile.</string>
+    <string name="receipt_ocr_confirm_title">Verifica i campi dello scontrino</string>
+    <string name="receipt_ocr_confirm_body">Confronta prodotti, quantità, prezzi, sconto e totale stampato con la foto. Modifica i campi incerti o scatta una nuova foto. Conferma dopo aver controllato gli importi.</string>
 </resources>
