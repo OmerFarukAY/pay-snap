@@ -2,7 +2,7 @@ package com.omerfarukay.paysnap.features.receipts.domain.parser
 
 internal object ReceiptRowLabels {
     private val tableHeader = Regex(
-        """^(?:URUN(?:LER| ADI)?|ITEMS?(?: DESCRIPTION)?|PRODUCTS?|DESCRIPTION|ARTICULOS?|PRODUITS?|ARTICOL[OI])(?: (?:ADET|QTY|KDV|BIRIM FIYAT|UNIT PRICE|PRICE|FIYAT))* (?:TUTAR|AMOUNT|FIYAT|PRICE|PRECIO|MONTANT|IMPORTO)(?: (?:TL|TRY))?$"""
+        """^(?:URUN(?:LER| ADI)?|ITEMS?(?: DESCRIPTION)?|PRODUCTS?|DESCRIPTION|ARTICULOS?|PRODUITS?|ARTICOL[OI])(?: (?:ADET|QTY|QUANTITY|QUANTITE|CANTIDAD|QUANTITA|KDV|BIRIM FIYAT|UNIT PRICE|PRICE|FIYAT))* (?:TUTAR|AMOUNT|FIYAT|PRICE|PRECIO|MONTANT|IMPORTO)(?: (?:TL|TRY))?$"""
     )
     private val subtotal = Regex("""^(?:ARA\s*TOPLAM|SUB\s*TOTAL|SOUS[- ]TOTAL|SUBTOTALE)(?:\s|:|$)""")
     private val discount = Regex(
@@ -28,6 +28,41 @@ internal object ReceiptRowLabels {
 
     fun isAmountHeading(text: String) = normalize(text) in
         setOf("TUTAR", "AMOUNT", "FIYAT", "PRICE", "PRECIO", "MONTANT", "IMPORTO")
+
+    fun isQuantityHeading(text: String) =
+        normalize(text) in setOf("ADET", "QTY", "QUANTITY", "QUANTITE", "CANTIDAD", "QUANTITA")
+
+    fun isUnitPriceHeading(text: String) =
+        normalize(text) in setOf("BIRIM FIYAT", "UNIT PRICE", "PRIX UNITAIRE", "PRECIO UNITARIO", "PREZZO UNITARIO")
+
+    private val markedQuantityCell = Regex("""(?:[xX×]\s*(\d{1,2})|(\d{1,2})\s*(?:[xX×]|AD(?:ET)?\.?))""", RegexOption.IGNORE_CASE)
+    private val bareQuantityCell = Regex("""\d{1,2}""")
+    private val weightCell = Regex("""\d{1,4}[.,]\d{1,3}\s*(?:KG|G|GR|LB|OZ)""", RegexOption.IGNORE_CASE)
+
+    fun quantityCell(text: String, markedOnly: Boolean): Int? {
+        val cell = text.trim()
+        val marked = markedQuantityCell.matchEntire(cell)
+        val value = marked?.groupValues?.get(1)?.ifEmpty { marked.groupValues[2] }
+            ?: cell.takeIf { !markedOnly && bareQuantityCell.matches(it) }
+        return value?.toIntOrNull()?.takeIf { it in 1..99 }
+    }
+
+    private val markedTaxRate = Regex("""(?:%\s*\.?\s*(\d{1,2})|(\d{1,2})\s*%)""")
+    private val taxIntegers = setOf(0, 1, 8, 10, 18, 20)
+    private val unmarkedRate = Regex("""\d{1,3}""")
+
+    fun isMarkedTaxCell(text: String): Boolean {
+        val match = markedTaxRate.matchEntire(text.trim()) ?: return false
+        return match.groupValues[1].ifEmpty { match.groupValues[2] }.toIntOrNull() in taxIntegers
+    }
+
+    fun isUnmarkedTaxCell(text: String): Boolean =
+        unmarkedRate.matches(text.trim()) && text.trim().toIntOrNull() in taxIntegers
+
+    fun isPaddedTaxCell(text: String): Boolean =
+        text.trim().let { it.length == 3 && it.startsWith('0') && isUnmarkedTaxCell(it) }
+
+    fun isWeightCell(text: String): Boolean = weightCell.matches(text.trim())
 
     fun isSubtotal(text: String) = subtotal.containsMatchIn(normalize(text))
 

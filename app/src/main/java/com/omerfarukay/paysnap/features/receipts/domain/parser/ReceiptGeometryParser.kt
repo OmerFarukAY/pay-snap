@@ -318,10 +318,18 @@ object ReceiptGeometryParser {
         val safeUpper = upperLimit.coerceIn(0, clusteredRows.size)
         val bodyRows = clusteredRows.subList(i.coerceAtMost(safeUpper), safeUpper)
         val subtotalIndex = bodyRows.indexOfFirst(::hasSubtotal)
-        val amountHeading = clusteredRows.getOrNull(tableHeader)?.boxes?.asReversed()?.firstNotNullOfOrNull { line ->
-            line.elements.lastOrNull { ReceiptRowLabels.isAmountHeading(it.text) }?.box
-                ?: line.box?.takeIf { ReceiptRowLabels.isAmountHeading(line.text) }
+        val header = clusteredRows.getOrNull(tableHeader)
+        val amountHeading = header?.headingBox(ReceiptRowLabels::isAmountHeading)
+        val quantityHeading = header?.headingBox(ReceiptRowLabels::isQuantityHeading)
+        val unitPriceHeading = header?.let {
+            extractCells(it, thetaDeg, pivotX, pivotY)
+                .singleOrNull { cell -> ReceiptRowLabels.isUnitPriceHeading(cell.text) }
+                ?.geometry
         }
+        val quantityColumn = quantityHeading?.let { derotateBoxOrCorners(it, emptyList(), thetaDeg, pivotX, pivotY) }
+        val productRows = if (subtotalIndex < 0) bodyRows else bodyRows.take(subtotalIndex)
+        val productCells = productRows.map { extractCells(it, thetaDeg, pivotX, pivotY) }
+        val taxColumns = supportedTaxColumns(productCells)
 
         while (i < safeUpper) {
             val currentRow = clusteredRows[i]
@@ -362,18 +370,24 @@ object ReceiptGeometryParser {
             )
             // Önce "2 x 140,00 = 280,00 KEBAP" gibi fiyatın ürün adından önce geldiği satırları kontrol et
             val directQtyName = ReceiptTextTokenizer.extractQuantityAndName(normalizeRowForPriceExtraction(rowText))
+            val cells = if (!inSummary && !summaryDiscount && directQtyName.explicitTotalKurus == null) {
+                productCells.getOrNull(i - tableHeader - 1).orEmpty()
+            } else emptyList()
+            val positioned = positionedProduct(cells, quantityColumn, unitPriceHeading, taxColumns)
             val priceResult = if (directQtyName.explicitTotalKurus != null) {
                 ExtractedPrice(directQtyName.explicitTotalKurus, "", directQtyName.explicitTotalNeedsReview)
             } else {
-                extractProductPrice(currentRow, rowText, thetaDeg, pivotX, pivotY, amountHeading)
+                positioned?.price ?: extractProductPrice(currentRow, rowText, thetaDeg, pivotX, pivotY, amountHeading)
             }
 
             if (priceResult != null) {
-                val qtyName = if (directQtyName.explicitTotalKurus != null) {
-                    directQtyName
-                } else {
-                    val nameAndQtyPart = removePriceFromRow(rowText, priceResult.rawToken)
-                    ReceiptTextTokenizer.extractQuantityAndName(nameAndQtyPart)
+                val qtyName = when {
+                    directQtyName.explicitTotalKurus != null -> directQtyName
+                    positioned != null -> positioned.product
+                    else -> {
+                        val nameAndQtyPart = removePriceFromRow(rowText, priceResult.rawToken)
+                        ReceiptTextTokenizer.extractQuantityAndName(nameAndQtyPart)
+                    }
                 }
 
                 val hasEnoughLetters = qtyName.name.count { it.isLetter() } >= 2 ||
@@ -395,6 +409,9 @@ object ReceiptGeometryParser {
                     val hasUncertainty = damagedDiscount || priceResult.correctionApplied ||
                         (summaryDiscount && printedPrice > 0 && !inSummary) ||
                         ReceiptRowLabels.hasAmbiguousQuantity(rowText) ||
+                        positioned?.requiresReview == true ||
+                        (quantityColumn != null && !inSummary && positioned == null &&
+                            !ReceiptRowLabels.hasExplicitQuantity(rowText)) ||
                         isInvalidZeroOrHuge ||
                         isUnexplainedNegative ||
                         isLowOcrConfidence ||
@@ -759,12 +776,105 @@ object ReceiptGeometryParser {
         return filtered.joinToString(" ")
     }
 
+    private fun ClusteredRow.headingBox(matches: (String) -> Boolean): OcrBox? =
+        boxes.asReversed().firstNotNullOfOrNull { line ->
+            line.elements.lastOrNull { matches(it.text) }?.box ?: line.box?.takeIf { matches(line.text) }
+        }
+
+    private data class ReceiptCell(val text: String, val geometry: DerotatedGeometry)
+
+    private data class PositionedProduct(
+        val product: QuantityNameResult,
+        val price: ExtractedPrice,
+        val requiresReview: Boolean,
+    )
+
+    private fun positionedProduct(
+        cells: List<ReceiptCell>,
+        quantityColumn: DerotatedGeometry?,
+        unitPriceColumn: DerotatedGeometry?,
+        taxColumns: List<DerotatedGeometry>,
+    ): PositionedProduct? {
+        if (cells.size < 3) return null
+        val price = extractPriceFromRow(cells.last().text, requirePriceSuffix = true) ?: return null
+        val body = cells.dropLast(1)
+        val taxIndex = body.indices.drop(1).singleOrNull { index ->
+            val cell = body[index]
+            (quantityColumn == null || !inColumn(cell.geometry, quantityColumn)) &&
+                (unitPriceColumn == null || !inColumn(cell.geometry, unitPriceColumn)) &&
+                (ReceiptRowLabels.isMarkedTaxCell(cell.text) ||
+                    ReceiptRowLabels.isUnmarkedTaxCell(cell.text) && taxColumns.any { inColumn(cell.geometry, it) })
+        }
+        val labeledQuantity = quantityColumn?.let { column ->
+            body.indices.singleOrNull { it != taxIndex && inColumn(body[it].geometry, column) }
+        }
+        val explicitQuantity = body.indices.singleOrNull {
+            it != taxIndex && ReceiptRowLabels.quantityCell(body[it].text, markedOnly = true) != null
+        }
+        val quantityIndex = labeledQuantity ?: explicitQuantity
+        val labeledUnit = unitPriceColumn?.let { column ->
+            body.indices.singleOrNull { it != quantityIndex && it != taxIndex && inColumn(body[it].geometry, column) }
+        }
+        val weightIndex = body.indices.singleOrNull { ReceiptRowLabels.isWeightCell(body[it].text) }
+        val supportedQuantity = quantityIndex?.let { ReceiptRowLabels.quantityCell(body[it].text, markedOnly = false) }
+        val unit = labeledUnit?.let { extractPriceFromRow(body[it].text, requirePriceSuffix = true) }
+        if (labeledUnit == null && supportedQuantity == null && weightIndex == null && taxIndex == null) return null
+
+        val name = body.filterIndexed { index, _ ->
+            index != labeledUnit && index != weightIndex && index != taxIndex &&
+                (index != quantityIndex || supportedQuantity == null)
+        }.joinToString(" ") { it.text }
+        val product = ReceiptTextTokenizer.extractQuantityAndName(name)
+        if (product.name.count(Char::isLetter) < 2) return null
+        val count = supportedQuantity ?: product.quantity
+        val unstable = weightIndex != null || (quantityColumn != null && supportedQuantity == null) ||
+            (labeledUnit != null && unit == null) ||
+            (supportedQuantity != null && unit != null && (price.kurus % supportedQuantity != 0L || price.kurus / supportedQuantity != unit.kurus))
+        return PositionedProduct(product.copy(quantity = count), price, unstable)
+    }
+
+    /**
+     * A small unmarked number stays in the name unless another row confirms that
+     * physical column through a percent marker or a zero-padded fiscal rate.
+     */
+    private fun supportedTaxColumns(rows: List<List<ReceiptCell>>): List<DerotatedGeometry> {
+        val rateCells = rows.map { cells ->
+            if (cells.size < 3 || !cells.first().text.any(Char::isLetter) ||
+                extractPriceFromRow(cells.last().text, allowBareInteger = false, requirePriceSuffix = true) == null
+            ) emptyList()
+            else cells.subList(1, cells.lastIndex)
+                .filter { ReceiptRowLabels.isMarkedTaxCell(it.text) || ReceiptRowLabels.isUnmarkedTaxCell(it.text) }
+        }
+        return rateCells.flatMapIndexed { index, row ->
+            row.mapNotNull { cell ->
+                val anchor = ReceiptRowLabels.isMarkedTaxCell(cell.text) || ReceiptRowLabels.isPaddedTaxCell(cell.text)
+                if (anchor && rateCells.withIndex().any { (otherIndex, otherRow) ->
+                        otherIndex != index && otherRow.any { other ->
+                            abs(cell.geometry.centerX - other.geometry.centerX) <=
+                                max(cell.geometry.height, other.geometry.height)
+                        }
+                    }) cell.geometry else null
+            }
+        }
+    }
+
+    private fun inColumn(cell: DerotatedGeometry, heading: DerotatedGeometry): Boolean =
+        cell.centerX in heading.left - heading.height..heading.right + heading.height
+
     internal fun extractColumnSegments(
         row: ClusteredRow,
         thetaDeg: Float = 0f,
         pivotX: Float = 0f,
         pivotY: Float = 0f
-    ): List<String> {
+    ): List<String> = extractCells(row, thetaDeg, pivotX, pivotY)
+        .map(ReceiptCell::text).ifEmpty { listOf(row.rowText.trim()) }
+
+    private fun extractCells(
+        row: ClusteredRow,
+        thetaDeg: Float,
+        pivotX: Float,
+        pivotY: Float,
+    ): List<ReceiptCell> {
         data class ElementGeom(
             val text: String,
             val geom: DerotatedGeometry
@@ -795,32 +905,30 @@ object ReceiptGeometryParser {
             }
         }
 
-        if (elementGeoms.size <= 1) {
-            return listOf(row.rowText.trim())
-        }
+        if (elementGeoms.isEmpty()) return emptyList()
 
         val sorted = elementGeoms.sortedBy { it.geom.left }
         val hMed = computeMedian(sorted.map { it.geom.height }).coerceAtLeast(8f)
         val charWidth = 0.55f * hMed
         val gapThreshold = max(1.6f * hMed, 2.8f * charWidth)
 
-        val segments = mutableListOf<String>()
+        val segments = mutableListOf<ReceiptCell>()
         val currentTokens = mutableListOf(sorted[0].text)
-        var prevRight = sorted[0].geom.right
+        var bounds = sorted[0].geom
 
-        for (i in 1 until sorted.size) {
-            val current = sorted[i]
-            val gap = current.geom.left - prevRight
-            if (gap > gapThreshold) {
-                segments.add(currentTokens.joinToString(" "))
+        for (current in sorted.drop(1)) {
+            val next = current.geom
+            if (next.left - bounds.right > gapThreshold) {
+                segments.add(ReceiptCell(currentTokens.joinToString(" "), bounds))
                 currentTokens.clear()
+                bounds = next
+            } else {
+                val right = max(bounds.right, next.right)
+                bounds = bounds.copy(right = right, centerX = (bounds.left + right) / 2f)
             }
             currentTokens.add(current.text)
-            prevRight = max(prevRight, current.geom.right)
         }
-        if (currentTokens.isNotEmpty()) {
-            segments.add(currentTokens.joinToString(" "))
-        }
+        segments.add(ReceiptCell(currentTokens.joinToString(" "), bounds))
         return segments
     }
 

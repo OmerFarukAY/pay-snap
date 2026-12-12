@@ -312,6 +312,48 @@ class ReceiptReadEvidenceTest {
         assertTrue(result.parsed.requiresOcrReview)
     }
 
+    @Test fun positionedQuantityIsNotFlattenedIntoProductNameOrReappliedToPrice() {
+        val lines = listOf(
+            row("Ürün", 0), row("Adet", 0, 122), row("Birim Fiyat", 0, 183), row("Tutar", 0, 315),
+            row("Filtre Kahve", 1), row("2", 1, 131), row("45,00", 1, 204), row("90,00", 1, 310),
+            row("TOPLAM", 2), row("90,00", 2, 310),
+        )
+        val receipt = analyze(lines).parsed
+        assertEquals("Filtre Kahve", receipt.items.single().name)
+        assertEquals(2, receipt.items.single().quantity)
+        assertEquals(9000L, receipt.items.single().totalPriceKurus)
+        assertTrue(receipt.isTotalMatched)
+    }
+
+    @Test fun printedWeightKeepsLineAmountAndRequestsReview() {
+        val read = analyze(listOf(
+            row("Elma", 0), row("0,570 kg", 0, 140), row("32,18", 0, 294),
+            row("TOPLAM", 1), row("32,18", 1, 294),
+        ))
+        assertEquals("Elma", read.products.single().name)
+        assertEquals(3218L, read.products.single().totalPriceKurus)
+        assertTrue(read.products.single().confidenceWarning)
+    }
+
+    @Test fun unlabelledNumberInProductNameIsNotStrippedByColumnReader() {
+        val read = analyze(listOf(
+            row("Kola", 0), row("2", 0, 145), row("35,00", 0, 280),
+            row("TOPLAM", 1), row("35,00", 1, 280),
+        ))
+        assertEquals("Kola 2", read.products.single().name)
+        assertEquals(3500L, read.products.single().totalPriceKurus)
+    }
+
+    @Test fun paddedRepeatedTaxColumnDoesNotPolluteNamesOrChangePrices() {
+        val read = analyze(listOf(
+            row("Kola 2", 0), row("020", 0, 145), row("*35,00", 0, 280),
+            row("Ayran", 1), row("008", 1, 145), row("*10,00", 1, 280),
+            row("TOPLAM", 2), row("45,00", 2, 280),
+        ))
+        assertEquals(listOf("Kola 2", "Ayran"), read.products.map { it.name })
+        assertEquals(listOf(3500L, 1000L), read.products.map { it.totalPriceKurus })
+    }
+
     private fun scan(vararg values: String) =
         analyze(listOf(row("Örnek işletme", 0)) + values.mapIndexed { i, value -> row(value, i + 1) })
 
