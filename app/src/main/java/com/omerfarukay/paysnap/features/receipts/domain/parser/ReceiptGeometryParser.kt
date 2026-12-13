@@ -28,6 +28,17 @@ data class ClusteredRow(
 
 object ReceiptGeometryParser {
 
+    private val printedQuantityUnit = Regex(
+        """^(\d{1,2})(?:[.,]0{1,3})?\s*(?:ADT\.?|ADET|PCS)\s*[xX×]\s*([*₺]?\s*[0-9]+[.,][0-9]{2})(?:\s*(?:TL|TRY|₺))?$""",
+        RegexOption.IGNORE_CASE,
+    )
+
+    private val abbreviatedSubtotal = Regex(
+        """^ARA\s+TOP(?:LAM)?[.:]?\s+[*₺]?\s*\d+[.,]\d{2}(?:\s*(?:TL|TRY|₺))?$""",
+    )
+    private val itemDiscountHeading = Regex("""^URUN INDIRIMLERI\s*:?$""")
+    private val signedItemDiscount = Regex("""^(.+?)\s+([*₺]?\d+[.,]\d{2})\s*-\s*D$""", RegexOption.IGNORE_CASE)
+
     private const val MAX_REASONABLE_PRICE_KURUS = 100_000_00L // 100.000 TL üzeri şüpheli
     private const val LOW_MLKIT_CONFIDENCE_THRESHOLD = 0.55f
     private const val MAX_DE_ROTATE_SKEW_DEGREES = 45.0f
@@ -124,7 +135,8 @@ object ReceiptGeometryParser {
 
         val itemStart = tableHeader + 1
         val summaryRows = clusteredRows.subList(itemStart.coerceAtMost(upperLimit), upperLimit)
-        val subtotalIndex = summaryRows.indexOfFirst(::hasSubtotal)
+        val scopedSubtotal = scopedDiscountSubtotal(summaryRows)
+        val subtotalIndex = summaryRows.indexOfFirst(::hasSubtotal).takeIf { it >= 0 } ?: scopedSubtotal
         val adjustmentRows = summaryRows.withIndex().filter { (index, row) ->
             isSummaryAdjustment(summaryRows, index, subtotalIndex)
         }
@@ -132,6 +144,10 @@ object ReceiptGeometryParser {
             val text = buildRowTextForItemExtraction(row, thetaDeg, pivotX, pivotY)
             extractProductPrice(row, text, thetaDeg, pivotX, pivotY, amountHeading = null) == null
         }
+        val unresolvedScopedDiscount = scopedSubtotal >= 0 &&
+            summaryRows.drop(scopedSubtotal + 2).takeWhile { !ReceiptRowLabels.isTax(it.rowText) }
+                .any { signedItemDiscount.matches(normalizeRowForPriceExtraction(it.rowText)) &&
+                    signedStoreDiscount(it, items) == null }
         val subtotal = summaryRows.getOrNull(subtotalIndex)?.let { extractPriceFromRow(it.rowText)?.kurus }
         val subtotalContradicted = if (subtotal != null) {
             val beforeSubtotal = if (adjustmentRows.any { it.index > subtotalIndex }) {
@@ -158,7 +174,7 @@ object ReceiptGeometryParser {
             items = items,
             detectedTotalKurus = detectedTotalKurus,
             rawOcrText = ocrResult.fullText.ifBlank { null },
-            requiresOcrReview = ocrResult.requiresReview || unresolvedAdjustments > 0 || competingTotals || uncertainTotal ||
+            requiresOcrReview = ocrResult.requiresReview || unresolvedScopedDiscount || unresolvedAdjustments > 0 || competingTotals || uncertainTotal ||
                 subtotalContradicted || unpricedProducts > 0 || items.any { it.confidenceWarning },
         )
         return ReceiptRead(
@@ -315,9 +331,11 @@ object ReceiptGeometryParser {
         val items = mutableListOf<ReceiptItem>()
         var i = tableHeader + 1
         var inSummary = false
+        var previousItemRow = -1
         val safeUpper = upperLimit.coerceIn(0, clusteredRows.size)
         val bodyRows = clusteredRows.subList(i.coerceAtMost(safeUpper), safeUpper)
-        val subtotalIndex = bodyRows.indexOfFirst(::hasSubtotal)
+        val scopedSubtotal = scopedDiscountSubtotal(bodyRows)
+        val subtotalIndex = bodyRows.indexOfFirst(::hasSubtotal).takeIf { it >= 0 } ?: scopedSubtotal
         val header = clusteredRows.getOrNull(tableHeader)
         val amountHeading = header?.headingBox(ReceiptRowLabels::isAmountHeading)
         val quantityHeading = header?.headingBox(ReceiptRowLabels::isQuantityHeading)
@@ -335,7 +353,8 @@ object ReceiptGeometryParser {
             val currentRow = clusteredRows[i]
             val rawRowText = currentRow.rowText.trim()
 
-            if (hasSubtotal(currentRow)) {
+            val bodyRow = i - tableHeader - 1
+            if (hasSubtotal(currentRow) || bodyRow == scopedSubtotal) {
                 inSummary = true
                 i++
                 continue
@@ -343,7 +362,10 @@ object ReceiptGeometryParser {
             val damagedDiscount = inSummary && currentRow.boxes.size > 1 &&
                 ReceiptRowLabels.isNearDiscountLabel(currentRow.boxes.first().text) &&
                 extractPriceFromRow(currentRow.boxes.last().text, requirePriceSuffix = true)?.kurus?.let { it < 0 } == true
-            val summaryDiscount = damagedDiscount || (ReceiptRowLabels.isDiscount(rawRowText) ||
+            val scopedDiscount = if (scopedSubtotal >= 0 && bodyRow >= scopedSubtotal + 2 &&
+                bodyRows.subList(scopedSubtotal + 2, bodyRow).none { ReceiptRowLabels.isTax(it.rowText) }
+            ) signedStoreDiscount(currentRow, items) else null
+            val summaryDiscount = scopedDiscount != null || damagedDiscount || (ReceiptRowLabels.isDiscount(rawRowText) ||
                 currentRow.boxes.any { ReceiptRowLabels.isDiscount(it.text) }) &&
                 isSummaryAdjustment(bodyRows, i - tableHeader - 1, subtotalIndex)
             val summaryFee = inSummary && ReceiptRowLabels.isFee(rawRowText)
@@ -374,7 +396,9 @@ object ReceiptGeometryParser {
                 productCells.getOrNull(i - tableHeader - 1).orEmpty()
             } else emptyList()
             val positioned = positionedProduct(cells, quantityColumn, unitPriceHeading, taxColumns)
-            val priceResult = if (directQtyName.explicitTotalKurus != null) {
+            val priceResult = if (scopedDiscount != null) {
+                ExtractedPrice(scopedDiscount.amount, scopedDiscount.token, false)
+            } else if (directQtyName.explicitTotalKurus != null) {
                 ExtractedPrice(directQtyName.explicitTotalKurus, "", directQtyName.explicitTotalNeedsReview)
             } else {
                 positioned?.price ?: extractProductPrice(currentRow, rowText, thetaDeg, pivotX, pivotY, amountHeading)
@@ -382,6 +406,7 @@ object ReceiptGeometryParser {
 
             if (priceResult != null) {
                 val qtyName = when {
+                    scopedDiscount != null -> QuantityNameResult(1, scopedDiscount.name)
                     directQtyName.explicitTotalKurus != null -> directQtyName
                     positioned != null -> positioned.product
                     else -> {
@@ -406,7 +431,7 @@ object ReceiptGeometryParser {
                     val isShortAmbiguousName = qtyName.name.length <= 2 &&
                         !ReceiptTextTokenizer.isKnownShortItemName(qtyName.name)
 
-                    val hasUncertainty = damagedDiscount || priceResult.correctionApplied ||
+                    val hasUncertainty = scopedDiscount != null || damagedDiscount || priceResult.correctionApplied ||
                         (summaryDiscount && printedPrice > 0 && !inSummary) ||
                         ReceiptRowLabels.hasAmbiguousQuantity(rowText) ||
                         positioned?.requiresReview == true ||
@@ -417,6 +442,21 @@ object ReceiptGeometryParser {
                         isLowOcrConfidence ||
                         isShortAmbiguousName
 
+                    val printedQuantity = if (!inSummary && !summaryDiscount && !priceResult.correctionApplied &&
+                        directQtyName.explicitTotalKurus == null &&
+                        !ReceiptRowLabels.hasExplicitQuantity(rowText)
+                    ) printedQuantityBefore(clusteredRows, i, tableHeader + 1) else null
+                    val linkedQuantity = printedQuantity?.takeIf { detail ->
+                        (qtyName.quantity == 1 || qtyName.quantity == detail.count) &&
+                            finalPrice >= 0L && finalPrice % detail.count == 0L &&
+                            finalPrice / detail.count == detail.unitPrice &&
+                            (previousItemRow != i - 1 || items.lastOrNull()?.totalPriceKurus == detail.unitPrice)
+                    }
+                    if (linkedQuantity != null && previousItemRow == i - 1) {
+                        items.removeAt(items.lastIndex)
+                    }
+                    previousItemRow = i
+                    val selectedQuantity = linkedQuantity?.count ?: qtyName.quantity
                     val continuation = if (!inSummary && !summaryDiscount && i + 1 < safeUpper) {
                         wrappedName(currentRow, clusteredRows[i + 1], amountHeading)
                     } else {
@@ -425,9 +465,9 @@ object ReceiptGeometryParser {
                     items.add(
                         ReceiptItem(
                             name = listOfNotNull(qtyName.name, continuation).joinToString(" "),
-                            quantity = qtyName.quantity,
+                            quantity = selectedQuantity,
                             totalPriceKurus = finalPrice,
-                            confidenceWarning = hasUncertainty
+                            confidenceWarning = hasUncertainty || printedQuantity != null && linkedQuantity == null
                         )
                     )
                     if (continuation != null) i++
@@ -476,6 +516,7 @@ object ReceiptGeometryParser {
                                             confidenceWarning = true // Multi-line birleştirme uyarısı
                                         )
                                     )
+                                    previousItemRow = i + 1
                                     i += 2
                                     continue
                                 }
@@ -487,6 +528,50 @@ object ReceiptGeometryParser {
             }
         }
         return items
+    }
+
+
+    private data class PrintedQuantity(val count: Int, val unitPrice: Long)
+
+    private fun printedQuantityBefore(rows: List<ClusteredRow>, index: Int, first: Int): PrintedQuantity? {
+        if (index <= first) return null
+        val detail = rows[index - 1]
+        val product = rows[index]
+        val match = printedQuantityUnit.matchEntire(detail.rowText.trim()) ?: return null
+        val count = match.groupValues[1].toInt().takeIf { it in 2..99 } ?: return null
+        val unit = ReceiptTextTokenizer.parsePriceKurus(match.groupValues[2])?.takeUnless { it.correctionApplied }
+            ?.kurus?.takeIf { it >= 0 } ?: return null
+        val detailBox = detail.boxes.firstOrNull()?.box ?: return null
+        val productBox = product.boxes.firstOrNull()?.box ?: return null
+        val height = max(detailBox.height, productBox.height).toFloat()
+        if (height < 1f || product.meanCenterY - detail.meanCenterY !in (height * 0.35f)..(height * 2.8f) ||
+            abs(detailBox.left - productBox.left) > height * 3f) return null
+        return PrintedQuantity(count, unit)
+    }
+
+    private fun scopedDiscountSubtotal(rows: List<ClusteredRow>): Int {
+        return (0 until rows.lastIndex).firstOrNull { index ->
+            val subtotal = ReceiptTextTokenizer.normalizeForComparison(rows[index].rowText).trim()
+            val heading = ReceiptTextTokenizer.normalizeForComparison(rows[index + 1].rowText).trim()
+            abbreviatedSubtotal.matches(subtotal) && itemDiscountHeading.matches(heading) &&
+                neighboringRows(rows[index], rows[index + 1])
+        } ?: -1
+    }
+
+    private data class StoreDiscount(val name: String, val token: String, val amount: Long)
+
+    private fun signedStoreDiscount(row: ClusteredRow, products: List<ReceiptItem>): StoreDiscount? {
+        val text = normalizeRowForPriceExtraction(row.rowText)
+        val match = signedItemDiscount.matchEntire(text) ?: return null
+        val name = match.groupValues[1].trim()
+        val normalized = ReceiptTextTokenizer.normalizeForComparison(name)
+        val attached = products.count {
+            it.totalPriceKurus >= 0 && ReceiptTextTokenizer.normalizeForComparison(it.name) == normalized
+        }
+        if (attached != 1) return null
+        val price = ReceiptTextTokenizer.parsePriceKurus(match.groupValues[2]) ?: return null
+        if (price.correctionApplied || price.kurus <= 0) return null
+        return StoreDiscount("Ürün indirimi · $name", match.groupValues[2], price.kurus)
     }
 
     private fun wrappedName(pricedRow: ClusteredRow, nextRow: ClusteredRow, amountHeading: OcrBox?): String? {
