@@ -231,6 +231,7 @@ object ImageUtils {
         ocrWidth: Int,
         ocrHeight: Int,
         region: OcrBox,
+        requireDetailGain: Boolean = true,
     ): Bitmap? {
         if (ocrWidth <= 0 || ocrHeight <= 0 || region.width <= 0 || region.height <= 0) return null
         val resolver = context.contentResolver
@@ -249,7 +250,9 @@ object ImageUtils {
                     }
                     val upright = RectF(0f, 0f, decoder.width.toFloat(), decoder.height.toFloat())
                     orientationMatrix.mapRect(upright)
-                    if (upright.width() < ocrWidth * 1.2f || upright.height() < ocrHeight * 1.2f) return null
+                    if (requireDetailGain && (upright.width() < ocrWidth * 1.2f || upright.height() < ocrHeight * 1.2f)) {
+                        return null
+                    }
                     val xs = upright.width() / ocrWidth
                     val ys = upright.height() / ocrHeight
                     val requested = RectF(

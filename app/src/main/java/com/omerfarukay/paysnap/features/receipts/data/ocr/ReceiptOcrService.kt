@@ -310,6 +310,27 @@ class ReceiptOcrService : Closeable {
         }
     }
 
+    /** A single opt-in crop. The existing mapper restores the original receipt coordinates. */
+    internal suspend fun readPreviewBand(
+        context: Context,
+        uri: Uri,
+        primary: OcrResult,
+        band: OcrBox,
+    ): OcrResult? = withContext(Dispatchers.IO) {
+        optionalPass(SystemClock.elapsedRealtime() + 1_800L) {
+            val withBlocks = if (primary.blocks.isEmpty()) {
+                primary.copy(blocks = primary.lines.map { OcrBlock(it.text, listOf(it), it.box) })
+            } else {
+                primary
+            }
+            val cropped = ImageUtils.readOriginalOcrRegion(
+                context, uri, primary.imageWidth, primary.imageHeight, band, requireDetailGain = false,
+            )
+                ?: return@optionalPass null
+            readCrop(cropped, withBlocks, band, ReceiptRegion.PRODUCTS)
+        }
+    }
+
     private suspend fun retryRegion(
         context: Context,
         uri: Uri,
@@ -321,6 +342,10 @@ class ReceiptOcrService : Closeable {
         if (region.width == bitmap.width && region.height == bitmap.height) return base
         val crop = ImageUtils.readOriginalOcrRegion(context, uri, bitmap.width, bitmap.height, region)
             ?: Bitmap.createBitmap(bitmap, region.left, region.top, region.width, region.height)
+        return readCrop(crop, base, region, kind)
+    }
+
+    private suspend fun readCrop(crop: Bitmap, base: OcrResult, region: OcrBox, kind: ReceiptRegion): OcrResult {
         var input: Bitmap? = null
         try {
             val area = crop.width.toLong() * crop.height

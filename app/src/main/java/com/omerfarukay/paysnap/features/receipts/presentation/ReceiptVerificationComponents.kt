@@ -66,7 +66,6 @@ import com.omerfarukay.paysnap.features.receipts.domain.editor.PriceInputValidat
 import com.omerfarukay.paysnap.features.receipts.domain.editor.ReceiptEditorState
 import com.omerfarukay.paysnap.features.receipts.domain.model.ReceiptItem
 import com.omerfarukay.paysnap.features.receipts.domain.model.productCount
-import java.util.Locale
 
 @Composable
 internal fun ReceiptAiRepairButton(
@@ -460,8 +459,8 @@ fun EditReceiptItemDialog(
     var name by remember { mutableStateOf(initialItem?.name ?: "") }
     var quantity by remember { mutableIntStateOf(initialItem?.quantity ?: 1) }
     var priceText by remember {
-        val initialLira = initialItem?.let { it.totalPriceKurus / 100.0 }
-        mutableStateOf(if (initialLira != null) String.format(Locale.US, "%.2f", initialLira) else "")
+        val initialLira = initialItem?.let { java.math.BigDecimal.valueOf(it.totalPriceKurus, 2).toPlainString() }
+        mutableStateOf(initialLira.orEmpty())
     }
 
     val priceValidation = remember(priceText) { PriceInputValidator.validate(priceText) }
@@ -605,8 +604,8 @@ fun SetDetectedTotalDialog(
 ) {
     val colors = DenkThemeTokens.colors
     var totalText by remember {
-        val initialLira = initialTotalKurus?.let { it / 100.0 }
-        mutableStateOf(if (initialLira != null) String.format(Locale.US, "%.2f", initialLira) else "")
+        val initialLira = initialTotalKurus?.let { java.math.BigDecimal.valueOf(it, 2).toPlainString() }
+        mutableStateOf(initialLira.orEmpty())
     }
     val priceValidation = remember(totalText) {
         PriceInputValidator.validate(totalText, allowNegative = false)
@@ -631,6 +630,7 @@ fun SetDetectedTotalDialog(
                     style = AppTypography.BodyMedium.copy(color = colors.textSecondary),
                 )
                 Spacer(Modifier.height(12.dp))
+                Text(stringResource(R.string.receipt_pilot_total_absence), style = AppTypography.BodySmall)
                 OutlinedTextField(
                     value = totalText,
                     onValueChange = { totalText = it },

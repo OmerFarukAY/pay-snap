@@ -59,9 +59,10 @@ class GeminiReceiptServiceImpl(
         .build(),
     private val apiKeyProvider: () -> String = { BuildConfig.GEMINI_API_KEY },
     private val endpointUrl: String = GeminiConfig.generateContentEndpoint,
+    private val cloudEnabled: Boolean = !BuildConfig.DENK_PERSONAL_PILOT,
 ) : ReceiptAiService {
 
-    override val isConfigured: Boolean get() = apiKeyProvider().isNotBlank()
+    override val isConfigured: Boolean get() = cloudEnabled && apiKeyProvider().isNotBlank()
 
     private val jsonMediaType = "application/json; charset=utf-8".toMediaType()
 
@@ -69,6 +70,7 @@ class GeminiReceiptServiceImpl(
         imageBytes: ByteArray?,
         rawOcrText: String
     ): Result<AiCorrectionResult> {
+        if (!cloudEnabled) return Result.failure(ReceiptAiFailure(Reason.NOT_CONFIGURED))
         if (!consentManager.isConsented()) {
             return Result.failure(SecurityException("Cloud AI consent is required."))
         }
@@ -102,6 +104,7 @@ class GeminiReceiptServiceImpl(
         totalKurus: Long,
         merchantName: String?
     ): Result<String> {
+        if (!cloudEnabled) return Result.failure(ReceiptAiFailure(Reason.NOT_CONFIGURED))
         if (!consentManager.isConsented()) {
             return Result.failure(SecurityException("Cloud AI consent is required."))
         }

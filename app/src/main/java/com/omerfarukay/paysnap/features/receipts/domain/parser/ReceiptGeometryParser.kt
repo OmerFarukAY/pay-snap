@@ -39,6 +39,10 @@ object ReceiptGeometryParser {
     private val itemDiscountHeading = Regex("""^URUN INDIRIMLERI\s*:?$""")
     private val signedItemDiscount = Regex("""^(.+?)\s+([*₺]?\d+[.,]\d{2})\s*-\s*D$""", RegexOption.IGNORE_CASE)
 
+    private const val labVariation = 3
+    private val usePrintedQuantities: Boolean get() = labVariation and 1 != 0
+    private val useScopedDiscounts: Boolean get() = labVariation and 2 != 0
+
     private const val MAX_REASONABLE_PRICE_KURUS = 100_000_00L // 100.000 TL üzeri şüpheli
     private const val LOW_MLKIT_CONFIDENCE_THRESHOLD = 0.55f
     private const val MAX_DE_ROTATE_SKEW_DEGREES = 45.0f
@@ -78,7 +82,7 @@ object ReceiptGeometryParser {
      */
     fun parse(ocrResult: OcrResult): ParsedReceipt = inspect(ocrResult).parsed
 
-    internal fun inspect(ocrResult: OcrResult): ReceiptRead {
+    internal fun inspect(ocrResult: OcrResult, trace: LabTrace? = null): ReceiptRead {
         if (ocrResult.lines.isEmpty()) {
             return ReceiptRead(ocrResult, ParsedReceipt(requiresOcrReview = true))
         }
@@ -123,6 +127,21 @@ object ReceiptGeometryParser {
 
         // 4. Aşama: Ürün Satırlarının Ayrıştırılması ve Multi-line Birleştirme
         val upperLimit = if (totalRowIndex != -1) totalRowIndex else footerCutoff
+        trace?.let { log ->
+            log.header = tableHeader
+            log.upper = upperLimit
+            clusteredRows.forEachIndexed { id, row ->
+                val words = labWords(row, thetaDeg, pivotX, pivotY)
+                log.rows += LabRow(id, words, labAmounts(words),
+                    when {
+                        id <= tableHeader -> "before_table"
+                        id >= upperLimit -> "summary_or_beyond"
+                        hasSubtotal(row) -> "subtotal"
+                        ReceiptRowLabels.isNonProduct(row.rowText) -> "non_product_role"
+                        else -> "body"
+                    })
+            }
+        }
         val items = extractItems(
             clusteredRows = clusteredRows,
             tableHeader = tableHeader,
@@ -130,12 +149,13 @@ object ReceiptGeometryParser {
             merchantName = merchantName,
             thetaDeg = thetaDeg,
             pivotX = pivotX,
-            pivotY = pivotY
+            pivotY = pivotY,
+            trace = trace,
         )
 
         val itemStart = tableHeader + 1
         val summaryRows = clusteredRows.subList(itemStart.coerceAtMost(upperLimit), upperLimit)
-        val scopedSubtotal = scopedDiscountSubtotal(summaryRows)
+        val scopedSubtotal = if (useScopedDiscounts) scopedDiscountSubtotal(summaryRows) else -1
         val subtotalIndex = summaryRows.indexOfFirst(::hasSubtotal).takeIf { it >= 0 } ?: scopedSubtotal
         val adjustmentRows = summaryRows.withIndex().filter { (index, row) ->
             isSummaryAdjustment(summaryRows, index, subtotalIndex)
@@ -326,15 +346,17 @@ object ReceiptGeometryParser {
         merchantName: String?,
         thetaDeg: Float,
         pivotX: Float,
-        pivotY: Float
+        pivotY: Float,
+        trace: LabTrace? = null,
     ): List<ReceiptItem> {
         val items = mutableListOf<ReceiptItem>()
         var i = tableHeader + 1
         var inSummary = false
         var previousItemRow = -1
+        val claimedNameRows = mutableSetOf<Int>()
         val safeUpper = upperLimit.coerceIn(0, clusteredRows.size)
         val bodyRows = clusteredRows.subList(i.coerceAtMost(safeUpper), safeUpper)
-        val scopedSubtotal = scopedDiscountSubtotal(bodyRows)
+        val scopedSubtotal = if (useScopedDiscounts) scopedDiscountSubtotal(bodyRows) else -1
         val subtotalIndex = bodyRows.indexOfFirst(::hasSubtotal).takeIf { it >= 0 } ?: scopedSubtotal
         val header = clusteredRows.getOrNull(tableHeader)
         val amountHeading = header?.headingBox(ReceiptRowLabels::isAmountHeading)
@@ -355,6 +377,7 @@ object ReceiptGeometryParser {
 
             val bodyRow = i - tableHeader - 1
             if (hasSubtotal(currentRow) || bodyRow == scopedSubtotal) {
+                trace?.rows?.getOrNull(i)?.decision = "subtotal"
                 inSummary = true
                 i++
                 continue
@@ -377,12 +400,14 @@ object ReceiptGeometryParser {
                 )) ||
                 ReceiptTextTokenizer.isTotalLine(rawRowText)
             ) {
+                trace?.rows?.getOrNull(i)?.decision = "role_or_summary_rejected"
                 i++
                 continue
             }
 
             // İşletme adı olarak seçilen başlık satırını ürün olarak işleme
             if (merchantName != null && ReceiptRowLabels.cleanName(rawRowText).equals(merchantName, ignoreCase = true)) {
+                trace?.rows?.getOrNull(i)?.decision = "merchant_rejected"
                 i++
                 continue
             }
@@ -405,7 +430,7 @@ object ReceiptGeometryParser {
             }
 
             if (priceResult != null) {
-                val qtyName = when {
+                val value = when {
                     scopedDiscount != null -> QuantityNameResult(1, scopedDiscount.name)
                     directQtyName.explicitTotalKurus != null -> directQtyName
                     positioned != null -> positioned.product
@@ -415,6 +440,14 @@ object ReceiptGeometryParser {
                     }
                 }
 
+                val labRow = trace?.rows?.get(i)
+                val anchor = labAnchor(labRow, priceResult)
+                val change = if (trace?.candidateA == true && !inSummary && !summaryDiscount && anchor != null && labRow != null) {
+                    labLinkName(labRow, anchor, trace.rows.getOrNull(i - 1)?.takeIf {
+                        it.id > tableHeader && it.id !in claimedNameRows && it.decision == "no_price"
+                    }, value, currentRow, positioned != null, directQtyName.explicitTotalKurus != null)
+                } else null
+                val qtyName = if (change == null) value else value.copy(name = change.name)
                 val hasEnoughLetters = qtyName.name.count { it.isLetter() } >= 2 ||
                     ReceiptTextTokenizer.isKnownShortItemName(qtyName.name)
                 if (qtyName.name.length >= 2 && hasEnoughLetters) {
@@ -442,7 +475,7 @@ object ReceiptGeometryParser {
                         isLowOcrConfidence ||
                         isShortAmbiguousName
 
-                    val printedQuantity = if (!inSummary && !summaryDiscount && !priceResult.correctionApplied &&
+                    val printedQuantity = if (usePrintedQuantities && !inSummary && !summaryDiscount && !priceResult.correctionApplied &&
                         directQtyName.explicitTotalKurus == null &&
                         !ReceiptRowLabels.hasExplicitQuantity(rowText)
                     ) printedQuantityBefore(clusteredRows, i, tableHeader + 1) else null
@@ -454,6 +487,8 @@ object ReceiptGeometryParser {
                     }
                     if (linkedQuantity != null && previousItemRow == i - 1) {
                         items.removeAt(items.lastIndex)
+                        trace?.products?.removeLastOrNull()
+                        trace?.rows?.getOrNull(i - 1)?.decision = "linked_quantity_and_unit"
                     }
                     previousItemRow = i
                     val selectedQuantity = linkedQuantity?.count ?: qtyName.quantity
@@ -462,18 +497,25 @@ object ReceiptGeometryParser {
                     } else {
                         null
                     }
-                    items.add(
-                        ReceiptItem(
-                            name = listOfNotNull(qtyName.name, continuation).joinToString(" "),
-                            quantity = selectedQuantity,
-                            totalPriceKurus = finalPrice,
-                            confidenceWarning = hasUncertainty || printedQuantity != null && linkedQuantity == null
-                        )
-                    )
-                    if (continuation != null) i++
+                    val name = listOfNotNull(qtyName.name, continuation).joinToString(" ")
+                    trace?.products?.add(LabProduct(items.size, i, anchor, change?.priorRow,
+                        i.plus(1).takeIf { continuation != null }, change?.reason ?: if (linkedQuantity != null) "linked_printed_quantity" else "original", summaryDiscount))
+                    trace?.rows?.getOrNull(i)?.decision = if (summaryDiscount) "selected_adjustment" else "selected"
+                    claimedNameRows += i
+                    change?.priorRow?.let { claimedNameRows += it }
+                    items.add(ReceiptItem(name = name, quantity = selectedQuantity,
+                        totalPriceKurus = finalPrice, confidenceWarning = hasUncertainty || printedQuantity != null && linkedQuantity == null))
+                    if (continuation != null) {
+                        trace?.rows?.getOrNull(i + 1)?.decision = "following_name_used"
+                        claimedNameRows += i + 1
+                        i++
+                    }
+                } else {
+                    trace?.rows?.getOrNull(i)?.decision = "unusable_name"
                 }
                 i++
             } else {
+                trace?.rows?.getOrNull(i)?.decision = "no_price"
                 // Fiyat bu satırda YOK. Çok satırlı ürün (multi-line item) kontrolü:
                 if (!inSummary && i + 1 < safeUpper) {
                     val nextRow = clusteredRows[i + 1]
@@ -508,6 +550,21 @@ object ReceiptGeometryParser {
                                     ReceiptTextTokenizer.isKnownShortItemName(combinedName)
                                 if (combinedName.length >= 2 && hasCombinedLetters) {
                                     val mergedPrice = nextQtyName.explicitTotalKurus ?: nextPriceResult.kurus
+                                    val following = trace?.rows?.getOrNull(i + 1)
+                                    val anchor = labAnchor(following, nextPriceResult)
+                                    val credible = trace?.candidateA != true || anchor == null ||
+                                        labPriorLineAligned(trace.rows[i], following!!, anchor, allowNameIndent = false)
+                                    if (!credible) {
+                                        trace?.rows?.getOrNull(i)?.decision = "adjacent_link_ambiguous"
+                                        i++
+                                        continue
+                                    }
+                                    trace?.products?.add(LabProduct(items.size, i + 1, anchor, i, null,
+                                        "existing_two_rows", false))
+                                    following?.decision = "selected"
+                                    trace?.rows?.getOrNull(i)?.decision = "preceding_name_used"
+                                    claimedNameRows += i
+                                    claimedNameRows += i + 1
                                     items.add(
                                         ReceiptItem(
                                             name = combinedName,
@@ -528,6 +585,97 @@ object ReceiptGeometryParser {
             }
         }
         return items
+    }
+
+    private fun labWords(row: ClusteredRow, angle: Float, px: Float, py: Float): List<LabWord> =
+        row.boxes.flatMap { line ->
+            val elements = line.elements.mapNotNull { el ->
+                el.box?.let { box ->
+                    val geom = derotateBoxOrCorners(box, el.cornerPoints, angle, px, py)
+                    LabWord(el.text.trim(), box, line.pass.name, geom.left, geom.top, geom.right, geom.bottom)
+                }
+            }.filter { it.text.isNotBlank() }
+            elements.ifEmpty {
+                val box = line.box ?: return@ifEmpty emptyList()
+                val geom = derotateBoxOrCorners(box, line.cornerPoints, angle, px, py)
+                listOf(LabWord(line.text.trim(), box, line.pass.name, geom.left, geom.top, geom.right, geom.bottom))
+            }
+        }.sortedBy { it.left }
+
+    private fun labAmounts(words: List<LabWord>): List<LabAmount> = words.indices.flatMap { from ->
+        (from..minOf(from + 2, words.lastIndex)).mapNotNull { to ->
+            val span = words.subList(from, to + 1)
+            if (span.zipWithNext().any { (a, b) -> b.left - a.right > max(a.height,b.height) * 0.85f }) {
+                return@mapNotNull null
+            }
+            val text = span.joinToString(" ") { it.text }
+            val normalized = normalizeRowForPriceExtraction(text)
+            val price = extractPriceFromRow(text, allowBareInteger = true, requirePriceSuffix = true)
+                ?: return@mapNotNull null
+            if (!normalized.removeSuffix(price.rawToken).replace(CURRENCY_EDGE_REGEX, "").isBlank() &&
+                normalized != price.rawToken && !normalized.startsWith(price.rawToken)) return@mapNotNull null
+            if (span.size > 1 && span.any { it.text.any(Char::isLetter) } &&
+                span.any { it.text.any(Char::isLetter) && !CURRENCY_MARKER.containsMatchIn(it.text) }) return@mapNotNull null
+            LabAmount(from, to, price.rawToken, price.kurus, OcrBox(
+                span.minOf { it.box.left }, span.minOf { it.box.top },span.maxOf { it.box.right },span.maxOf { it.box.bottom }
+            ), span.map { it.pass }.distinct(), price.correctionApplied)
+        }
+    }
+
+    // Provenance follows the selected token in the same OCR row. It may be absent for
+    // formatted equations or token corrections whose positions are no longer recoverable.
+    private fun labAnchor(row: LabRow?, price: ExtractedPrice): LabAmount? {
+        if (price.rawToken.isBlank()) return null
+        return row?.amounts?.filter { it.token == price.rawToken }?.maxWithOrNull(
+            compareBy<LabAmount> { it.last }.thenBy { it.first }
+        )
+    }
+
+    private fun labLinkName(row: LabRow, amount: LabAmount, prior: LabRow?,
+                            original: QuantityNameResult, geometry: ClusteredRow,
+                            alreadyPositioned: Boolean, equation: Boolean): LabName? {
+        if (equation || amount.first == 0 || original.name.isBlank()) return null
+        val before = row.words.take(amount.first)
+        val letters = before.filter { it.text.any(Char::isLetter) }
+        if (letters.isEmpty() || (row.words[amount.first].left - letters.first().left) < letters.first().height) return null
+        val explicitTaxTokens = before.withIndex().filter { (index, word) ->
+            index > 0 && ReceiptRowLabels.isMarkedTaxCell(word.text) &&
+                before.take(index).any { it.text.count(Char::isLetter) >= 2 }
+        }.map { it.index }.toSet()
+        val joined = before.filterIndexed { index, _ -> index !in explicitTaxTokens }
+            .joinToString(" ") { it.text }
+        val clean = ReceiptTextTokenizer.extractQuantityAndName(ReceiptRowLabels.cleanProductRow(joined))
+        val safeTaxRemoval = !alreadyPositioned && explicitTaxTokens.isNotEmpty() &&
+            clean.name.count(Char::isLetter) >= 2 && clean.quantity == original.quantity &&
+            before.none { it.text.contains('/') } &&
+            original.name.filter(Char::isLetter) == clean.name.filter(Char::isLetter)
+        val core = if (safeTaxRemoval) clean.name else original.name
+        val shortFragment = core.trim().split(Regex("\\s+")).size <= 2 && core.count(Char::isLetter) in 2..4
+        if (shortFragment && prior != null && labPriorLineAligned(prior, row, amount, allowNameIndent = true) &&
+            !ReceiptRowLabels.hasExplicitQuantity(geometry.rowText)) {
+            val first = ReceiptRowLabels.cleanName(prior.words.joinToString(" ") { it.text })
+            if (first.count(Char::isLetter) >= 8 && first.split(' ').size >= 2 &&
+                !ReceiptTextTokenizer.isBlacklistedHeaderOrFooter(first) && !ReceiptRowLabels.isNonProduct(first)) {
+                return LabName("$first $core", prior.id, "aligned_name_prefix")
+            }
+        }
+        return if (safeTaxRemoval && clean.name != original.name) LabName(core, null, "isolated_marked_tax") else null
+    }
+
+    private fun labPriorLineAligned(prior: LabRow, current: LabRow, amount: LabAmount,
+                                    allowNameIndent: Boolean): Boolean {
+        val p = prior.words.firstOrNull { it.text.any(Char::isLetter) } ?: return false
+        val c = current.words.firstOrNull() ?: return false
+        val amountWord = current.words[amount.first]
+        val height = max(p.height, c.height)
+        if (height <= 0f) return false
+        val delta = (c.top + c.bottom - p.top - p.bottom) / 2
+        val aligned = abs(c.left - p.left) <= height * if (allowNameIndent) 1.15f else 2.2f
+        val noPriceOnPrior = prior.amounts.none { it.value >= 0 &&
+            it.token.contains(Regex("""[.,]\d{2}""")) }
+        val crossesAmount = prior.words.last().right >= amountWord.left - height * 0.2f
+        return delta in (height * 0.55f)..(height * 1.8f) && !crossesAmount && noPriceOnPrior &&
+            (aligned || !allowNameIndent && p.left < amountWord.left - height * 3)
     }
 
 

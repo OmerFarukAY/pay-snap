@@ -584,7 +584,11 @@ fun GroupSettingsScreen(
                             }
                         }
 
-                        if (rbac.canDeleteGroup) {
+                        if (com.omerfarukay.paysnap.BuildConfig.DENK_PERSONAL_PILOT && rbac.canDeleteGroup) {
+                            Spacer(modifier = Modifier.height(10.dp))
+                            Text(stringResource(R.string.receipt_pilot_destructive_disabled), style = AppTypography.BodySmall)
+                        }
+                        if (rbac.canDeleteGroup && !com.omerfarukay.paysnap.BuildConfig.DENK_PERSONAL_PILOT) {
                             Spacer(modifier = Modifier.height(12.dp))
                             DenkCard(
                                 padding = PaddingValues(16.dp),

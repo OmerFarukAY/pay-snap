@@ -3,6 +3,7 @@ package com.omerfarukay.paysnap.features.auth.domain
 import android.content.Context
 import android.util.Log
 import com.omerfarukay.paysnap.core.errors.AppException
+import com.omerfarukay.paysnap.core.errors.PresentationSafety
 import com.omerfarukay.paysnap.features.auth.data.AuthRepository
 import com.omerfarukay.paysnap.features.groups.data.GroupRepository
 import com.omerfarukay.paysnap.features.groups.domain.GroupMember
@@ -38,6 +39,7 @@ class AccountDeletionService @Inject constructor(
     }
 
     suspend fun cleanupUserGroups(uid: String, continueOnError: Boolean = false) {
+        PresentationSafety.requireDestructiveActionAllowed()
         val blocks = analyzeOwnershipBlocks(uid)
         if (blocks.isNotEmpty()) {
             throw AppException(
@@ -79,6 +81,7 @@ class AccountDeletionService @Inject constructor(
     }
 
     suspend fun executeFullDeletion(uid: String, activityContext: Context?) {
+        PresentationSafety.requireDestructiveActionAllowed()
         // 1. Validate ownership transfer blocks BEFORE any destructive operation
         val blocks = analyzeOwnershipBlocks(uid)
         if (blocks.isNotEmpty()) {

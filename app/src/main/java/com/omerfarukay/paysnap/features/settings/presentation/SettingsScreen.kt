@@ -661,7 +661,10 @@ fun SettingsScreen(
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
-                        text = stringResource(R.string.delete_account_subtitle),
+                        text = stringResource(
+                            if (com.omerfarukay.paysnap.BuildConfig.DENK_PERSONAL_PILOT) R.string.receipt_pilot_destructive_disabled
+                            else R.string.delete_account_subtitle,
+                        ),
                         style = AppTypography.BodySmall.copy(
                             color = colors.textPrimary.copy(alpha = 0.6f),
                         ),
@@ -672,7 +675,8 @@ fun SettingsScreen(
                         variant = DenkButtonVariant.DESTRUCTIVE,
                         fullWidth = true,
                         height = 42.dp,
-                        onClick = { showDeleteConfirmDialog = true },
+                        onClick = if (com.omerfarukay.paysnap.BuildConfig.DENK_PERSONAL_PILOT) null
+                        else ({ showDeleteConfirmDialog = true }),
                     )
                 }
             }

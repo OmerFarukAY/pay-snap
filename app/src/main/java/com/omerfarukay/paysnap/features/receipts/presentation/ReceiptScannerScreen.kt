@@ -40,6 +40,8 @@ import androidx.compose.material.icons.rounded.Store
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material.icons.rounded.WarningAmber
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.FilterChip
@@ -419,6 +421,19 @@ fun ReceiptScannerScreen(
                 }
             }
 
+            val success = uiState as? ReceiptScannerUiState.Success
+            val engineInfo = when {
+                success?.paddleFallback == true -> R.string.receipt_pilot_fallback
+                success?.advancedApplied == true -> R.string.receipt_pilot_advanced_used
+                success?.advancedRequested == true -> R.string.receipt_pilot_advanced_fallback
+                else -> null
+            }
+            if (engineInfo != null) {
+                Text(
+                    text = stringResource(engineInfo),
+                    style = AppTypography.BodySmall.copy(color = colors.textSecondary),
+                )
+            }
             Spacer(Modifier.height(14.dp))
 
             // Bottom Action Area
@@ -457,6 +472,53 @@ fun ReceiptScannerScreen(
                         }
                     }
                     else -> Unit
+                }
+
+                if (uiState is ReceiptScannerUiState.Processing) {
+                    TextButton(onClick = viewModel::onCancelScan) {
+                        Text(stringResource(R.string.common_cancel))
+                    }
+                } else if (BuildConfig.DENK_PRESENTATION) {
+                    var showOptions by remember { mutableStateOf(false) }
+                    Box {
+                        TextButton(onClick = { showOptions = true }) {
+                            Text(stringResource(R.string.receipt_pilot_ocr_options))
+                        }
+                        DropdownMenu(expanded = showOptions, onDismissRequest = { showOptions = false }) {
+                            if (activeUri != null && uiState is ReceiptScannerUiState.Success) {
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.receipt_pilot_mlkit)) },
+                                    onClick = {
+                                        showOptions = false
+                                        viewModel.onProcessReceiptClick()
+                                    },
+                                )
+                            }
+                            if (activeUri != null && viewModel.hasOcrPreview) {
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.receipt_pilot_advanced)) },
+                                    onClick = {
+                                        showOptions = false
+                                        viewModel.onProcessReceiptClick(useAdvanced = true)
+                                    },
+                                )
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.receipt_preview_engine)) },
+                                    onClick = {
+                                        showOptions = false
+                                        viewModel.onProcessReceiptClick(usePaddlePreview = true)
+                                    },
+                                )
+                            }
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.receipt_preview_manual)) },
+                                onClick = {
+                                    showOptions = false
+                                    onProceedToVerify(ParsedReceipt(), activeUri?.toString(), false)
+                                },
+                            )
+                        }
+                    }
                 }
 
                 Row(
@@ -826,7 +888,7 @@ internal fun ReceiptSummarySheet(
                 productCount == 0 ||
                 parsedReceipt.items.any { it.confidenceWarning }
 
-            if (needsAiRepair) {
+            if (needsAiRepair && !BuildConfig.DENK_PERSONAL_PILOT) {
                 ReceiptAiRepairButton(
                     available = aiAvailable,
                     onClick = { onRepairWithAi(parsedReceipt) },

@@ -17,6 +17,8 @@ import com.omerfarukay.paysnap.features.receipts.domain.editor.ReceiptEditorStat
 import com.omerfarukay.paysnap.features.receipts.domain.model.ConfirmedReceipt
 import com.omerfarukay.paysnap.features.receipts.domain.model.ParsedReceipt
 import com.omerfarukay.paysnap.features.receipts.domain.model.ReceiptItem
+import com.omerfarukay.paysnap.features.receipts.domain.model.ReceiptPreviewReview
+import com.omerfarukay.paysnap.features.receipts.domain.receiptsplit.ReceiptHandoffPolicy
 import dagger.hilt.android.lifecycle.HiltViewModel
 import com.omerfarukay.paysnap.features.receipts.domain.editor.ReceiptAiProposalPolicy
 import kotlinx.coroutines.CancellationException
@@ -68,6 +70,25 @@ class ReceiptVerificationViewModel @Inject constructor(
     private var inFlightAiJob: Job? = null
     private var previewBase: ReceiptEditor? = null
     private var activeSessionId: String? = null
+    private var previewReview: ReceiptPreviewReview? = null
+    private val _previewReviewedRows = MutableStateFlow<Set<String>>(emptySet())
+    internal val previewReviewedRows = _previewReviewedRows.asStateFlow()
+    private val _previewSummaryReviewed = MutableStateFlow(false)
+    internal val previewSummaryReviewed = _previewSummaryReviewed.asStateFlow()
+
+    internal fun markPreviewSummaryReviewed() {
+        if (previewReview != null) _previewSummaryReviewed.value = true
+    }
+
+    internal fun confirmedForHandoff(): ConfirmedReceipt? {
+        val review = previewReview
+        if (review != null && !review.canConfirm(
+                editor.state.items, editor.state.detectedTotalKurus,
+                _previewReviewedRows.value, _previewSummaryReviewed.value,
+            )
+        ) return null
+        return editor.toConfirmedReceipt().takeIf(ReceiptHandoffPolicy::hasValidNet)
+    }
 
     val isApiKeyAvailable: Boolean
         get() = aiService.isConfigured
@@ -77,6 +98,9 @@ class ReceiptVerificationViewModel @Inject constructor(
         cancelAiRepair()
         _aiFeedback.value = null
         activeSessionId = sessionId
+        previewReview = receipt.previewReview
+        _previewReviewedRows.value = emptySet()
+        _previewSummaryReviewed.value = false
 
         val isSameSavedSession = savedStateHandle.get<String>(KEY_SESSION_ID) == sessionId
         val savedItemsJson: String? = if (isSameSavedSession) savedStateHandle[KEY_ITEMS] else null
@@ -118,30 +142,39 @@ class ReceiptVerificationViewModel @Inject constructor(
 
     fun updateItem(item: ReceiptItem) {
         editor = editor.updateItem(item)
+        if (previewReview != null && editor.state.items.any { it.id == item.id }) {
+            _previewReviewedRows.value = _previewReviewedRows.value + item.id
+            _previewSummaryReviewed.value = false
+        }
         _editorState.value = editor.state
         persistState()
     }
 
     fun deleteItem(itemId: String) {
         editor = editor.deleteItem(itemId)
+        _previewReviewedRows.value = _previewReviewedRows.value - itemId
+        _previewSummaryReviewed.value = false
         _editorState.value = editor.state
         persistState()
     }
 
     fun undoDelete() {
         editor = editor.undoDelete()
+        _previewSummaryReviewed.value = false
         _editorState.value = editor.state
         persistState()
     }
 
     fun addItem(name: String, quantity: Int, priceKurus: Long) {
         editor = editor.addItem(name, quantity, priceKurus)
+        _previewSummaryReviewed.value = false
         _editorState.value = editor.state
         persistState()
     }
 
     fun setDetectedTotal(kurus: Long?) {
         editor = editor.setDetectedTotal(kurus)
+        _previewSummaryReviewed.value = false
         _editorState.value = editor.state
         persistState()
     }
@@ -274,6 +307,8 @@ class ReceiptVerificationViewModel @Inject constructor(
             return
         }
         editor = editor.applyAiCorrection(preview)
+        _previewReviewedRows.value = emptySet()
+        _previewSummaryReviewed.value = false
         val insight = ReceiptInsightCalculator.generateSpendingInsight(
             items = editor.state.items,
             totalKurus = editor.state.calculatedTotalKurus,
@@ -310,6 +345,8 @@ class ReceiptVerificationViewModel @Inject constructor(
 
     private fun executeUndoAi() {
         editor = editor.undoAiCorrection()
+        _previewReviewedRows.value = emptySet()
+        _previewSummaryReviewed.value = false
         _editorState.value = editor.state
         persistState()
     }

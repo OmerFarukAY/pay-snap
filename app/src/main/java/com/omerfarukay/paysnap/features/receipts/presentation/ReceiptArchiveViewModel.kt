@@ -11,6 +11,7 @@ import com.omerfarukay.paysnap.features.groups.domain.GroupModel
 import com.omerfarukay.paysnap.features.receipts.data.local.ArchivedReceiptRecord
 import com.omerfarukay.paysnap.features.receipts.data.local.ReceiptArchiveRepository
 import com.omerfarukay.paysnap.features.receipts.domain.model.ConfirmedReceipt
+import com.omerfarukay.paysnap.features.receipts.domain.receiptsplit.ReceiptHandoffPolicy
 import com.omerfarukay.paysnap.features.receipts.domain.receiptsplit.ReceiptSaveOperation
 import com.omerfarukay.paysnap.features.receipts.domain.receiptsplit.ReceiptSavePayload
 import com.omerfarukay.paysnap.features.receipts.domain.receiptsplit.ReceiptSavePhase
@@ -57,6 +58,7 @@ class ReceiptArchiveViewModel @Inject constructor(
         imageUri: String?,
     ): Boolean {
         if (scope.sessionId.isBlank() || group.id != scope.groupId) return false
+        if (!ReceiptHandoffPolicy.hasValidNet(receipt)) return false
         val key = scope.ownerGroup()
         val existing = mutableSessions.value[key]
         if (existing?.needsResume == true) return existing.scope == scope

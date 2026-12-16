@@ -1,3 +1,4 @@
+import java.security.MessageDigest
 import java.util.Properties
 
 plugins {
@@ -8,9 +9,34 @@ plugins {
     alias(libs.plugins.hilt.android)
 }
 
-if (file("google-services.json").exists()) {
+val pilotFirebase = providers.gradleProperty("denkPilotFirebase").orNull?.let { file(it) }
+val personalPilot = pilotFirebase != null
+val hasReleaseFirebase = !personalPilot && file("google-services.json").isFile
+if (personalPilot || hasReleaseFirebase) {
     apply(plugin = "com.google.gms.google-services")
     apply(plugin = "com.google.firebase.crashlytics")
+}
+if (personalPilot) {
+    val pilotConfig = requireNotNull(pilotFirebase)
+    require(pilotConfig.isFile) { "The shared pilot requires the authorized local Firebase configuration." }
+    layout.buildDirectory.set(layout.projectDirectory.dir("build-pilot"))
+    gradle.projectsEvaluated {
+        tasks.named<com.google.gms.googleservices.GoogleServicesTask>("processDebugGoogleServices").configure {
+            googleServicesJsonFiles.set(listOf(pilotConfig))
+        }
+    }
+}
+tasks.configureEach {
+    if ((personalPilot && name.startsWith("uploadCrashlytics")) ||
+        (!personalPilot && name == "processDebugGoogleServices") ||
+        (!personalPilot && name.startsWith("uploadCrashlytics") && name.endsWith("Debug"))
+    ) enabled = false
+}
+
+androidComponents {
+    beforeVariants(selector().withBuildType("release")) {
+        if (personalPilot) it.enable = false
+    }
 }
 
 android {
@@ -24,24 +50,38 @@ android {
         versionCode = 1
         versionName = "1.0.0"
 
+
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
             useSupportLibrary = true
         }
 
-        val localProps = Properties().apply {
-            val localPropsFile = rootProject.file("local.properties")
-            if (localPropsFile.exists()) {
-                localPropsFile.inputStream().use { load(it) }
-            }
-        }
-        val rawGeminiKey = localProps.getProperty("GEMINI_API_KEY")?.trim().orEmpty()
-        val escapedGeminiKey = rawGeminiKey.replace("\\", "\\\\").replace("\"", "\\\"")
-        buildConfigField("String", "GEMINI_API_KEY", "\"$escapedGeminiKey\"")
+        buildConfigField("String", "GEMINI_API_KEY", "\"\"")
+        buildConfigField("boolean", "DENK_PRESENTATION", "false")
+        buildConfigField("boolean", "DENK_PERSONAL_PILOT", "false")
+    }
+
+    if (!personalPilot) {
+        sourceSets.getByName("debug").manifest.srcFile("src/offlineLab/AndroidManifest.xml")
     }
 
     buildTypes {
+        debug {
+            ndk {
+                abiFilters.addAll(listOf("arm64-v8a", "x86_64"))
+            }
+            buildConfigField("boolean", "DENK_PRESENTATION", "true")
+            buildConfigField("boolean", "DENK_PERSONAL_PILOT", personalPilot.toString())
+        }
         release {
+            if (!personalPilot) {
+                val releaseProperties = Properties()
+                val local = rootProject.file("local.properties")
+                if (local.isFile) local.inputStream().use(releaseProperties::load)
+                val releaseKey = releaseProperties.getProperty("GEMINI_API_KEY")?.trim().orEmpty()
+                val escapedKey = releaseKey.replace("\\", "\\\\").replace("\"", "\\\"")
+                buildConfigField("String", "GEMINI_API_KEY", "\"$escapedKey\"")
+            }
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(
@@ -80,7 +120,38 @@ android {
     }
 }
 
+val pilotArtifacts = mapOf(
+    "libs/onnxruntime-android-1.23.2.aar" to "82048d1f462218adae4ba76477089ab0ba76093d84f733540066db1a8ba6b827",
+    "src/debug/assets/denk24/det.onnx" to "4d97c44a20d30a81aad087d6a396b08f786c4635742afc391f6621f5c6ae78ae",
+    "src/debug/assets/denk24/rec.onnx" to "b20bd37c168a570f583afbc8cd7925603890efbcdc000a59e22c269d160b5f5a",
+    "src/debug/assets/denk39/roles.onnx" to "f842151265ae619b6f383a95c1c0903a54aba4cdd8be5c32b167fadeca7ad0c8",
+    "src/debug/assets/denk39/relations.onnx" to "4fd55e16ea519427b0f55bc0accce7b4950035f513b2c625955b2803d7bbea0a",
+)
+val verifyPilotArtifacts by tasks.registering {
+    inputs.files(pilotArtifacts.keys.map { layout.projectDirectory.file(it) })
+    doLast {
+        for ((path, expected) in pilotArtifacts) {
+            val digest = MessageDigest.getInstance("SHA-256")
+            file(path).inputStream().buffered().use { stream ->
+                val buffer = ByteArray(64 * 1024)
+                while (true) {
+                    val bytes = stream.read(buffer)
+                    if (bytes == -1) break
+                    digest.update(buffer, 0, bytes)
+                }
+            }
+            check(digest.digest().joinToString("") { "%02x".format(it) } == expected) {
+                "Pinned pilot artifact failed verification: $path"
+            }
+        }
+    }
+}
+tasks.configureEach {
+    if (name == "preDebugBuild") dependsOn(verifyPilotArtifacts)
+}
+
 dependencies {
+    debugImplementation(files("libs/onnxruntime-android-1.23.2.aar"))
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.appcompat)
     implementation(libs.androidx.core.splashscreen)

@@ -4,7 +4,17 @@ import android.app.Application
 import android.graphics.Bitmap
 import android.net.Uri
 import java.io.File
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
@@ -21,6 +31,8 @@ import com.omerfarukay.paysnap.features.receipts.domain.ai.ReceiptAiService
 import com.omerfarukay.paysnap.features.receipts.domain.ai.model.AiCorrectionResult
 import com.omerfarukay.paysnap.features.receipts.domain.model.ParsedReceipt
 import com.omerfarukay.paysnap.features.receipts.domain.model.ReceiptItem
+import com.omerfarukay.paysnap.features.receipts.domain.model.ReceiptPreviewField
+import com.omerfarukay.paysnap.features.receipts.domain.model.ReceiptPreviewReview
 import kotlinx.coroutines.CompletableDeferred
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -128,6 +140,57 @@ class ReceiptAiRepairUiTest {
         assertEquals(1, confirmations)
     }
 
+    @Test
+    fun paddlePreviewBlocksUnreviewedRowsAndMismatchedMoney() {
+        var confirmations = 0
+        val model = showVerification(
+            service = FakeAi(configured = false),
+            receipt = before.copy(previewReview = ReceiptPreviewReview(
+                rowFields = mapOf("first" to setOf(ReceiptPreviewField.PRICE)),
+                summaryFields = setOf(ReceiptPreviewField.TOTAL),
+            )),
+            onConfirm = { confirmations++ },
+        )
+        node(R.string.receipt_confirm_and_split).assertIsNotEnabled()
+        tap(R.string.receipt_preview_summary)
+        tap(R.string.receipt_preview_summary_confirm)
+        node(R.string.receipt_confirm_and_split).assertIsNotEnabled()
+        compose.runOnIdle {
+            model.updateItem(before.items.single())
+            model.markPreviewSummaryReviewed()
+        }
+        node(R.string.receipt_confirm_and_split).assertIsNotEnabled()
+        assertEquals(0, confirmations)
+        compose.runOnIdle { model.setDetectedTotal(5000L) }
+        tap(R.string.receipt_preview_summary)
+        tap(R.string.receipt_preview_summary_confirm)
+        tap(R.string.receipt_confirm_and_split)
+        assertEquals(1, confirmations)
+    }
+
+    @Test
+    fun mlKitMismatchCannotPassAndCompactConfirmationUsesTheCorrectedNet() {
+        var confirmations = 0
+        val model = showVerification(
+            service = FakeAi(configured = false),
+            compact = true,
+            onConfirm = { confirmations++ },
+        )
+        node(R.string.receipt_confirm_and_split).assertIsDisplayed().assertIsNotEnabled()
+        compose.runOnIdle { assertNull(model.confirmedForHandoff()) }
+        node(R.string.receipt_pilot_total_block).assertIsDisplayed()
+        compose.runOnIdle { model.setDetectedTotal(5000L) }
+
+        val label = app.getString(R.string.receipt_confirm_and_split)
+        val layouts = mutableListOf<TextLayoutResult>()
+        compose.onNodeWithText(label, useUnmergedTree = true)
+            .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+        assertEquals(1, layouts.size)
+        assertEquals(false, layouts.single().hasVisualOverflow)
+        tap(R.string.receipt_confirm_and_split)
+        assertEquals(1, confirmations)
+    }
+
     private fun requestAnonymizedRepair() {
         tap(R.string.receipt_repair_with_ai)
         node(R.string.receipt_ai_consent_body).assertIsDisplayed()
@@ -138,6 +201,7 @@ class ReceiptAiRepairUiTest {
         service: FakeAi,
         autoTrigger: Boolean = false,
         receipt: ParsedReceipt = before,
+        compact: Boolean = false,
         onConfirm: () -> Unit = {},
     ): ReceiptVerificationViewModel {
         val temp = File.createTempFile("synthetic-receipt", ".jpg", app.cacheDir)
@@ -150,16 +214,22 @@ class ReceiptAiRepairUiTest {
             },
         )
         compose.setContent {
-            DenkTheme(themeMode = AppThemeMode.LIGHT) {
-                ReceiptVerificationScreen(
-                    sessionId = "test-session",
-                    initialReceipt = receipt,
-                    imageUriString = Uri.fromFile(temp).toString(),
-                    autoTriggerAi = autoTrigger,
-                    onBack = {},
-                    onConfirmReceipt = { _, _ -> onConfirm() },
-                    viewModel = model,
-                )
+            val density = LocalDensity.current
+            val profile = if (compact) Density(density.density, 1.6f) else density
+            CompositionLocalProvider(LocalDensity provides profile) {
+                Box(modifier = if (compact) Modifier.width(320.dp) else Modifier) {
+                    DenkTheme(themeMode = AppThemeMode.LIGHT) {
+                        ReceiptVerificationScreen(
+                            sessionId = "test-session",
+                            initialReceipt = receipt,
+                            imageUriString = Uri.fromFile(temp).toString(),
+                            autoTriggerAi = autoTrigger,
+                            onBack = {},
+                            onConfirmReceipt = { _, _ -> onConfirm() },
+                            viewModel = model,
+                        )
+                    }
+                }
             }
         }
         return model

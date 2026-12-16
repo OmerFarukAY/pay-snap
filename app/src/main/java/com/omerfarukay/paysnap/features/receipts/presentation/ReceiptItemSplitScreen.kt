@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -405,6 +406,7 @@ internal fun ReceiptItemSplitScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .navigationBarsPadding()
+                        .imePadding()
                         .padding(horizontal = 20.dp, vertical = 14.dp),
                 ) {
                     val canRetry = saveState.phase == ReceiptSavePhase.CLOUD_UNCONFIRMED ||
@@ -413,6 +415,7 @@ internal fun ReceiptItemSplitScreen(
                     DenkButton(
                         label = stringResource(if (canRetry) R.string.common_retry else R.string.receipt_split_save_expense),
                         isLoading = isSaving,
+                        labelMaxLines = 2,
                         fullWidth = true,
                         onClick = when {
                             canRetry -> { { onSave(null) } }
@@ -429,6 +432,7 @@ internal fun ReceiptItemSplitScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
+                .consumeWindowInsets(innerPadding)
                 .imePadding()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp, vertical = 16.dp),

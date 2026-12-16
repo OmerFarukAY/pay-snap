@@ -7,12 +7,16 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import com.omerfarukay.paysnap.features.receipts.data.ocr.ReceiptOcrService
+import com.omerfarukay.paysnap.features.receipts.data.ocr.createReceiptPreviewEngine
 import com.omerfarukay.paysnap.features.receipts.domain.model.OcrResult
 import com.omerfarukay.paysnap.features.receipts.domain.model.ParsedReceipt
 import com.omerfarukay.paysnap.features.receipts.domain.parser.ReceiptGeometryParser
+import com.omerfarukay.paysnap.features.receipts.domain.parser.PaddlePreviewPolicy
+import com.omerfarukay.paysnap.features.receipts.domain.parser.ReceiptHybridLab
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -25,7 +29,13 @@ sealed interface ReceiptScannerUiState {
     data object Idle : ReceiptScannerUiState
     data class ImageSelected(val uri: Uri) : ReceiptScannerUiState
     data class Processing(val uri: Uri) : ReceiptScannerUiState
-    data class Success(val uri: Uri, val ocrResult: OcrResult) : ReceiptScannerUiState
+    data class Success(
+        val uri: Uri,
+        val ocrResult: OcrResult,
+        val paddleFallback: Boolean = false,
+        val advancedRequested: Boolean = false,
+        val advancedApplied: Boolean = false,
+    ) : ReceiptScannerUiState
     data class EmptyResult(val uri: Uri) : ReceiptScannerUiState
     data class Error(val message: String, val uri: Uri?) : ReceiptScannerUiState
 }
@@ -49,7 +59,14 @@ class ReceiptScannerViewModel @Inject constructor(
     private val _showSummarySheet = MutableStateFlow(false)
     val showSummarySheet: StateFlow<Boolean> = _showSummarySheet.asStateFlow()
 
+    private val previewEngine = createReceiptPreviewEngine(application, ocrService)
+    internal val hasOcrPreview = previewEngine != null
     private var ocrJob: Job? = null
+
+    override fun onCleared() {
+        previewEngine?.close()
+        super.onCleared()
+    }
 
     init {
         savedStateHandle.get<String>(KEY_SELECTED_URI)?.let { uriString ->
@@ -70,7 +87,7 @@ class ReceiptScannerViewModel @Inject constructor(
         _uiState.value = ReceiptScannerUiState.ImageSelected(uri)
     }
 
-    fun onProcessReceiptClick() {
+    fun onProcessReceiptClick(usePaddlePreview: Boolean = false, useAdvanced: Boolean = false) {
         if (ocrJob?.isActive == true) return
         val currentUri = when (val state = _uiState.value) {
             is ReceiptScannerUiState.ImageSelected -> state.uri
@@ -84,21 +101,50 @@ class ReceiptScannerViewModel @Inject constructor(
             return
         }
 
+        _parsedReceipt.value = null
+        _showSummarySheet.value = false
         _uiState.value = ReceiptScannerUiState.Processing(currentUri)
 
         ocrJob = viewModelScope.launch {
             try {
+                val offlineRequested = usePaddlePreview || useAdvanced
+                val preview = when {
+                    useAdvanced -> previewEngine?.readAdvanced(currentUri)
+                    usePaddlePreview -> previewEngine?.read(currentUri)
+                    else -> null
+                }
+                coroutineContext.ensureActive()
+                if (preview != null) {
+                    _parsedReceipt.value = preview.parsed
+                    _uiState.value = ReceiptScannerUiState.Success(
+                        currentUri,
+                        preview.ocr,
+                        advancedRequested = useAdvanced,
+                        advancedApplied = preview.advancedApplied,
+                    )
+                    _showSummarySheet.value = true
+                    return@launch
+                }
                 val result = ocrService.processImage(getApplication(), currentUri)
+                coroutineContext.ensureActive()
                 result.onSuccess { ocrResult ->
                     if (ocrResult.lines.isEmpty()) {
                         _parsedReceipt.value = null
                         _uiState.value = ReceiptScannerUiState.EmptyResult(currentUri)
                     } else {
                         val parsed = withContext(Dispatchers.Default) {
-                            ReceiptGeometryParser.parse(ocrResult)
+                            if (offlineRequested && hasOcrPreview) {
+                                val fallback = ReceiptHybridLab.inspect(ocrResult)
+                                PaddlePreviewPolicy.annotate(fallback, fallback.receipt)
+                            } else {
+                                ReceiptGeometryParser.parse(ocrResult)
+                            }
                         }
                         _parsedReceipt.value = parsed
-                        _uiState.value = ReceiptScannerUiState.Success(currentUri, ocrResult)
+                        coroutineContext.ensureActive()
+                        _uiState.value = ReceiptScannerUiState.Success(
+                            currentUri, ocrResult, paddleFallback = offlineRequested, advancedRequested = useAdvanced,
+                        )
                         _showSummarySheet.value = true
                     }
                 }.onFailure { error ->
@@ -117,6 +163,13 @@ class ReceiptScannerViewModel @Inject constructor(
                 }
             }
         }
+    }
+
+    fun onCancelScan() {
+        val processing = _uiState.value as? ReceiptScannerUiState.Processing ?: return
+        ocrJob?.cancel()
+        ocrJob = null
+        _uiState.value = ReceiptScannerUiState.ImageSelected(processing.uri)
     }
 
     fun onToggleOverlay(visible: Boolean) {

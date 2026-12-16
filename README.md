@@ -111,3 +111,7 @@ flowchart TD
 ```
 
 Every push and pull request to `main` is automatically verified by [`.github/workflows/android-ci.yml`](.github/workflows/android-ci.yml) (JDK 21, unit tests, Android Lint, debug APK build, and downloadable build artifacts).
+
+## Çevrimdışı ortak pilot
+
+Android Studio, model doğrulama, APK ve cihaz uyumluluğu için [ortak pilot kılavuzuna](DENK-PILOT.md) bak.

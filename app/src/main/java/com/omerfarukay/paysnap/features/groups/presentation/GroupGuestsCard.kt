@@ -93,7 +93,7 @@ internal fun GroupGuestsCard(
                         }) {
                             Icon(Icons.Rounded.Edit, stringResource(R.string.guest_edit))
                         }
-                        IconButton(enabled = !busy, onClick = { archiveTarget = guest }) {
+                        IconButton(enabled = !busy && !com.omerfarukay.paysnap.BuildConfig.DENK_PERSONAL_PILOT, onClick = { archiveTarget = guest }) {
                             Icon(Icons.Rounded.Archive, stringResource(R.string.guest_archive))
                         }
                     }

@@ -70,6 +70,7 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
+import com.omerfarukay.paysnap.BuildConfig
 import com.omerfarukay.paysnap.R
 import com.omerfarukay.paysnap.core.theme.AppHaptics
 import com.omerfarukay.paysnap.core.theme.AppTypography
@@ -81,7 +82,9 @@ import com.omerfarukay.paysnap.core.utils.ToastManager
 import com.omerfarukay.paysnap.features.receipts.domain.model.ConfirmedReceipt
 import com.omerfarukay.paysnap.features.receipts.domain.model.ParsedReceipt
 import com.omerfarukay.paysnap.features.receipts.domain.model.ReceiptItem
+import com.omerfarukay.paysnap.features.receipts.domain.model.ReceiptPreviewField
 import com.omerfarukay.paysnap.features.receipts.domain.model.productCount
+import com.omerfarukay.paysnap.features.receipts.domain.receiptsplit.ReceiptHandoffPolicy
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -129,11 +132,16 @@ fun ReceiptVerificationScreen(
     var isAddingNewItem by remember { mutableStateOf(false) }
     var isEditingTotal by remember { mutableStateOf(false) }
     var isEditingMerchant by remember { mutableStateOf(false) }
-    var showMismatchDialog by remember(sessionId) { mutableStateOf(false) }
+    var showReviewDialog by remember(sessionId) { mutableStateOf(false) }
     val requiresManualReview = initialReceipt.requiresOcrReview ||
         editorState.items.any { it.confidenceWarning }
     val hasMismatchedTotal = editorState.detectedTotalKurus != null && !editorState.isTotalMatched
     var showFullScreenImage by remember { mutableStateOf(false) }
+    var showPreviewSummary by remember(sessionId) { mutableStateOf(false) }
+    val reviewedRows by viewModel.previewReviewedRows.collectAsStateWithLifecycle()
+    val summaryReviewed by viewModel.previewSummaryReviewed.collectAsStateWithLifecycle()
+    val previewReview = initialReceipt.previewReview
+    val previewPending = previewReview?.pendingRows(editorState.items, reviewedRows).orEmpty()
 
     val deletedToastText = stringResource(R.string.common_delete)
     val undoLabel = stringResource(R.string.undo_action)
@@ -206,31 +214,34 @@ fun ReceiptVerificationScreen(
                         .navigationBarsPadding()
                         .padding(horizontal = 20.dp, vertical = 14.dp),
                 ) {
-                    val splitContractError = remember(editorState) {
-                        runCatching {
-                            com.omerfarukay.paysnap.features.receipts.domain.receiptsplit.ConfirmedReceiptSplitAdapter.adapt(
-                                viewModel.getConfirmedReceipt()
-                            )
-                        }.exceptionOrNull()?.message
+                    val validNet = remember(editorState) {
+                        ReceiptHandoffPolicy.hasValidNet(viewModel.getConfirmedReceipt())
                     }
-                    val canConfirm = editorState.items.any { it.totalPriceKurus > 0L } && splitContractError == null
-                    if (splitContractError != null && editorState.items.isNotEmpty()) {
+                    val previewCleared = previewReview?.canConfirm(
+                        editorState.items, editorState.detectedTotalKurus, reviewedRows, summaryReviewed,
+                    ) ?: true
+                    val canConfirm = validNet && previewCleared
+                    if (!validNet && editorState.items.isNotEmpty()) {
                         Text(
-                            text = splitContractError,
+                            text = stringResource(
+                                if (hasMismatchedTotal) R.string.receipt_pilot_total_block
+                                else R.string.receipt_pilot_invalid_receipt,
+                            ),
                             style = AppTypography.Caption.copy(color = colors.negativeFg),
                             modifier = Modifier.padding(bottom = 8.dp),
                         )
                     }
                     DenkButton(
                         label = stringResource(R.string.receipt_confirm_and_split),
+                        labelMaxLines = 2,
                         fullWidth = true,
                         onClick = if (canConfirm) {
                             {
                                 AppHaptics.medium(view)
-                                if (hasMismatchedTotal || requiresManualReview) {
-                                    showMismatchDialog = true
+                                if (requiresManualReview || editorState.detectedTotalKurus == null) {
+                                    showReviewDialog = true
                                 } else {
-                                    onConfirmReceipt(viewModel.getConfirmedReceipt(), currentImageUri)
+                                    viewModel.confirmedForHandoff()?.let { onConfirmReceipt(it, currentImageUri) }
                                 }
                             }
                         } else null,
@@ -277,8 +288,25 @@ fun ReceiptVerificationScreen(
                 contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
+                if (previewReview != null) {
+                    item(key = "receipt_preview_review") {
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(
+                                stringResource(R.string.receipt_preview_instruction),
+                                style = AppTypography.BodySmall.copy(color = colors.warningFg),
+                            )
+                            TextButton(onClick = { showPreviewSummary = true }) {
+                                Text(stringResource(R.string.receipt_preview_summary))
+                            }
+                            TextButton(onClick = onBack) {
+                                Text(stringResource(R.string.receipt_take_photo))
+                            }
+                        }
+                    }
+                }
+
                 // Gemini AI Controls
-                item(key = "ai_controls") {
+                if (!BuildConfig.DENK_PERSONAL_PILOT) item(key = "ai_controls") {
                     if (isAiLoading) {
                         Surface(
                             modifier = Modifier.fillMaxWidth(),
@@ -435,6 +463,13 @@ fun ReceiptVerificationScreen(
                     VerificationItemCard(
                         item = item,
                         onEdit = { editingItem = item },
+                        alternatePrice = previewReview?.alternativePrices?.get(item.id)?.minorUnits
+                            ?.takeIf { item.id in previewPending },
+                        reviewFields = if (item.id in previewPending) {
+                            previewReview?.rowFields?.get(item.id) ?: setOf(ReceiptPreviewField.PRICE)
+                        } else {
+                            emptySet()
+                        },
                         onDelete = {
                             viewModel.deleteItem(item.id)
                             ToastManager.showAction(
@@ -447,6 +482,34 @@ fun ReceiptVerificationScreen(
                 }
             }
         }
+    }
+
+    if (showPreviewSummary && previewReview != null) {
+        AlertDialog(
+            onDismissRequest = { showPreviewSummary = false },
+            title = { Text(stringResource(R.string.receipt_preview_title)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    for (field in previewReview.summaryFields + ReceiptPreviewField.TOTAL) {
+                        Text(stringResource(field.message))
+                    }
+                    Text(stringResource(
+                        R.string.receipt_mismatch_detail,
+                        editorState.formattedDetectedTotal ?: stringResource(R.string.receipt_unknown_value),
+                        editorState.formattedCalculatedTotal,
+                    ))
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    viewModel.markPreviewSummaryReviewed()
+                    showPreviewSummary = false
+                }) { Text(stringResource(R.string.receipt_preview_summary_confirm)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showPreviewSummary = false }) { Text(stringResource(R.string.common_cancel)) }
+            },
+        )
     }
 
     // Dialogs & Sheets
@@ -557,40 +620,29 @@ fun ReceiptVerificationScreen(
         )
     }
 
-    if (showMismatchDialog) {
+    if (showReviewDialog) {
         AlertDialog(
-            onDismissRequest = { showMismatchDialog = false },
+            onDismissRequest = { showReviewDialog = false },
             containerColor = colors.surface,
-            title = {
-                Text(stringResource(
-                    if (hasMismatchedTotal) R.string.receipt_mismatch_confirm_title
-                    else R.string.receipt_ocr_confirm_title,
-                ))
-            },
+            title = { Text(stringResource(R.string.receipt_ocr_confirm_title)) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (hasMismatchedTotal) {
-                        Text(stringResource(
-                            R.string.receipt_mismatch_confirm_body,
-                            editorState.formattedCalculatedTotal,
-                            editorState.formattedDetectedTotal ?: stringResource(R.string.receipt_unknown_value),
-                        ))
-                    }
-                    if (requiresManualReview) Text(stringResource(R.string.receipt_ocr_confirm_body))
-                }
+                Text(stringResource(
+                    if (editorState.detectedTotalKurus == null) R.string.receipt_pilot_missing_total_confirmation
+                    else R.string.receipt_ocr_confirm_body,
+                ))
             },
             confirmButton = {
                 Button(
                     onClick = {
-                        showMismatchDialog = false
-                        onConfirmReceipt(viewModel.getConfirmedReceipt(), currentImageUri)
+                        showReviewDialog = false
+                        viewModel.confirmedForHandoff()?.let { onConfirmReceipt(it, currentImageUri) }
                     },
                 ) {
                     Text(stringResource(R.string.common_confirm))
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showMismatchDialog = false }) {
+                TextButton(onClick = { showReviewDialog = false }) {
                     Text(stringResource(R.string.common_cancel))
                 }
             },
@@ -718,6 +770,8 @@ private fun VerificationItemCard(
     item: ReceiptItem,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
+    reviewFields: Set<ReceiptPreviewField>,
+    alternatePrice: Long?,
 ) {
     val colors = DenkThemeTokens.colors
     val colorScheme = MaterialTheme.colorScheme
@@ -776,7 +830,19 @@ private fun VerificationItemCard(
                             style = AppTypography.LabelSmall.copy(color = colors.positiveFg),
                         )
                     }
-                    if (item.confidenceWarning) {
+                    for (field in reviewFields) {
+                        Text(
+                            text = stringResource(field.message),
+                            style = AppTypography.LabelSmall.copy(color = colors.warningFg),
+                        )
+                    }
+                    if (alternatePrice != null) {
+                        Text(
+                            text = stringResource(R.string.receipt_preview_alternate_price, ReceiptItem.formatKurus(alternatePrice)),
+                            style = AppTypography.LabelSmall.copy(color = colors.warningFg),
+                        )
+                    }
+                    if (item.confidenceWarning && reviewFields.isEmpty()) {
                         Text(
                             text = stringResource(R.string.receipt_item_check),
                             style = AppTypography.LabelSmall.copy(color = colors.warningFg),

@@ -11,6 +11,7 @@ data class ParsedReceipt(
     val aiInsightNote: String? = null,
     val rawOcrText: String? = null,
     val requiresOcrReview: Boolean = false,
+    val previewReview: ReceiptPreviewReview? = null,
 ) {
     /**
      * Ayrıştırılan ürünlerin matematiksel toplamı (kuruş).

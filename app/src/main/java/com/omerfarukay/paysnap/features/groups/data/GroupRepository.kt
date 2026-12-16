@@ -7,6 +7,7 @@ import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.SetOptions
 import com.google.firebase.firestore.Source
 import com.omerfarukay.paysnap.core.errors.AppException
+import com.omerfarukay.paysnap.core.errors.PresentationSafety
 import com.omerfarukay.paysnap.di.FirebaseProvider
 import com.omerfarukay.paysnap.features.auth.domain.UserProfile
 import com.omerfarukay.paysnap.features.expenses.domain.ExpenseModel
@@ -268,6 +269,7 @@ class FirestoreGroupRepository @Inject constructor(
     }
 
     override suspend fun archiveGuest(groupId: String, guestId: String) {
+        PresentationSafety.requireDestructiveActionAllowed()
         updateGuestRoster(groupId, guestId, name = null)
     }
 
@@ -979,6 +981,7 @@ class FirestoreGroupRepository @Inject constructor(
     }
 
     override suspend fun deleteGroup(groupId: String) {
+        PresentationSafety.requireDestructiveActionAllowed()
         val firestore = firebaseProvider.requireFirestore()
         val callerUid = firebaseProvider.authOrNull?.currentUser?.uid
         try {

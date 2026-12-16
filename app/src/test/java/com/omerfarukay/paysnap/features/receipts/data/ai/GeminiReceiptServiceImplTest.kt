@@ -38,6 +38,7 @@ class GeminiReceiptServiceImplTest {
         consented: Boolean = true,
         apiKey: String = "test-api-key",
         interceptor: Interceptor? = null,
+        cloudEnabled: Boolean = true,
     ): GeminiReceiptServiceImpl {
         val clientBuilder = OkHttpClient.Builder()
         if (interceptor != null) {
@@ -49,9 +50,25 @@ class GeminiReceiptServiceImplTest {
             client = clientBuilder.build(),
             apiKeyProvider = { apiKey },
             endpointUrl = "https://example.test/generateContent",
+            cloudEnabled = cloudEnabled,
         )
     }
 
+
+    @Test
+    fun sharedPilotDoesNotCallGeminiEvenWithConsentAndConfiguredKey() = runTest {
+        var calls = 0
+        val service = createService(cloudEnabled = false, interceptor = Interceptor {
+            calls++
+            error("Shared pilot must not attempt a network call")
+        })
+        assertFalse(service.isConfigured)
+        val repair = service.repairReceipt(null, "Synthetic fixture").exceptionOrNull() as ReceiptAiFailure
+        val insight = service.generateShortInsight(emptyList(), 0L, null).exceptionOrNull() as ReceiptAiFailure
+        assertEquals(ReceiptAiFailure.Reason.NOT_CONFIGURED, repair.reason)
+        assertEquals(ReceiptAiFailure.Reason.NOT_CONFIGURED, insight.reason)
+        assertEquals(0, calls)
+    }
 
     @Test
     fun repairWithoutKeyDoesNotStartAnHttpCall() = runTest {

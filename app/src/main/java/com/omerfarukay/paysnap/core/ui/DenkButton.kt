@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -59,6 +60,7 @@ fun DenkButton(
     customIcon: (@Composable () -> Unit)? = null,
     fullWidth: Boolean = false,
     height: Dp = 48.dp,
+    labelMaxLines: Int = 1,
 ) {
     val isDark = DenkThemeTokens.colors.isDark
     val isDisabled = isLoading || onClick == null
@@ -108,14 +110,14 @@ fun DenkButton(
             .scale(scale)
             .then(if (fullWidth) Modifier.fillMaxWidth() else Modifier)
             .defaultMinSize(minHeight = height)
-            .height(height)
+            .then(if (labelMaxLines > 1) Modifier.heightIn(min = height) else Modifier.height(height))
             .semantics(mergeDescendants = true) {
                 role = Role.Button
                 contentDescription = label
             },
     ) {
         Box(
-            modifier = Modifier.padding(horizontal = 16.dp),
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = if (labelMaxLines > 1) 8.dp else 0.dp),
             contentAlignment = Alignment.Center,
         ) {
             AnimatedContent(
@@ -144,7 +146,7 @@ fun DenkButton(
                         Text(
                             text = label,
                             color = fgColor,
-                            maxLines = 1,
+                            maxLines = labelMaxLines,
                             overflow = TextOverflow.Ellipsis,
                             style = TextStyle(
                                 fontSize = 15.sp,
