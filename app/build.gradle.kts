@@ -11,8 +11,12 @@ plugins {
 
 val pilotFirebase = providers.gradleProperty("denkPilotFirebase").orNull?.let { file(it) }
 val personalPilot = pilotFirebase != null
-val hasReleaseFirebase = !personalPilot && file("google-services.json").isFile
-if (personalPilot || hasReleaseFirebase) {
+val hasLocalFirebase = !personalPilot && file("google-services.json").isFile
+val offlineLab = !personalPilot && (
+    providers.gradleProperty("denkOfflineLab").orNull?.toBooleanStrictOrNull() == true ||
+        !hasLocalFirebase
+    )
+if (personalPilot || hasLocalFirebase) {
     apply(plugin = "com.google.gms.google-services")
     apply(plugin = "com.google.firebase.crashlytics")
 }
@@ -28,8 +32,8 @@ if (personalPilot) {
 }
 tasks.configureEach {
     if ((personalPilot && name.startsWith("uploadCrashlytics")) ||
-        (!personalPilot && name == "processDebugGoogleServices") ||
-        (!personalPilot && name.startsWith("uploadCrashlytics") && name.endsWith("Debug"))
+        (offlineLab && name == "processDebugGoogleServices") ||
+        (offlineLab && name.startsWith("uploadCrashlytics") && name.endsWith("Debug"))
     ) enabled = false
 }
 
@@ -61,8 +65,16 @@ android {
         buildConfigField("boolean", "DENK_PERSONAL_PILOT", "false")
     }
 
-    if (!personalPilot) {
+    if (offlineLab) {
         sourceSets.getByName("debug").manifest.srcFile("src/offlineLab/AndroidManifest.xml")
+    }
+
+    val localGeminiKey: String = run {
+        val props = Properties()
+        val local = rootProject.file("local.properties")
+        if (local.isFile) local.inputStream().use(props::load)
+        val raw = props.getProperty("GEMINI_API_KEY")?.trim().orEmpty()
+        raw.replace("\\", "\\\\").replace("\"", "\\\"")
     }
 
     buildTypes {
@@ -70,17 +82,15 @@ android {
             ndk {
                 abiFilters.addAll(listOf("arm64-v8a", "x86_64"))
             }
+            if (!personalPilot && !offlineLab) {
+                buildConfigField("String", "GEMINI_API_KEY", "\"$localGeminiKey\"")
+            }
             buildConfigField("boolean", "DENK_PRESENTATION", "true")
             buildConfigField("boolean", "DENK_PERSONAL_PILOT", personalPilot.toString())
         }
         release {
             if (!personalPilot) {
-                val releaseProperties = Properties()
-                val local = rootProject.file("local.properties")
-                if (local.isFile) local.inputStream().use(releaseProperties::load)
-                val releaseKey = releaseProperties.getProperty("GEMINI_API_KEY")?.trim().orEmpty()
-                val escapedKey = releaseKey.replace("\\", "\\\\").replace("\"", "\\\"")
-                buildConfigField("String", "GEMINI_API_KEY", "\"$escapedKey\"")
+                buildConfigField("String", "GEMINI_API_KEY", "\"$localGeminiKey\"")
             }
             isMinifyEnabled = true
             isShrinkResources = true
