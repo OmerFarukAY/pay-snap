@@ -399,7 +399,7 @@
     <string name="qr_copy_code">Copier le code</string>
     <string name="qr_code_copied">Copié</string>
     <string name="qr_share_code">Partager</string>
-    <string name="qr_share_invite_message">Rejoins mon groupe \"%1$s\" sur Denk avec le code : %2$s</string>
+    <string name="qr_share_invite_message">Rejoins mon groupe \"%1$s\" sur Denk :\n%2$s\n\nCode d\'invitation : %3$s</string>
     <string name="qr_scan_button">Scanner un code QR</string>
     <string name="qr_scan_invalid_code">Ce code QR ne contient pas de code d\'invitation Denk valide.</string>
     <string name="qr_scan_unavailable">Impossible de lancer le scanner QR sur cet appareil.</string>

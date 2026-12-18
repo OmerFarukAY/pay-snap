@@ -30,4 +30,13 @@ class QrInvitePayloadTest {
         assertNull(QrInvitePayload.extractInviteCode("https://example.com"))
         assertNull(QrInvitePayload.extractInviteCode("paysnap://join?code=12"))
     }
+
+    @Test
+    fun extractsInviteCodeFromWebJoinUrlsAndFormatsShareUrl() {
+        val code = "DNK-7BDG6H"
+        assertEquals("https://denk.omerfarukay.com/join/$code", QrInvitePayload.shareUrl(code))
+        assertEquals(code, QrInvitePayload.extractInviteCode("https://denk.omerfarukay.com/join/$code"))
+        assertEquals(code, QrInvitePayload.extractInviteCode("https://denk.omerfarukay.com/join/${code.lowercase()}/?utm=wa"))
+        assertEquals(code, QrInvitePayload.extractInviteCode("https://paysnap-project.web.app/join?code=$code"))
+    }
 }

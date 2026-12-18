@@ -36,6 +36,19 @@
                     android:scheme="paysnap"
                     android:host="join" />
             </intent-filter>
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data
+                    android:scheme="https"
+                    android:host="denk.omerfarukay.com"
+                    android:pathPrefix="/join" />
+                <data
+                    android:scheme="https"
+                    android:host="paysnap-project.web.app"
+                    android:pathPrefix="/join" />
+            </intent-filter>
         </activity>
 
         <service

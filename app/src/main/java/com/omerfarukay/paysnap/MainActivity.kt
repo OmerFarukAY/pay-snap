@@ -18,6 +18,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.omerfarukay.paysnap.core.theme.AppThemeMode
 import com.omerfarukay.paysnap.features.auth.presentation.AuthViewModel
+import com.omerfarukay.paysnap.features.groups.domain.QrInvitePayload
 import com.omerfarukay.paysnap.widget.WidgetActions
 import dagger.hilt.android.AndroidEntryPoint
 
@@ -27,16 +28,23 @@ data class PendingWidgetCommand(
     val nonce: Long = System.nanoTime(),
 )
 
+data class PendingInviteCommand(
+    val inviteCode: String,
+    val nonce: Long = System.nanoTime(),
+)
+
 @AndroidEntryPoint
 class MainActivity : AppCompatActivity() {
 
     private val pendingWidgetCommand = mutableStateOf<PendingWidgetCommand?>(null)
+    private val pendingInviteCommand = mutableStateOf<PendingInviteCommand?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         captureWidgetCommand(intent)
+        captureInviteLink(intent)
 
         setContent {
             val authViewModel: AuthViewModel = hiltViewModel()
@@ -72,6 +80,8 @@ class MainActivity : AppCompatActivity() {
                 authViewModel = authViewModel,
                 widgetCommand = pendingWidgetCommand.value,
                 onWidgetCommandConsumed = { pendingWidgetCommand.value = null },
+                inviteCommand = pendingInviteCommand.value,
+                onInviteCommandConsumed = { pendingInviteCommand.value = null },
             )
         }
     }
@@ -80,6 +90,14 @@ class MainActivity : AppCompatActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         captureWidgetCommand(intent)
+        captureInviteLink(intent)
+    }
+
+    private fun captureInviteLink(intent: Intent?) {
+        val dataString = intent?.dataString ?: return
+        val code = QrInvitePayload.extractInviteCode(dataString) ?: return
+        pendingInviteCommand.value = PendingInviteCommand(inviteCode = code)
+        intent.data = null
     }
 
     private fun captureWidgetCommand(intent: Intent?) {

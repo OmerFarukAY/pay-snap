@@ -40,6 +40,7 @@ import com.omerfarukay.paysnap.features.groups.presentation.GroupDashboardScreen
 import com.omerfarukay.paysnap.features.groups.presentation.GroupSettingsScreen
 import com.omerfarukay.paysnap.features.groups.presentation.GroupsListScreen
 import com.omerfarukay.paysnap.features.groups.presentation.GroupsViewModel
+import com.omerfarukay.paysnap.features.groups.presentation.JoinGroupSheet
 import com.omerfarukay.paysnap.features.receipts.domain.model.ParsedReceipt
 import com.omerfarukay.paysnap.features.receipts.domain.receiptsplit.ReceiptSavePhase
 import com.omerfarukay.paysnap.features.receipts.domain.receiptsplit.ReceiptSaveScope
@@ -72,6 +73,8 @@ fun PaySnapApp(
     networkStatusViewModel: NetworkStatusViewModel = hiltViewModel(),
     widgetCommand: PendingWidgetCommand? = null,
     onWidgetCommandConsumed: () -> Unit = {},
+    inviteCommand: PendingInviteCommand? = null,
+    onInviteCommandConsumed: () -> Unit = {},
 ) {
     val authState by authViewModel.uiState.collectAsStateWithLifecycle()
     val isOnline by networkStatusViewModel.isOnline.collectAsStateWithLifecycle()
@@ -114,6 +117,8 @@ fun PaySnapApp(
                                     authViewModel = authViewModel,
                                     widgetCommand = widgetCommand,
                                     onWidgetCommandConsumed = onWidgetCommandConsumed,
+                                    inviteCommand = inviteCommand,
+                                    onInviteCommandConsumed = onInviteCommandConsumed,
                                 )
                             }
                         }
@@ -134,6 +139,8 @@ private fun AuthenticatedNavGraph(
     authViewModel: AuthViewModel,
     widgetCommand: PendingWidgetCommand? = null,
     onWidgetCommandConsumed: () -> Unit = {},
+    inviteCommand: PendingInviteCommand? = null,
+    onInviteCommandConsumed: () -> Unit = {},
     groupsViewModel: GroupsViewModel = hiltViewModel(),
     expenseViewModel: ExpenseViewModel = hiltViewModel(),
     settlementViewModel: SettlementViewModel = hiltViewModel(),
@@ -150,6 +157,14 @@ private fun AuthenticatedNavGraph(
     var editingExpense by remember { mutableStateOf<ExpenseModel?>(null) }
     var detailExpenseId by rememberSaveable { mutableStateOf<String?>(null) }
     var detailExpense by remember { mutableStateOf<ExpenseModel?>(null) }
+    var deepLinkInviteCode by rememberSaveable { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(inviteCommand?.nonce) {
+        val cmd = inviteCommand ?: return@LaunchedEffect
+        deepLinkInviteCode = cmd.inviteCode
+        onInviteCommandConsumed()
+        navController.popBackStack(AppRoutes.MAIN, inclusive = false)
+    }
 
     // Rehydrate activeGroup after process death once groups finish loading
     LaunchedEffect(activeGroupId, groupsState.groups) {
@@ -545,5 +560,19 @@ private fun AuthenticatedNavGraph(
                 LaunchedEffect(Unit) { returnToReceiptGroup() }
             }
         }
+    }
+
+    if (deepLinkInviteCode != null) {
+        JoinGroupSheet(
+            currentUser = currentUser,
+            initialInviteCode = deepLinkInviteCode,
+            onResolveInvite = { code, uid ->
+                groupsViewModel.resolveInviteAndStatus(code, uid)
+            },
+            onSubmitJoinRequest = { inviteCode, user ->
+                groupsViewModel.createJoinRequest(inviteCode, user)
+            },
+            onDismiss = { deepLinkInviteCode = null },
+        )
     }
 }

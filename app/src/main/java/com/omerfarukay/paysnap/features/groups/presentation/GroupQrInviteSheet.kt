@@ -124,10 +124,10 @@ fun GroupQrInviteSheet(
     val view = LocalView.current
 
     var isCopied by remember { mutableStateOf(false) }
-    val qrPayload = remember(inviteCode) { QrInvitePayload.encode(inviteCode) }
-    val qrBitmap = rememberQrCodeBitmap(payload = qrPayload)
+    val shareUrl = remember(inviteCode) { QrInvitePayload.shareUrl(inviteCode) }
+    val qrBitmap = rememberQrCodeBitmap(payload = shareUrl)
 
-    val shareMessage = stringResource(R.string.qr_share_invite_message, groupName, inviteCode)
+    val shareMessage = stringResource(R.string.qr_share_invite_message, groupName, shareUrl, inviteCode)
     val shareTitle = stringResource(R.string.qr_invite_title)
 
     LaunchedEffect(isCopied) {

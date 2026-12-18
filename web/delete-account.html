@@ -1,0 +1,968 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Account &amp; Data Deletion — Denk</title>
+  <meta name="description"
+    content="Public Account and Data Deletion Request page for Denk. Instructions for in-app deletion and web-based deletion request form pursuant to Google Play policies.">
+  <link rel="stylesheet" href="styles.css?v=3">
+  <link rel="icon" type="image/png" href="assets/icon.png">
+  <script src="lang.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
+</head>
+
+<body>
+  <header class="site-header">
+    <div class="container header-inner">
+      <a href="index.html" class="brand">
+        <img src="assets/logo.svg" alt="Denk Logo" class="brand-logo">
+        <span class="brand-name">Denk</span>
+      </a>
+      <div class="header-actions">
+        <ul class="nav-links">
+          <li><a href="privacy.html" class="nav-link" id="nav-privacy">Privacy Policy</a></li>
+          <li><a href="terms.html" class="nav-link" id="nav-terms">Terms of Service</a></li>
+          <li><a href="delete-account.html" class="nav-link active" id="nav-delete">Delete Account</a></li>
+        </ul>
+        <div class="lang-picker">
+          <svg class="globe-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="12" cy="12" r="10"></circle>
+            <line x1="2" y1="12" x2="22" y2="12"></line>
+            <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1 4-10z"></path>
+          </svg>
+          <select id="lang-selector" onchange="setLanguage(this.value)" aria-label="Select Language">
+            <option value="en">English</option>
+            <option value="tr">Türkçe</option>
+            <option value="es">Español</option>
+            <option value="fr">Français</option>
+            <option value="it">Italiano</option>
+          </select>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- 1. ENGLISH CONTENT -->
+    <div id="content-en" class="lang-content">
+      <section class="hero">
+        <span class="badge">User Rights &amp; Data Deletion</span>
+        <h1 class="hero-title">Account &amp; Data Deletion</h1>
+        <p class="hero-meta">Committed to User Sovereignty &bull; Developer: Ömer Faruk Ay</p>
+      </section>
+
+      <article class="content-card prose">
+        <p>At Denk, you have complete control over your personal data. You can delete your account and all associated
+          personal records at any time. We provide two methods: <strong>instant in-app deletion</strong> (recommended)
+          and a <strong>public web deletion request form</strong> if you no longer have access to the app.</p>
+
+        <h2>Option 1: Instant In-App Deletion (Recommended)</h2>
+        <p>If you have the Denk application installed on your device, you can delete your account immediately without
+          waiting for manual processing:</p>
+
+        <div class="callout callout-success">
+          <ol style="margin-bottom: 0; padding-left: 20px;">
+            <li>Open the <strong>Denk</strong> app on your device.</li>
+            <li>Tap the <strong>Settings</strong> icon on the bottom navigation bar.</li>
+            <li>Scroll to the <strong>Privacy &amp; Data</strong> section.</li>
+            <li>Tap <strong>Delete Account</strong>.</li>
+            <li>If you own groups with active members, assign ownership to another member when prompted.</li>
+            <li>Tap <strong>Confirm</strong>. Your account, personal records, and credentials are permanently purged
+              immediately.</li>
+          </ol>
+        </div>
+
+        <h2>Option 2: Web Deletion Request Form</h2>
+        <p>If you have uninstalled Denk, lost your device, or cannot access the app, submit an account deletion request
+          using the form below. Verified requests are processed within 30 days pursuant to store guidelines.</p>
+      </article>
+    </div>
+
+    <!-- 2. TURKISH CONTENT -->
+    <div id="content-tr" class="lang-content" style="display: none;">
+      <section class="hero">
+        <span class="badge">Kullanıcı Hakları &amp; Veri Silme</span>
+        <h1 class="hero-title">Hesap ve Veri Silme</h1>
+        <p class="hero-meta">Kullanıcı Veri Egemenliği &bull; Geliştirici: Ömer Faruk Ay</p>
+      </section>
+
+      <article class="content-card prose">
+        <p>Denk'te kişisel verileriniz üzerinde tam kontrol sahibisiniz. Hesabınızı ve ilişkili tüm kişisel
+          kayıtlarınızı dilediğiniz an silebilirsiniz. İki yöntem sunmaktayız: <strong>anında uygulama içi
+            silme</strong> (önerilen) ve uygulamaya erişemiyorsanız <strong>web hesap silme talep formu</strong>.</p>
+
+        <h2>Yöntem 1: Anında Uygulama İçi Silme (Önerilen)</h2>
+        <p>Cihazınızda Denk uygulaması yüklüyse, manuel onay beklemeden hesabınızı derhal silebilirsiniz:</p>
+
+        <div class="callout callout-success">
+          <ol style="margin-bottom: 0; padding-left: 20px;">
+            <li>Cihazınızda <strong>Denk</strong> uygulamasını açın.</li>
+            <li>Alt menüdeki <strong>Ayarlar</strong> sekmesine dokunun.</li>
+            <li><strong>Gizlilik ve Veri</strong> bölümüne kaydırın.</li>
+            <li><strong>Hesabı Sil</strong> butonuna dokunun.</li>
+            <li>Aktif üyesi olan bir grubun sahibiyseniz, istendiğinde sahipliği bir arkadaşınıza devredin.</li>
+            <li><strong>Onayla</strong> seçeneğine dokunun. Hesabınız ve kişisel kayıtlarınız anında kalıcı olarak
+              silinir.</li>
+          </ol>
+        </div>
+
+        <h2>Yöntem 2: Web Üzerinden Silme Talep Formu</h2>
+        <p>Denk'i sildiyseniz, cihazınızı kaybettiyseniz veya uygulamaya erişemiyorsanız, aşağıdaki formu kullanarak
+          hesap silme talebi oluşturabilirsiniz. Doğrulanan talepler en geç 30 gün içinde tamamlanır.</p>
+      </article>
+    </div>
+
+    <!-- 3. SPANISH CONTENT -->
+    <div id="content-es" class="lang-content" style="display: none;">
+      <section class="hero">
+        <span class="badge">Derechos del Usuario y Eliminación</span>
+        <h1 class="hero-title">Eliminación de Cuenta y Datos</h1>
+        <p class="hero-meta">Soberanía de Datos &bull; Desarrollador: Ömer Faruk Ay</p>
+      </section>
+
+      <article class="content-card prose">
+        <p>En Denk, usted tiene el control total sobre sus datos. Puede eliminar su cuenta y registros personales en
+          cualquier momento mediante dos opciones: <strong>eliminación instantánea en la app</strong> (recomendada) o
+          nuestro <strong>formulario web</strong>.</p>
+
+        <h2>Opción 1: Eliminación Instantánea en la App (Recomendada)</h2>
+        <div class="callout callout-success">
+          <ol style="margin-bottom: 0; padding-left: 20px;">
+            <li>Abra la app <strong>Denk</strong> en su móvil.</li>
+            <li>Toque <strong>Ajustes</strong> en la barra inferior.</li>
+            <li>Vaya a la sección <strong>Privacidad y Datos</strong>.</li>
+            <li>Seleccione <strong>Eliminar Cuenta</strong>.</li>
+            <li>Si administra grupos activos con otros miembros, transfiera la propiedad a un compañero.</li>
+            <li>Confirme la acción. Sus credenciales y perfil personal se eliminarán de inmediato.</li>
+          </ol>
+        </div>
+
+        <h2>Opción 2: Formulario Web de Solicitud</h2>
+        <p>Si ya no tiene acceso a su dispositivo o desinstaló la app, complete el formulario que figura a continuación.
+          Las solicitudes verificadas se gestionan en un plazo máximo de 30 días.</p>
+      </article>
+    </div>
+
+    <!-- 4. FRENCH CONTENT -->
+    <div id="content-fr" class="lang-content" style="display: none;">
+      <section class="hero">
+        <span class="badge">Droits Utilisateur &amp; Suppression</span>
+        <h1 class="hero-title">Suppression de Compte et Données</h1>
+        <p class="hero-meta">Souveraineté des Données &bull; Développeur : Ömer Faruk Ay</p>
+      </section>
+
+      <article class="content-card prose">
+        <p>Vous gardez l'entière maîtrise de vos données personnelles sur Denk. Vous pouvez supprimer votre compte à
+          tout moment : soit de manière <strong>instantanée dans l'application</strong> (recommandé), soit via notre
+          <strong>formulaire web</strong>.
+        </p>
+
+        <h2>Option 1 : Suppression Immédiate dans l'App (Recommandé)</h2>
+        <div class="callout callout-success">
+          <ol style="margin-bottom: 0; padding-left: 20px;">
+            <li>Ouvrez l'application <strong>Denk</strong>.</li>
+            <li>Accédez à l'onglet <strong>Paramètres</strong> en bas de l'écran.</li>
+            <li>Faites défiler jusqu'à la section <strong>Confidentialité &amp; Données</strong>.</li>
+            <li>Appuyez sur <strong>Supprimer le compte</strong>.</li>
+            <li>Si vous êtes propriétaire d'un groupe multi-membres, transférez la propriété à un ami.</li>
+            <li>Confirmez. Vos informations personnelles et identifiants sont définitivement effacés.</li>
+          </ol>
+        </div>
+
+        <h2>Option 2 : Formulaire Web de Suppression</h2>
+        <p>Si vous n'avez plus accès à votre appareil, utilisez le formulaire ci-dessous. Les demandes vérifiées sont
+          traitées sous 30 jours.</p>
+      </article>
+    </div>
+
+    <!-- 5. ITALIAN CONTENT -->
+    <div id="content-it" class="lang-content" style="display: none;">
+      <section class="hero">
+        <span class="badge">Diritti Utente &amp; Cancellazione</span>
+        <h1 class="hero-title">Cancellazione Account e Dati</h1>
+        <p class="hero-meta">Controllo dei Dati &bull; Sviluppatore: Ömer Faruk Ay</p>
+      </section>
+
+      <article class="content-card prose">
+        <p>In Denk mantieni il pieno controllo sui tuoi dati. Puoi eliminare il tuo account e i record personali in
+          qualsiasi momento: tramite <strong>cancellazione istantanea nell'app</strong> (scelta consigliata) o con il
+          <strong>modulo web</strong>.
+        </p>
+
+        <h2>Opzione 1: Cancellazione Immediata nell'App (Consigliata)</h2>
+        <div class="callout callout-success">
+          <ol style="margin-bottom: 0; padding-left: 20px;">
+            <li>Apri l'app <strong>Denk</strong> sul tuo telefono.</li>
+            <li>Tocca la scheda <strong>Impostazioni</strong> in basso.</li>
+            <li>Scorri fino a <strong>Privacy e Dati</strong>.</li>
+            <li>Tocca <strong>Elimina Account</strong>.</li>
+            <li>Se sei proprietario di gruppi con altri membri, trasferisci prima la proprietà.</li>
+            <li>Conferma. Il tuo profilo e le tue credenziali vengono eliminati immediatamente.</li>
+          </ol>
+        </div>
+
+        <h2>Opzione 2: Modulo Web di Cancellazione</h2>
+        <p>Se non hai più accesso all'app o al tuo dispositivo, compila il modulo sottostante. Le richieste verificate
+          vengono elaborate entro 30 giorni.</p>
+      </article>
+    </div>
+
+    <!-- SHARED INTERACTIVE FORM (DYNAMICALLY TRANSLATED) -->
+    <article class="content-card prose" style="margin-top: -24px;">
+      <form id="deletion-form" onsubmit="handleDeletionSubmit(event)">
+        <div class="form-group">
+          <label for="account-type" id="label-account-type">Account Type</label>
+          <select id="account-type" required onchange="handleAccountTypeChange()">
+            <option value="google">Linked Google Account (Email)</option>
+                        <option value="anonymous">Guest / Anonymous Account (User ID)</option>
+          </select>
+        </div>
+
+        <div class="form-group">
+          <label for="account-identifier" id="identifier-label">Your Linked Email Address</label>
+          <div style="display: flex; gap: 10px; flex-wrap: wrap;">
+            <input type="email" id="account-identifier" placeholder="name@example.com" required
+              style="flex: 1; min-width: 220px;">
+            <button type="button" id="verify-google-btn" class="btn btn-primary" onclick="verifyGoogleAccount()">
+              Verify with Google
+            </button>
+          </div>
+          <p id="verification-status" style="margin-top: 8px; font-size: 0.9rem; display: none;"></p>
+        </div>
+
+        <div id="in-app-only-notice" class="callout"
+          style="display: none; margin-bottom: 16px; border-left: 4px solid var(--negative); padding: 12px 16px;">
+          <p id="in-app-only-text" style="margin: 0;"></p>
+        </div>
+
+        <div id="verified-form-fields">
+          <div class="form-group">
+            <label for="deletion-reason" id="label-deletion-reason">Reason for Leaving (Optional)</label>
+            <select id="deletion-reason">
+              <option value="finished">Finished trip / no longer need the app</option>
+              <option value="privacy">Privacy concerns</option>
+              <option value="switching">Switching devices or platforms</option>
+              <option value="other">Other reason</option>
+            </select>
+          </div>
+
+          <div class="form-group">
+            <label class="checkbox-label">
+              <input type="checkbox" id="confirm-data" required>
+              <span id="label-confirm-data">I confirm that I want my user account (<code>users/{uid}</code>),
+                subcollections, and authentication credentials permanently erased.</span>
+            </label>
+          </div>
+
+          <div class="form-group">
+            <label class="checkbox-label">
+              <input type="checkbox" id="confirm-ledger" required>
+              <span id="label-confirm-ledger">I understand that in shared multi-member groups, my display name will be
+                anonymized to <em>"Deleted User"</em> and expense amounts will remain preserved to prevent corrupting
+                group accounting balances for remaining members.</span>
+            </label>
+          </div>
+
+          <button type="submit" class="btn btn-danger" style="width: 100%;" id="submit-btn" disabled>
+            Submit Account Deletion Request
+          </button>
+        </div>
+      </form>
+
+      <div id="confirmation-result" style="display: none; margin-top: 24px;" class="callout callout-success">
+        <h3 style="margin-top: 0; color: var(--positive);" id="result-title">Deletion Request Submitted</h3>
+        <p><span id="result-ref-label">Reference ID:</span> <strong id="req-id"></strong></p>
+        <p id="result-desc">Your request has been logged. To complete verification, please send the pre-filled
+          verification email by clicking the button below:</p>
+        <a id="email-confirm-btn" href="#" class="btn btn-primary" style="margin-top: 10px;">
+          Send Verification Email to denk@omerfarukay.com
+        </a>
+      </div>
+
+      <!-- AUDIT TABLE SECTION (DYNAMICALLY SWITCHED) -->
+      <div id="audit-en" class="lang-audit">
+        <h2 style="margin-top: 36px;">Data Handling Transparency</h2>
+        <p>Exact audit of what happens to each category of data upon account deletion:</p>
+        <div class="table-wrapper">
+          <table>
+            <thead>
+              <tr>
+                <th>Data Category</th>
+                <th>Action on Deletion</th>
+                <th>Policy &amp; Justification</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>users/{uid}</strong></td>
+                <td><span style="color: var(--negative); font-weight: 600;">Permanently Deleted</span></td>
+                <td>User document, display name, and preferences are permanently erased.</td>
+              </tr>
+              <tr>
+                <td><strong>user_groups, join_requests</strong></td>
+                <td><span style="color: var(--negative); font-weight: 600;">Permanently Deleted</span></td>
+                <td>All personal indexing subcollections are wiped from Cloud Firestore.</td>
+              </tr>
+              <tr>
+                <td><strong>Firebase Auth Credentials</strong></td>
+                <td><span style="color: var(--negative); font-weight: 600;">Permanently Deleted</span></td>
+                <td>Anonymous or linked Google auth token is revoked and destroyed.</td>
+              </tr>
+              <tr>
+                <td><strong>Sole-Owned Groups</strong></td>
+                <td><span style="color: var(--negative); font-weight: 600;">Permanently Deleted</span></td>
+                <td>Groups where you are the sole member are purged with all expenses.</td>
+              </tr>
+              <tr>
+                <td><strong>Shared Group Memberships</strong></td>
+                <td><span style="color: var(--primary); font-weight: 600;">Anonymized</span></td>
+                <td>Display name is replaced with <code>"Deleted User"</code>; exit date recorded.</td>
+              </tr>
+              <tr>
+                <td><strong>Shared Expense Ledger Amounts</strong></td>
+                <td><span style="color: var(--positive); font-weight: 600;">Preserved</span></td>
+                <td>Financial split calculations are preserved so peer balances remain accurate.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <h2>Need Assistance?</h2>
+        <p>For manual deletion assistance or privacy questions, contact developer Ömer Faruk Ay at <a
+            href="mailto:denk@omerfarukay.com">denk@omerfarukay.com</a>.</p>
+      </div>
+
+      <div id="audit-tr" class="lang-audit" style="display: none;">
+        <h2 style="margin-top: 36px;">Veri İşleme Şeffaflığı</h2>
+        <p>Hesap silindiğinde verilerinizin nasıl işlendiğinin ayrıntılı dökümü:</p>
+        <div class="table-wrapper">
+          <table>
+            <thead>
+              <tr>
+                <th>Veri Kategorisi</th>
+                <th>Silme Sırasında Yapılan İşlem</th>
+                <th>Gerekçe ve İlke</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>users/{uid}</strong></td>
+                <td><span style="color: var(--negative); font-weight: 600;">Kalıcı Olarak Silinir</span></td>
+                <td>Kullanıcı profili, görünen ad ve tercihler tamamen silinir.</td>
+              </tr>
+              <tr>
+                <td><strong>user_groups, join_requests</strong></td>
+                <td><span style="color: var(--negative); font-weight: 600;">Kalıcı Olarak Silinir</span></td>
+                <td>Grup üyeliklerinizi listeleyen tüm alt koleksiyonlar temizlenir.</td>
+              </tr>
+              <tr>
+                <td><strong>Firebase Auth Kimliği</strong></td>
+                <td><span style="color: var(--negative); font-weight: 600;">Kalıcı Olarak Silinir</span></td>
+                <td>Anonim veya bağlı oturum kaydı derhal yok edilir.</td>
+              </tr>
+              <tr>
+                <td><strong>Tek Üyeli Gruplar</strong></td>
+                <td><span style="color: var(--negative); font-weight: 600;">Kalıcı Olarak Silinir</span></td>
+                <td>Tek üyesi olduğunuz gruplar harcamalarıyla birlikte silinir.</td>
+              </tr>
+              <tr>
+                <td><strong>Ortak Grup Üyeliği</strong></td>
+                <td><span style="color: var(--primary); font-weight: 600;">Anonimleştirilir</span></td>
+                <td>Görünen adınız <code>"Deleted User"</code> olarak değiştirilir.</td>
+              </tr>
+              <tr>
+                <td><strong>Ortak Harcama Tutarları</strong></td>
+                <td><span style="color: var(--positive); font-weight: 600;">Korunur</span></td>
+                <td>Arkadaşlarınızın borç-alacak dengesi bozulmasın diye rakamlar korunur.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <h2>Desteğe mi İhtiyacınız Var?</h2>
+        <p>Manuel hesap silme talepleri ve gizlilik sorularınız için Geliştirici Ömer Faruk Ay ile iletişime
+          geçebilirsiniz: <a href="mailto:denk@omerfarukay.com">denk@omerfarukay.com</a>.</p>
+      </div>
+
+      <div id="audit-es" class="lang-audit" style="display: none;">
+        <h2 style="margin-top: 36px;">Transparencia en el Tratamiento de Datos</h2>
+        <p>Detalle exacto de la gestión de datos tras la eliminación de la cuenta:</p>
+        <div class="table-wrapper">
+          <table>
+            <thead>
+              <tr>
+                <th>Categoría de Datos</th>
+                <th>Acción de Eliminación</th>
+                <th>Motivo y Política</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>users/{uid}</strong></td>
+                <td><span style="color: var(--negative); font-weight: 600;">Eliminación Permanente</span></td>
+                <td>Perfil, nombre visible y preferencias se eliminan por completo.</td>
+              </tr>
+              <tr>
+                <td><strong>user_groups, join_requests</strong></td>
+                <td><span style="color: var(--negative); font-weight: 600;">Eliminación Permanente</span></td>
+                <td>Subcolecciones de membresía destruidas en Cloud Firestore.</td>
+              </tr>
+              <tr>
+                <td><strong>Credenciales Auth</strong></td>
+                <td><span style="color: var(--negative); font-weight: 600;">Eliminación Permanente</span></td>
+                <td>Token de autenticación anónimo o vinculado revocado.</td>
+              </tr>
+              <tr>
+                <td><strong>Grupos de un solo miembro</strong></td>
+                <td><span style="color: var(--negative); font-weight: 600;">Eliminación Permanente</span></td>
+                <td>Grupos propios sin otros miembros se destruyen con sus gastos.</td>
+              </tr>
+              <tr>
+                <td><strong>Membresía en Grupos Compartidos</strong></td>
+                <td><span style="color: var(--primary); font-weight: 600;">Anonimizado</span></td>
+                <td>Nombre cambiado a <code>"Deleted User"</code> para proteger la privacidad.</td>
+              </tr>
+              <tr>
+                <td><strong>Saldos y Gastos Contables</strong></td>
+                <td><span style="color: var(--positive); font-weight: 600;">Conservado</span></td>
+                <td>Los importes monetarios se conservan para mantener el balance del resto de miembros.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <h2>¿Necesita Ayuda?</h2>
+        <p>Contacto con el desarrollador Ömer Faruk Ay: <a href="mailto:denk@omerfarukay.com">denk@omerfarukay.com</a>.
+        </p>
+      </div>
+
+      <div id="audit-fr" class="lang-audit" style="display: none;">
+        <h2 style="margin-top: 36px;">Transparence du Traitement des Données</h2>
+        <p>Audit précis du traitement des données lors de la suppression du compte :</p>
+        <div class="table-wrapper">
+          <table>
+            <thead>
+              <tr>
+                <th>Catégorie de Données</th>
+                <th>Traitement lors de la Suppression</th>
+                <th>Justification</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>users/{uid}</strong></td>
+                <td><span style="color: var(--negative); font-weight: 600;">Suppression Définitive</span></td>
+                <td>Le document utilisateur et les préférences sont anéantis.</td>
+              </tr>
+              <tr>
+                <td><strong>user_groups, join_requests</strong></td>
+                <td><span style="color: var(--negative); font-weight: 600;">Suppression Définitive</span></td>
+                <td>Sous-collections d'indexation effacées de la base de données.</td>
+              </tr>
+              <tr>
+                <td><strong>Identifiants Auth</strong></td>
+                <td><span style="color: var(--negative); font-weight: 600;">Suppression Définitive</span></td>
+                <td>Identifiant Firebase Auth révoqué sans possibilité de restauration.</td>
+              </tr>
+              <tr>
+                <td><strong>Groupes à membre unique</strong></td>
+                <td><span style="color: var(--negative); font-weight: 600;">Suppression Définitive</span></td>
+                <td>Les groupes sans autres membres actifs sont entièrement détruits.</td>
+              </tr>
+              <tr>
+                <td><strong>Groupes Partagés</strong></td>
+                <td><span style="color: var(--primary); font-weight: 600;">Anonymisé</span></td>
+                <td>Nom affiché remplacé par <code>"Deleted User"</code>.</td>
+              </tr>
+              <tr>
+                <td><strong>Montants des Dépenses</strong></td>
+                <td><span style="color: var(--positive); font-weight: 600;">Conservé</span></td>
+                <td>Les montants comptables restent pour ne pas fausser les soldes des pairs.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <h2>Besoin d'Assistance ?</h2>
+        <p>Contactez le développeur Ömer Faruk Ay : <a href="mailto:denk@omerfarukay.com">denk@omerfarukay.com</a>.</p>
+      </div>
+
+      <div id="audit-it" class="lang-audit" style="display: none;">
+        <h2 style="margin-top: 36px;">Trasparenza sul Trattamento dei Dati</h2>
+        <p>Riepilogo esatto del trattamento dei dati alla cancellazione dell'account:</p>
+        <div class="table-wrapper">
+          <table>
+            <thead>
+              <tr>
+                <th>Categoria di Dati</th>
+                <th>Azione alla Cancellazione</th>
+                <th>Motivazione e Politica</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>users/{uid}</strong></td>
+                <td><span style="color: var(--negative); font-weight: 600;">Cancellazione Permanente</span></td>
+                <td>Profilo utente e preferenze vengono eliminati in modo irreversibile.</td>
+              </tr>
+              <tr>
+                <td><strong>user_groups, join_requests</strong></td>
+                <td><span style="color: var(--negative); font-weight: 600;">Cancellazione Permanente</span></td>
+                <td>Sottocollezioni di indicizzazione cancellate da Cloud Firestore.</td>
+              </tr>
+              <tr>
+                <td><strong>Credenziali Auth</strong></td>
+                <td><span style="color: var(--negative); font-weight: 600;">Cancellazione Permanente</span></td>
+                <td>Il token Firebase Auth anonimo o collegato viene revocato.</td>
+              </tr>
+              <tr>
+                <td><strong>Gruppi a membro singolo</strong></td>
+                <td><span style="color: var(--negative); font-weight: 600;">Cancellazione Permanente</span></td>
+                <td>I gruppi in cui sei l'unico membro vengono distrutti con tutte le spese.</td>
+              </tr>
+              <tr>
+                <td><strong>Membri nei Gruppi Condivisi</strong></td>
+                <td><span style="color: var(--primary); font-weight: 600;">Anonimizzato</span></td>
+                <td>Il nome visualizzato diventa <code>"Deleted User"</code>.</td>
+              </tr>
+              <tr>
+                <td><strong>Quote e Spese di Gruppo</strong></td>
+                <td><span style="color: var(--positive); font-weight: 600;">Conservato</span></td>
+                <td>I valori contabili sono conservati per mantenere esatti i saldi degli altri membri.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <h2>Hai Bisogno di Supporto?</h2>
+        <p>Contatta lo sviluppatore Ömer Faruk Ay: <a href="mailto:denk@omerfarukay.com">denk@omerfarukay.com</a>.</p>
+      </div>
+    </article>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <p id="foot-copy">&copy; 2026 Denk &bull; Developer: Ömer Faruk Ay</p>
+      <ul class="footer-links">
+        <li><a href="privacy.html" id="foot-privacy">Privacy Policy</a></li>
+        <li><a href="terms.html" id="foot-terms">Terms of Service</a></li>
+        <li><a href="delete-account.html" id="foot-delete">Delete Account</a></li>
+      </ul>
+    </div>
+  </footer>
+
+  <script>
+    const FORM_TEXTS = {
+      en: {
+        accType: "Account Type",
+        google: "Linked Google Account (Email)",
+        anon: "Guest / Anonymous Account (User ID)",
+        reason: "Reason for Leaving (Optional)",
+        rFinished: "Finished trip / no longer need the app",
+        rPrivacy: "Privacy concerns",
+        rSwitching: "Switching devices or platforms",
+        rOther: "Other reason",
+        chkData: "I confirm that I want my user account (<code>users/{uid}</code>), subcollections, and authentication credentials permanently erased.",
+        chkLedger: "I understand that in shared multi-member groups, my display name will be anonymized to <em>\"Deleted User\"</em> and expense amounts will remain preserved to prevent corrupting group accounting balances for remaining members.",
+        submit: "Submit Account Deletion Request",
+        emailPrompt: "Your Linked Email Address",
+        emailPlaceholder: "name@example.com",
+        anonPrompt: "Anonymous User ID (UID)",
+        anonPlaceholder: "e.g. 7d8f9a2b4c...",
+        resTitle: "Deletion Request Submitted",
+        resRef: "Reference ID:",
+        resDesc: "Your request has been logged. To complete verification, please send the pre-filled verification email by clicking below:",
+        resBtn: "Send Verification Email to denk@omerfarukay.com"
+      },
+      tr: {
+        accType: "Hesap Türü",
+        google: "Bağlı Google Hesabı (E-posta)",
+        anon: "Misafir / Anonim Hesap (Kullanıcı Kimliği / UID)",
+        reason: "Ayrılma Sebebi (İsteğe Bağlı)",
+        rFinished: "Seyahat bitti / uygulamaya artık ihtiyacım yok",
+        rPrivacy: "Gizlilik endişeleri",
+        rSwitching: "Cihaz veya platform değişikliği",
+        rOther: "Diğer sebep",
+        chkData: "Kullanıcı hesabımın (<code>users/{uid}</code>), alt koleksiyonlarımın ve giriş kimliğimin kalıcı olarak silinmesini onaylıyorum.",
+        chkLedger: "Çok üyeli ortak gruplarda görünen adımın <em>\"Deleted User\"</em> (Silinmiş Kullanıcı) olarak anonimleştirileceğini ve grup bakiye dengesi bozulmasın diye harcama rakamlarının korunacağını anlıyorum.",
+        submit: "Hesap Silme Talebini Gönder",
+        emailPrompt: "Google Hesabı E-posta Adresi",
+        emailPlaceholder: "ornek@gmail.com",
+        anonPrompt: "Anonim Kullanıcı Kimliği (UID)",
+        anonPlaceholder: "örn. 7d8f9a2b4c...",
+        resTitle: "Silme Talebi Oluşturuldu",
+        resRef: "Talep Referans Kodu:",
+        resDesc: "Talebiniz kaydedildi. Kimlik doğrulamasını tamamlamak için lütfen aşağıdaki butona tıklayarak otomatik e-postayı gönderiniz:",
+        resBtn: "Doğrulama E-postasını Gönder (denk@omerfarukay.com)"
+      },
+      es: {
+        accType: "Tipo de Cuenta",
+        google: "Cuenta vinculada de Google (Email)",
+        anon: "Cuenta de Invitado / Anónima (UID)",
+        reason: "Motivo de Baja (Opcional)",
+        rFinished: "Viaje finalizado / Ya no necesito la app",
+        rPrivacy: "Preocupaciones de privacidad",
+        rSwitching: "Cambio de dispositivo o plataforma",
+        rOther: "Otro motivo",
+        chkData: "Confirmo que deseo la eliminación permanente de mi cuenta (<code>users/{uid}</code>), subcolecciones y credenciales.",
+        chkLedger: "Entiendo que en grupos compartidos mi nombre se anonimizará como <em>\"Deleted User\"</em> y los importes contables se conservarán para no alterar los saldos de los demás.",
+        submit: "Enviar Solicitud de Eliminación",
+        emailPrompt: "Correo de Cuenta Google",
+        emailPlaceholder: "nombre@gmail.com",
+        anonPrompt: "Identificador Anónimo (UID)",
+        anonPlaceholder: "ej. 7d8f9a2b4c...",
+        resTitle: "Solicitud de Eliminación Registrada",
+        resRef: "Código de Referencia:",
+        resDesc: "Su solicitud ha sido registrada. Para completar la verificación, envíe el correo predeterminado haciendo clic a continuación:",
+        resBtn: "Enviar Correo de Verificación a denk@omerfarukay.com"
+      },
+      fr: {
+        accType: "Type de Compte",
+        google: "Compte Google associé (E-mail)",
+        anon: "Compte Invité / Anonyme (UID)",
+        reason: "Raison du Départ (Facultatif)",
+        rFinished: "Voyage terminé / application plus nécessaire",
+        rPrivacy: "Préoccupations liées à la vie privée",
+        rSwitching: "Changement d'appareil ou de plateforme",
+        rOther: "Autre raison",
+        chkData: "Je confirme vouloir la suppression définitive de mon compte (<code>users/{uid}</code>), sous-collections et identifiants.",
+        chkLedger: "Je comprends que dans les groupes collectifs, mon nom sera anonymisé en <em>\"Deleted User\"</em> et les montants préservés pour garantir l'exactitude des soldes.",
+        submit: "Envoyer la Demande de Suppression",
+        emailPrompt: "Adresse E-mail Google",
+        emailPlaceholder: "nom@gmail.com",
+        anonPrompt: "Identifiant Anonyme (UID)",
+        anonPlaceholder: "ex. 7d8f9a2b4c...",
+        resTitle: "Demande de Suppression Enregistrée",
+        resRef: "Référence de Demande :",
+        resDesc: "Votre demande est enregistrée. Pour finaliser la vérification, envoyez l'e-mail prérempli en cliquant ci-dessous :",
+        resBtn: "Envoyer l'E-mail de Confirmation à denk@omerfarukay.com"
+      },
+      it: {
+        accType: "Tipo di Account",
+        google: "Account Google collegato (Email)",
+        anon: "Account Ospite / Anonimo (UID)",
+        reason: "Motivo dell'abbandono (Opzionale)",
+        rFinished: "Viaggio terminato / app non più necessaria",
+        rPrivacy: "Preoccupazioni per la privacy",
+        rSwitching: "Cambio dispositivo o piattaforma",
+        rOther: "Altro motivo",
+        chkData: "Confermo di voler cancellare definitivamente il mio account (<code>users/{uid}</code>), sottocollezioni e credenziali.",
+        chkLedger: "Comprendo che nei gruppi condivisi il mio nome diventerà <em>\"Deleted User\"</em> e gli importi saranno conservati per non alterare i saldi dei partecipanti.",
+        submit: "Invia Richiesta di Cancellazione",
+        emailPrompt: "Indirizzo Email Google",
+        emailPlaceholder: "nome@gmail.com",
+        anonPrompt: "Identificatore Anonimo (UID)",
+        anonPlaceholder: "es. 7d8f9a2b4c...",
+        resTitle: "Richiesta di Cancellazione Inviata",
+        resRef: "Codice di Riferimento:",
+        resDesc: "La richiesta è registrata. Per completare la verifica, invia l'email precompilata cliccando qui sotto:",
+        resBtn: "Invia Email di Verifica a denk@omerfarukay.com"
+      }
+    };
+
+    function updateDeletionForm(lang) {
+      const t = FORM_TEXTS[lang] || FORM_TEXTS.en;
+
+      const lblType = document.getElementById("label-account-type");
+      if (lblType) lblType.textContent = t.accType;
+
+      const optType = document.getElementById("account-type");
+      if (optType && optType.options.length >= 2) {
+        optType.options[0].text = t.google;
+        optType.options[1].text = t.anon;
+      }
+
+      const lblReason = document.getElementById("label-deletion-reason");
+      if (lblReason) lblReason.textContent = t.reason;
+
+      const optReason = document.getElementById("deletion-reason");
+      if (optReason && optReason.options.length >= 4) {
+        optReason.options[0].text = t.rFinished;
+        optReason.options[1].text = t.rPrivacy;
+        optReason.options[2].text = t.rSwitching;
+        optReason.options[3].text = t.rOther;
+      }
+
+      const lblData = document.getElementById("label-confirm-data");
+      if (lblData) lblData.innerHTML = t.chkData;
+
+      const lblLedger = document.getElementById("label-confirm-ledger");
+      if (lblLedger) lblLedger.innerHTML = t.chkLedger;
+
+      const submitBtn = document.getElementById("submit-btn");
+      if (submitBtn) submitBtn.textContent = t.submit;
+
+      // Switch audit section
+      document.querySelectorAll(".lang-audit").forEach(el => el.style.display = "none");
+      const activeAudit = document.getElementById("audit-" + lang);
+      if (activeAudit) activeAudit.style.display = "block";
+      else {
+        const fb = document.getElementById("audit-en");
+        if (fb) fb.style.display = "block";
+      }
+
+      handleAccountTypeChange();
+    }
+
+    const FIREBASE_WEB_CONFIG = {
+      apiKey: "AIzaSyCA2mP5OrwEyR_CTFKWfBQX3QvaG4ms2_c",
+      authDomain: "paysnap-project.firebaseapp.com",
+      projectId: "paysnap-project",
+      appId: "1:471914785050:web:4a7c411e99788b303fa4a3"
+    };
+
+    let firebaseReady = false;
+    let verifiedUser = null;
+
+    function initFirebaseWeb() {
+      if (firebaseReady) return true;
+      if (
+        typeof firebase === "undefined" ||
+        !FIREBASE_WEB_CONFIG.apiKey ||
+        FIREBASE_WEB_CONFIG.apiKey.startsWith("REPLACE_")
+      ) {
+        return false;
+      }
+      if (!firebase.apps.length) {
+        firebase.initializeApp(FIREBASE_WEB_CONFIG);
+      }
+      firebaseReady = true;
+      return true;
+    }
+
+    const VERIFY_TEXTS = {
+      en: {
+        verifyBtn: "Verify with Google",
+        verifying: "Verifying...",
+        verifiedOk: "Verified account: ",
+        enterEmailFirst: "Please enter your Google email address first.",
+        emailMismatch: "Signed-in Google email does not match the entered email.",
+        notFound: "No active Denk account found for this Google account.",
+        anonNotAllowed: "Guest / anonymous accounts cannot be verified or deleted via the web form. Please use Option 1 (in-app deletion).",
+        configMissing: "Web verification is not configured yet (missing Firebase Web API key).",
+        verifyError: "Verification failed. Please try again.",
+        submitError: "Could not submit deletion request. Please verify again and retry."
+      },
+      tr: {
+        verifyBtn: "Google ile Doğrula",
+        verifying: "Doğrulanıyor...",
+        verifiedOk: "Doğrulanan hesap: ",
+        enterEmailFirst: "Lütfen önce Google e-posta adresinizi girin.",
+        emailMismatch: "Giriş yapılan Google hesabı girdiğiniz e-posta ile eşleşmiyor.",
+        notFound: "Bu Google hesabına bağlı aktif bir Denk hesabı bulunamadı.",
+        anonNotAllowed: "Misafir / anonim hesaplar web üzerinden doğrulanamaz ve silinemez. Lütfen Yöntem 1'i (uygulama içi silme) kullanın.",
+        configMissing: "Web doğrulaması henüz yapılandırılmamış (Firebase Web API anahtarı eksik).",
+        verifyError: "Doğrulama başarısız oldu. Lütfen tekrar deneyin.",
+        submitError: "Silme talebi kaydedilemedi. Lütfen tekrar doğrulayıp deneyin."
+      },
+      es: {
+        verifyBtn: "Verificar con Google",
+        verifying: "Verificando...",
+        verifiedOk: "Cuenta verificada: ",
+        enterEmailFirst: "Por favor ingrese primero su correo de Google.",
+        emailMismatch: "El correo de Google no coincide con el correo ingresado.",
+        notFound: "No se encontró una cuenta activa de Denk para este correo.",
+        anonNotAllowed: "Las cuentas de invitado o anónimas no pueden eliminarse desde la web. Use la Opción 1 en la app.",
+        configMissing: "La verificación web aún no está configurada.",
+        verifyError: "Error de verificación. Inténtelo de nuevo.",
+        submitError: "No se pudo enviar la solicitud. Verifique nuevamente."
+      },
+      fr: {
+        verifyBtn: "Vérifier avec Google",
+        verifying: "Vérification...",
+        verifiedOk: "Compte vérifié : ",
+        enterEmailFirst: "Veuillez d'abord saisir votre adresse e-mail Google.",
+        emailMismatch: "L'e-mail Google connecté ne correspond pas à l'e-mail saisi.",
+        notFound: "Aucun compte Denk actif trouvé pour cet e-mail.",
+        anonNotAllowed: "Les comptes invités/anonymes ne peuvent pas être supprimés via le web. Utilisez l'Option 1 dans l'application.",
+        configMissing: "La vérification web n'est pas encore configurée.",
+        verifyError: "Échec de la vérification. Veuillez réessayer.",
+        submitError: "Impossible d'envoyer la demande. Veuillez vérifier à nouveau."
+      },
+      it: {
+        verifyBtn: "Verifica con Google",
+        verifying: "Verifica in corso...",
+        verifiedOk: "Account verificato: ",
+        enterEmailFirst: "Inserisci prima il tuo indirizzo email Google.",
+        emailMismatch: "L'email Google selezionata non corrisponde all'email inserita.",
+        notFound: "Nessun account Denk attivo trovato per questa email.",
+        anonNotAllowed: "Gli account ospiti/anonimi non possono essere eliminati dal web. Usa l'Opzione 1 nell'app.",
+        configMissing: "La verifica web non è ancora configurata.",
+        verifyError: "Verifica non riuscita. Riprova.",
+        submitError: "Impossibile inviare la richiesta. Verifica di nuovo."
+      }
+    };
+
+    function getVerifyTexts() {
+      const lang = document.documentElement.lang || "en";
+      return VERIFY_TEXTS[lang] || VERIFY_TEXTS.en;
+    }
+
+    function setVerificationStatus(message, isError) {
+      const statusEl = document.getElementById("verification-status");
+      if (!statusEl) return;
+      if (!message) {
+        statusEl.style.display = "none";
+        statusEl.textContent = "";
+        return;
+      }
+      statusEl.style.display = "block";
+      statusEl.style.color = isError ? "var(--negative)" : "var(--positive)";
+      statusEl.textContent = message;
+    }
+
+    function handleAccountTypeChange() {
+      const type = document.getElementById("account-type").value;
+      const label = document.getElementById("identifier-label");
+      const input = document.getElementById("account-identifier");
+      const verifyBtn = document.getElementById("verify-google-btn");
+      const noticeBox = document.getElementById("in-app-only-notice");
+      const noticeText = document.getElementById("in-app-only-text");
+      const formFields = document.getElementById("verified-form-fields");
+      const submitBtn = document.getElementById("submit-btn");
+      const lang = document.documentElement.lang || "en";
+      const t = FORM_TEXTS[lang] || FORM_TEXTS.en;
+      const vt = getVerifyTexts();
+
+      verifiedUser = null;
+      input.readOnly = false;
+      submitBtn.disabled = true;
+      setVerificationStatus("", false);
+      if (verifyBtn) verifyBtn.textContent = vt.verifyBtn;
+
+      if (type === "anonymous") {
+        label.parentElement.style.display = "none";
+        formFields.style.display = "none";
+        noticeBox.style.display = "block";
+        noticeText.textContent = vt.anonNotAllowed;
+      } else {
+        label.parentElement.style.display = "block";
+        formFields.style.display = "block";
+        noticeBox.style.display = "none";
+        label.textContent = t.emailPrompt;
+        input.placeholder = t.emailPlaceholder;
+      }
+    }
+
+    async function verifyGoogleAccount() {
+      const vt = getVerifyTexts();
+      const input = document.getElementById("account-identifier");
+      const verifyBtn = document.getElementById("verify-google-btn");
+      const submitBtn = document.getElementById("submit-btn");
+      const enteredEmail = input.value.trim().toLowerCase();
+
+      if (!enteredEmail || !enteredEmail.includes("@")) {
+        setVerificationStatus(vt.enterEmailFirst, true);
+        return;
+      }
+
+      if (!initFirebaseWeb()) {
+        setVerificationStatus(vt.configMissing, true);
+        return;
+      }
+
+      verifyBtn.disabled = true;
+      verifyBtn.textContent = vt.verifying;
+      setVerificationStatus("", false);
+
+      try {
+        const provider = new firebase.auth.GoogleAuthProvider();
+        provider.setCustomParameters({ login_hint: enteredEmail });
+        const result = await firebase.auth().signInWithPopup(provider);
+        const user = result.user;
+        const signedInEmail = (user && user.email ? user.email : "").toLowerCase();
+
+        if (!user || !signedInEmail || signedInEmail !== enteredEmail) {
+          await firebase.auth().signOut();
+          setVerificationStatus(vt.emailMismatch, true);
+          return;
+        }
+
+        const userSnap = await firebase.firestore().collection("users").doc(user.uid).get();
+        if (!userSnap.exists || (userSnap.data() && userSnap.data().status === "deleted")) {
+          await firebase.auth().signOut();
+          setVerificationStatus(vt.notFound, true);
+          return;
+        }
+
+        verifiedUser = { uid: user.uid, email: user.email };
+        input.readOnly = true;
+        submitBtn.disabled = false;
+        setVerificationStatus(vt.verifiedOk + user.email, false);
+      } catch (err) {
+        console.error("Web verification error:", err);
+        setVerificationStatus(vt.verifyError, true);
+      } finally {
+        verifyBtn.disabled = false;
+        verifyBtn.textContent = vt.verifyBtn;
+      }
+    }
+
+    async function handleDeletionSubmit(event) {
+      event.preventDefault();
+      const vt = getVerifyTexts();
+      const type = document.getElementById("account-type").value;
+      const reason = document.getElementById("deletion-reason").value;
+      const lang = document.documentElement.lang || "en";
+      const t = FORM_TEXTS[lang] || FORM_TEXTS.en;
+
+      if (type !== "google" || !verifiedUser) {
+        setVerificationStatus(vt.verifyError, true);
+        return;
+      }
+
+      const currentUser = firebase.auth().currentUser;
+      if (!currentUser || currentUser.uid !== verifiedUser.uid) {
+        verifiedUser = null;
+        document.getElementById("submit-btn").disabled = true;
+        setVerificationStatus(vt.verifyError, true);
+        return;
+      }
+
+      const randomSuffix = Math.random().toString(36).substring(2, 8).toUpperCase();
+      const reqId = "REQ-DENK-" + new Date().toISOString().slice(0, 10).replace(/-/g, "") + "-" + randomSuffix;
+
+      try {
+        await firebase.firestore().collection("deletion_requests").doc(reqId).set({
+          requestId: reqId,
+          uid: verifiedUser.uid,
+          email: verifiedUser.email,
+          accountType: "google",
+          reason: reason,
+          status: "pending",
+          createdAt: firebase.firestore.FieldValue.serverTimestamp()
+        });
+      } catch (err) {
+        console.error("Deletion request write error:", err);
+        setVerificationStatus(vt.submitError, true);
+        return;
+      }
+
+      document.getElementById("req-id").textContent = reqId;
+      document.getElementById("deletion-form").style.display = "none";
+      document.getElementById("confirmation-result").style.display = "block";
+
+      document.getElementById("result-title").textContent = t.resTitle;
+      document.getElementById("result-ref-label").textContent = t.resRef;
+      document.getElementById("result-desc").textContent = t.resDesc;
+      document.getElementById("email-confirm-btn").textContent = t.resBtn;
+
+      const subject = encodeURIComponent("Denk Account Deletion Request [" + reqId + "]");
+      const body = encodeURIComponent(
+        "Hello Ömer Faruk Ay / Denk Support,\n\n" +
+        "Please process the permanent deletion of my Denk account and associated data.\n\n" +
+        "Request Reference: " + reqId + "\n" +
+        "Account Type: " + type + "\n" +
+        "Verified Email: " + verifiedUser.email + "\n" +
+        "Verified UID: " + verifiedUser.uid + "\n" +
+        "Reason: " + reason + "\n\n" +
+        "I confirm that I understand this action is permanent.\n\n" +
+        "Thank you."
+      );
+
+      const emailBtn = document.getElementById("email-confirm-btn");
+      emailBtn.href = "mailto:denk@omerfarukay.com?subject=" + subject + "&body=" + body;
+    }
+  </script>
+</body>
+
+</html>

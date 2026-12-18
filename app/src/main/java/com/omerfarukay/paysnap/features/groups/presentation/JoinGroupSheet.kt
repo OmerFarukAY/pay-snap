@@ -31,6 +31,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -79,6 +80,7 @@ fun JoinGroupSheet(
     onResolveInvite: suspend (code: String, uid: String) -> JoinInvitePreview,
     onSubmitJoinRequest: suspend (inviteCode: String, user: UserProfile) -> JoinRequestModel,
     onDismiss: () -> Unit,
+    initialInviteCode: String? = null,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val colors = DenkThemeTokens.colors
@@ -141,6 +143,12 @@ fun JoinGroupSheet(
             existingRequest = null
             isAlreadyMember = false
             isSearching = false
+        }
+    }
+
+    LaunchedEffect(initialInviteCode) {
+        if (!initialInviteCode.isNullOrBlank() && codeText.isBlank()) {
+            onCodeChanged(initialInviteCode, immediate = true)
         }
     }
 
