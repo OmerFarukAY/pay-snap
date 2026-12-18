@@ -214,6 +214,27 @@ class ReceiptScannerViewModel @Inject constructor(
         }
     }
 
+    fun onImagesSelected(uris: List<Uri>) {
+        if (uris.isEmpty()) return
+        if (uris.size == 1) {
+            onImageSelected(uris.first())
+            return
+        }
+        ocrJob?.cancel()
+        ocrJob = null
+        viewModelScope.launch {
+            _isEditingImage.value = true
+            try {
+                val stitched = withContext(Dispatchers.IO) {
+                    ImageUtils.stitchReceiptPagesVertically(getApplication(), uris)
+                }
+                onImageSelected(stitched ?: uris.first())
+            } finally {
+                _isEditingImage.value = false
+            }
+        }
+    }
+
     fun onRotateImage(degrees: Float = 90f) {
         if (_isEditingImage.value) return
         val currentUri = currentActiveUri() ?: return

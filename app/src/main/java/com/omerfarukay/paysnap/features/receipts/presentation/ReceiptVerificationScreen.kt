@@ -261,7 +261,12 @@ fun ReceiptVerificationScreen(
                 color = colors.surface,
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                Box(modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp)) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp, vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
                     TotalValidationBanner(
                         isMatched = editorState.isTotalMatched,
                         requiresReview = requiresManualReview,
@@ -270,13 +275,12 @@ fun ReceiptVerificationScreen(
                         difference = editorState.formattedDifference,
                         onEditTotalClick = { isEditingTotal = true },
                     )
-                }
-                if (requiresManualReview) {
-                    Text(
-                        text = stringResource(R.string.receipt_ocr_review_needed),
-                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp),
-                        style = AppTypography.BodySmall.copy(color = colors.warningFg),
-                    )
+                    if (requiresManualReview) {
+                        Text(
+                            text = stringResource(R.string.receipt_ocr_review_needed),
+                            style = AppTypography.BodySmall.copy(color = colors.warningFg),
+                        )
+                    }
                 }
             }
             HorizontalDivider(color = colors.borderSubtle)

@@ -259,6 +259,12 @@ object ReceiptTextTokenizer {
         if (!isDiscountLine(cleaned)) {
             // %0, %1, %8, %10, %18, %20 gibi 1-2 haneli KDV etiketlerini sil (%100'ü bozma)
             cleaned = cleaned.replace(Regex("""%\s*\d{1,2}(?!\d)"""), "")
+            // Termal fişlerde '%' yerine OCR'ın '$', '§', '&' veya 's/S' olarak okuduğu KDV etiketlerini temizle
+            cleaned = cleaned.replace(Regex("""(?:^|\s)[$§&]\s*(?:0|1|8|10|18|20)(?=\s|$)"""), " ")
+            cleaned = cleaned.replace(
+                Regex("""(?<=[A-Za-zÇĞİÖŞÜçğıöşü]{2})\s+[sS]\s*(?:0|1|8|10|18|20)\s*$"""),
+                ""
+            )
             // Ürün adının sonuna sızmış KDV oranını veya X0/X1/X8/X10/X18/X20 belirtecini temizle
             cleaned = cleaned.replace(
                 Regex("""(?<=[A-Za-zÇĞİÖŞÜçğıöşü]{2})\s+(?:[xX]\s*)?(?:0|1|8|10|18|20)\s*$"""),

@@ -576,6 +576,67 @@ object ImageUtils {
         }
     }
 
+    /**
+     * Stitches multi-page document scanner captures vertically into a single upright receipt JPEG
+     * normalized to a common width and capped at 7200px total height.
+     */
+    fun stitchReceiptPagesVertically(context: Context, pageUris: List<Uri>): Uri? {
+        if (pageUris.isEmpty()) return null
+        if (pageUris.size == 1) return pageUris.first()
+
+        val decodedPages = mutableListOf<Bitmap>()
+        var stitched: Bitmap? = null
+        return try {
+            for (uri in pageUris) {
+                val page = decodeUprightBitmap(context, uri)
+                if (page != null) decodedPages.add(page)
+            }
+            if (decodedPages.isEmpty()) return null
+            if (decodedPages.size == 1) return pageUris.first()
+
+            var targetWidth = decodedPages.minOf { it.width }.coerceIn(900, 1440)
+            val rawHeights = decodedPages.map {
+                max(1, (it.height.toLong() * targetWidth / max(1, it.width)).toInt())
+            }
+            var totalHeight = rawHeights.sum()
+            if (totalHeight > 7200) {
+                val downScale = 7200.0 / totalHeight.toDouble()
+                targetWidth = max(480, (targetWidth * downScale).roundToInt())
+            }
+            val scaledHeights = decodedPages.map {
+                max(1, (it.height.toLong() * targetWidth / max(1, it.width)).toInt())
+            }
+            totalHeight = scaledHeights.sum().coerceAtLeast(1)
+
+            val output = Bitmap.createBitmap(targetWidth, totalHeight, Bitmap.Config.ARGB_8888)
+            stitched = output
+            val canvas = android.graphics.Canvas(output)
+            canvas.drawColor(android.graphics.Color.WHITE)
+
+            var yOffset = 0f
+            for (i in decodedPages.indices) {
+                val page = decodedPages[i]
+                val h = scaledHeights[i]
+                val destRect = RectF(0f, yOffset, targetWidth.toFloat(), yOffset + h.toFloat())
+                canvas.drawBitmap(page, null, destRect, null)
+                yOffset += h.toFloat()
+            }
+
+            saveBitmapToTempReceiptUri(context, output)
+        } catch (_: Exception) {
+            null
+        } catch (_: OutOfMemoryError) {
+            null
+        } finally {
+            if (stitched != null && !stitched.isRecycled) {
+                stitched.recycle()
+            }
+            for (page in decodedPages) {
+                if (!page.isRecycled) page.recycle()
+            }
+        }
+    }
+
     private fun saveBitmapToTempReceiptUri(context: Context, bitmap: Bitmap): Uri {
         val receiptsDir = File(context.cacheDir, "receipts").apply {
             if (!exists()) mkdirs()

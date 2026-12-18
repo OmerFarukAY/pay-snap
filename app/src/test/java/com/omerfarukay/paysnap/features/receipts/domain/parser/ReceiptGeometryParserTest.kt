@@ -385,5 +385,28 @@ class ReceiptGeometryParserTest {
         assertEquals(9000L, parsed.detectedTotalKurus)
         assertTrue(parsed.isTotalMatched)
     }
+
+    @Test
+    fun parse_stripsThermalMisreadKdvTokensInMiddleColumn() {
+        val lines = listOf(
+            OcrLine("Truffle", OcrBox(40, 60, 200, 90)),
+            OcrLine("$10", OcrBox(500, 60, 560, 90)),
+            OcrLine("*615,00", OcrBox(700, 60, 900, 90)),
+            OcrLine("Sorrel", OcrBox(40, 110, 200, 140)),
+            OcrLine("§10", OcrBox(500, 110, 560, 140)),
+            OcrLine("*615,00", OcrBox(700, 110, 900, 140)),
+            OcrLine("TOPLAM", OcrBox(40, 180, 200, 210)),
+            OcrLine("*1.230,00", OcrBox(700, 180, 900, 210)),
+        )
+
+        val parsed = ReceiptGeometryParser.parse(OcrResult("", emptyList(), lines, 1000, 260))
+        assertEquals(2, parsed.items.size)
+        assertEquals("Truffle", parsed.items[0].name)
+        assertEquals(61500L, parsed.items[0].totalPriceKurus)
+        assertEquals("Sorrel", parsed.items[1].name)
+        assertEquals(61500L, parsed.items[1].totalPriceKurus)
+        assertEquals(123000L, parsed.detectedTotalKurus)
+        assertTrue(parsed.isTotalMatched)
+    }
 }
 

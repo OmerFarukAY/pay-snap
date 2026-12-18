@@ -48,12 +48,19 @@ internal object ReceiptRowLabels {
     }
 
     private val markedTaxRate = Regex("""(?:%\s*\.?\s*(\d{1,2})|(\d{1,2})\s*%)""")
+    private val misreadTaxRate = Regex("""(?:[§&sS]\s*\.?\s*(\d{1,2}))""")
+    private val dollarMisreadTaxRate = Regex("""(?:\$\s*(\d{1,2}))""")
     private val taxIntegers = setOf(0, 1, 8, 10, 18, 20)
     private val unmarkedRate = Regex("""\d{1,3}""")
 
-    fun isMarkedTaxCell(text: String): Boolean {
-        val match = markedTaxRate.matchEntire(text.trim()) ?: return false
-        return match.groupValues[1].ifEmpty { match.groupValues[2] }.toIntOrNull() in taxIntegers
+    fun isMarkedTaxCell(text: String, allowDollarMisread: Boolean = false): Boolean {
+        val trimmed = text.trim()
+        val match = markedTaxRate.matchEntire(trimmed)
+            ?: misreadTaxRate.matchEntire(trimmed)
+            ?: (if (allowDollarMisread) dollarMisreadTaxRate.matchEntire(trimmed) else null)
+            ?: return false
+        val rateText = match.groupValues.drop(1).firstOrNull { it.isNotEmpty() } ?: return false
+        return rateText.toIntOrNull() in taxIntegers
     }
 
     fun isUnmarkedTaxCell(text: String): Boolean =

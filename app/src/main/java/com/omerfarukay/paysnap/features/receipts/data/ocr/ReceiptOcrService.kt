@@ -214,6 +214,26 @@ class ReceiptOcrService : Closeable {
             }
 
             val deadline = SystemClock.elapsedRealtime() + 7_000L
+
+            if (ReceiptVerticalTiler.shouldTile(bitmap.width, bitmap.height)) {
+                val tiledOcr = optionalPass(deadline) {
+                    readVerticalTiles(context, uri, bitmap)
+                }
+                if (tiledOcr != null && tiledOcr.lines.isNotEmpty()) {
+                    val tiledRead = inspect(tiledOcr)
+                    val selectedGlobal = ReceiptReadSelection.global(best, tiledRead)
+                    val tiledCoherence = ReceiptOcrScorer.computeCoherenceScore(tiledRead.ocr, tiledRead.parsed)
+                    val bestCoherence = ReceiptOcrScorer.computeCoherenceScore(best.ocr, best.parsed)
+                    if (selectedGlobal === tiledRead ||
+                        (tiledRead.parsed.items.isNotEmpty() &&
+                            tiledCoherence > bestCoherence &&
+                            (!best.parsed.isTotalMatched || tiledRead.parsed.isTotalMatched))
+                    ) {
+                        best = tiledRead
+                    }
+                }
+            }
+
             suspend fun readRegion(base: ReceiptRead, region: OcrBox, kind: ReceiptRegion): ReceiptRead? {
                 val merged = optionalPass(deadline) {
                     retryRegion(context, uri, bitmap, base.ocr, region, kind)
@@ -329,6 +349,39 @@ class ReceiptOcrService : Closeable {
                 ?: return@optionalPass null
             readCrop(cropped, withBlocks, band, ReceiptRegion.PRODUCTS)
         }
+    }
+
+    private suspend fun readVerticalTiles(
+        context: Context,
+        uri: Uri,
+        bitmap: Bitmap,
+    ): OcrResult? {
+        val tiles = ReceiptVerticalTiler.planTiles(bitmap.width, bitmap.height)
+        if (tiles.size <= 1) return null
+        val slices = mutableListOf<TileOcrSlice>()
+        for (tile in tiles) {
+            val strip = ImageUtils.readOriginalOcrRegion(
+                context = context,
+                uri = uri,
+                ocrWidth = bitmap.width,
+                ocrHeight = bitmap.height,
+                region = tile.box,
+                requireDetailGain = false,
+            ) ?: Bitmap.createBitmap(
+                bitmap,
+                tile.box.left,
+                tile.box.top,
+                tile.box.width,
+                tile.box.height,
+            )
+            val sliceOcr = recognize(strip, ReceiptOcrPass.NATURAL, recycle = true)
+            slices.add(TileOcrSlice(tile = tile, ocr = sliceOcr))
+        }
+        return ReceiptVerticalTiler.mergeTileSlices(
+            slices = slices,
+            fullWidth = bitmap.width,
+            fullHeight = bitmap.height,
+        )
     }
 
     private suspend fun retryRegion(

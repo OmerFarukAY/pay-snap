@@ -51,7 +51,7 @@ object ReceiptGeometryParser {
     private val SPLIT_DECIMAL_REGEX = Regex("""(\d+)\s*([.,])\s*(\d{2})(?=\s|$|(?i:TRY|USD|EUR|GBP|TL|TI|T1)|[₺€$£¥*])""")
     private val DISCOUNT_MINUS_SPACE_REGEX = Regex("""([*\s]|^)-\s+(\d)""")
     private val DATE_TOKEN_REGEX = Regex("""^\d{2}[./]\d{2}[./]\d{2,4}$""")
-    private val KDV_COLUMN_REGEX = Regex("""^(?:%?\s*(?:0|1|8|10|18|20)|[xX]\s*(?:0|1|8|10|18|20))$""")
+    private val KDV_COLUMN_REGEX = Regex("""^(?:[%$§&sS]?\s*(?:0|1|8|10|18|20)|[xX]\s*(?:0|1|8|10|18|20))$""")
     private val CURRENCY_EDGE_REGEX = Regex("""^(?:[*\s₺€$£¥\-]|(?i:TRY|USD|EUR|GBP|TL|TI|T1))+|(?:[*\s₺€$£¥\-]|(?i:TRY|USD|EUR|GBP|TL|TI|T1))+$""")
 
     private val CURRENCY_MARKER = Regex("""[₺€$£¥]|(?i)(?:^|[^A-Z])(?:TRY|USD|EUR|GBP|JPY|TL)(?=$|[^A-Z])""")
@@ -1031,11 +1031,12 @@ object ReceiptGeometryParser {
         if (cells.size < 3) return null
         val price = extractPriceFromRow(cells.last().text, requirePriceSuffix = true) ?: return null
         val body = cells.dropLast(1)
+        val rowHasDollarPrice = cells.last().text.contains('$')
         val taxIndex = body.indices.drop(1).singleOrNull { index ->
             val cell = body[index]
             (quantityColumn == null || !inColumn(cell.geometry, quantityColumn)) &&
                 (unitPriceColumn == null || !inColumn(cell.geometry, unitPriceColumn)) &&
-                (ReceiptRowLabels.isMarkedTaxCell(cell.text) ||
+                (ReceiptRowLabels.isMarkedTaxCell(cell.text, allowDollarMisread = !rowHasDollarPrice) ||
                     ReceiptRowLabels.isUnmarkedTaxCell(cell.text) && taxColumns.any { inColumn(cell.geometry, it) })
         }
         val labeledQuantity = quantityColumn?.let { column ->

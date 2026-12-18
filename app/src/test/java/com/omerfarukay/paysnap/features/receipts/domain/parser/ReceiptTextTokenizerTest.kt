@@ -120,6 +120,9 @@ class ReceiptTextTokenizerTest {
         assertEquals("PARLIAMENT MIDNIGHT", ReceiptTextTokenizer.cleanItemName("PARLIAMENT MIDNIGHT 0"))
         assertEquals("PARLIAMENT MIDNIGHT", ReceiptTextTokenizer.cleanItemName("PARLIAMENT MIDNIGHT X0"))
         assertEquals("%100 DANA SUCUK", ReceiptTextTokenizer.cleanItemName("%100 DANA SUCUK"))
+        assertEquals("TRUFFLE", ReceiptTextTokenizer.cleanItemName("TRUFFLE $10"))
+        assertEquals("SORREL", ReceiptTextTokenizer.cleanItemName("SORREL §10"))
+        assertEquals("NUGGET", ReceiptTextTokenizer.cleanItemName("NUGGET s10"))
     }
 
     @Test

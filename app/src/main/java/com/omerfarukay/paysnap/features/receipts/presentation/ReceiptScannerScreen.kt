@@ -156,9 +156,9 @@ fun ReceiptScannerScreen(
     ) { result ->
         if (result.resultCode == Activity.RESULT_OK) {
             val scanResult = GmsDocumentScanningResult.fromActivityResultIntent(result.data)
-            val scannedUri = scanResult?.pages?.firstOrNull()?.imageUri
-            if (scannedUri != null) {
-                viewModel.onImageSelected(scannedUri)
+            val scannedUris = scanResult?.pages?.mapNotNull { it.imageUri }.orEmpty()
+            if (scannedUris.isNotEmpty()) {
+                viewModel.onImagesSelected(scannedUris)
             }
         }
     }
@@ -186,7 +186,7 @@ fun ReceiptScannerScreen(
         }
         val options = GmsDocumentScannerOptions.Builder()
             .setGalleryImportAllowed(false)
-            .setPageLimit(1)
+            .setPageLimit(4)
             .setResultFormats(GmsDocumentScannerOptions.RESULT_FORMAT_JPEG)
             .setScannerMode(GmsDocumentScannerOptions.SCANNER_MODE_FULL)
             .build()

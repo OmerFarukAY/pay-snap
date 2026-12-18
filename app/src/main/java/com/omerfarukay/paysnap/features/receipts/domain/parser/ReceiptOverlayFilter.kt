@@ -1,11 +1,11 @@
 package com.omerfarukay.paysnap.features.receipts.domain.parser
 
 import com.omerfarukay.paysnap.features.receipts.domain.model.OcrBox
-import com.omerfarukay.paysnap.features.receipts.domain.model.OcrLine
 import com.omerfarukay.paysnap.features.receipts.domain.model.OcrResult
 import com.omerfarukay.paysnap.features.receipts.domain.model.ParsedReceipt
 import com.omerfarukay.paysnap.features.receipts.domain.model.ReceiptItem
 import java.util.Locale
+import kotlin.math.abs
 
 enum class OverlayBoxKind {
     PRODUCT,
@@ -18,57 +18,57 @@ data class HighlightedOcrBox(
 )
 
 /**
- * Filters raw OCR lines down to only the detected product lines and total line(s)
- * so the receipt preview overlay stays clean and readable.
+ * Filters raw OCR lines into row-aligned product and total bounding boxes so multi-column
+ * receipts highlight both item names and right-side prices without KDV/header clutter.
  */
 object ReceiptOverlayFilter {
 
-    private val totalKeywords = listOf(
-        "genel toplam",
-        "toplam",
-        "odenecek",
-        "ödenecek",
-        "total",
-        "grand total",
-        "amount due",
-        "tutar",
+    private val standaloneKdvRegex = Regex(
+        """^[%$§&sSxX]\s*(?:0|1|8|10|18|20)$"""
     )
-
-    private val excludedTotalKeywords = listOf(
-        "ara toplam",
-        "subtotal",
-        "kdv",
-        "tax",
-        "topkdv",
-    )
-
-    private val priceRegex = Regex("""(\d+(?:[.,]\d{1,2}))""")
 
     fun selectHighlightBoxes(
         ocrResult: OcrResult,
         parsedReceipt: ParsedReceipt?,
     ): List<HighlightedOcrBox> {
         if (parsedReceipt == null) return emptyList()
-        val linesWithBox = ocrResult.lines.filter { it.box != null }
+        val linesWithBox = ocrResult.lines.filter { it.box != null && it.text.isNotBlank() }
         if (linesWithBox.isEmpty()) return emptyList()
 
-        val result = mutableListOf<HighlightedOcrBox>()
-        val usedIndices = mutableSetOf<Int>()
+        val clusteredRows = ReceiptGeometryParser.clusterLinesIntoRows(
+            lines = linesWithBox,
+            imageWidth = ocrResult.imageWidth.coerceAtLeast(1),
+            imageHeight = ocrResult.imageHeight.coerceAtLeast(1),
+        )
+        if (clusteredRows.isEmpty()) return emptyList()
 
-        val totalIndex = findTotalLineIndex(linesWithBox, parsedReceipt.detectedTotalKurus)
-        if (totalIndex != null) {
-            linesWithBox[totalIndex].box?.let { box ->
-                result.add(HighlightedOcrBox(box = box, kind = OverlayBoxKind.TOTAL))
-                usedIndices.add(totalIndex)
+        val result = mutableListOf<HighlightedOcrBox>()
+        val emittedBoxes = HashSet<OcrBox>()
+        val usedRowIndices = HashSet<Int>()
+
+        fun emitBox(box: OcrBox, kind: OverlayBoxKind) {
+            if (emittedBoxes.add(box)) {
+                result.add(HighlightedOcrBox(box = box, kind = kind))
+            }
+        }
+
+        val totalRowIndex = findTotalRowIndex(clusteredRows, parsedReceipt.detectedTotalKurus)
+        if (totalRowIndex != null) {
+            usedRowIndices.add(totalRowIndex)
+            for (line in clusteredRows[totalRowIndex].boxes) {
+                val box = line.box ?: continue
+                emitBox(box, OverlayBoxKind.TOTAL)
             }
         }
 
         for (item in parsedReceipt.items) {
-            val matchIndex = findBestProductLineIndex(linesWithBox, item, usedIndices)
+            val matchIndex = findBestProductRowIndex(clusteredRows, item, usedRowIndices)
             if (matchIndex != null) {
-                linesWithBox[matchIndex].box?.let { box ->
-                    result.add(HighlightedOcrBox(box = box, kind = OverlayBoxKind.PRODUCT))
-                    usedIndices.add(matchIndex)
+                usedRowIndices.add(matchIndex)
+                for (line in clusteredRows[matchIndex].boxes) {
+                    val box = line.box ?: continue
+                    if (standaloneKdvRegex.matches(line.text.trim())) continue
+                    emitBox(box, OverlayBoxKind.PRODUCT)
                 }
             }
         }
@@ -76,25 +76,25 @@ object ReceiptOverlayFilter {
         return result
     }
 
-    private fun findTotalLineIndex(
-        lines: List<OcrLine>,
+    private fun findTotalRowIndex(
+        rows: List<ClusteredRow>,
         detectedTotalKurus: Long?,
     ): Int? {
         var bestIndex: Int? = null
         var bestScore = 0
 
-        for (i in lines.indices.reversed()) {
-            val norm = normalize(lines[i].text)
-            if (norm.isBlank()) continue
+        for (i in rows.indices.reversed()) {
+            val rowText = rows[i].rowText
+            if (rowText.isBlank()) continue
 
-            val hasExcluded = excludedTotalKeywords.any { norm.contains(it) }
-            val hasTotalKeyword = totalKeywords.any { norm.contains(it) } && !hasExcluded
-            val hasMatchingPrice = detectedTotalKurus != null && lineContainsKurus(lines[i].text, detectedTotalKurus)
+            val isTotalKeyword = ReceiptTextTokenizer.isTotalLine(rowText)
+            val isExcluded = ReceiptRowLabels.isTax(rowText) || ReceiptRowLabels.isSubtotal(rowText)
+            val hasMatchingPrice = detectedTotalKurus != null && rowContainsKurus(rowText, detectedTotalKurus)
 
             val score = when {
-                hasTotalKeyword && hasMatchingPrice -> 3
-                hasTotalKeyword -> 2
-                hasMatchingPrice && !hasExcluded -> 1
+                isTotalKeyword && hasMatchingPrice -> 4
+                isTotalKeyword -> 2
+                hasMatchingPrice && !isExcluded -> 1
                 else -> 0
             }
 
@@ -106,10 +106,10 @@ object ReceiptOverlayFilter {
         return bestIndex
     }
 
-    private fun findBestProductLineIndex(
-        lines: List<OcrLine>,
+    private fun findBestProductRowIndex(
+        rows: List<ClusteredRow>,
         item: ReceiptItem,
-        usedIndices: Set<Int>,
+        usedRowIndices: Set<Int>,
     ): Int? {
         val normName = normalize(item.name)
         val nameTokens = normName.split(' ').filter { it.length >= 2 }
@@ -118,29 +118,33 @@ object ReceiptOverlayFilter {
         var bestIndex: Int? = null
         var bestScore = 0
 
-        for (i in lines.indices) {
-            if (i in usedIndices) continue
-            val lineText = lines[i].text
-            val normLine = normalize(lineText)
-            if (normLine.isBlank()) continue
+        for (i in rows.indices) {
+            if (i in usedRowIndices) continue
+            val rowText = rows[i].rowText
+            val normRow = normalize(rowText)
+            if (normRow.isBlank()) continue
+
+            val rowTokens = normRow.split(' ').filter { it.isNotBlank() }
 
             var score = 0
-            if (normName.isNotBlank() && normLine.contains(normName)) {
-                score += 4
+            if (normName.isNotBlank() && normRow.contains(normName)) {
+                score += 5
             } else if (nameTokens.isNotEmpty()) {
-                val matchedTokens = nameTokens.count { normLine.contains(it) }
+                val matchedTokens = nameTokens.count { itemToken ->
+                    rowTokens.any { rowToken -> tokensMatch(itemToken, rowToken) }
+                }
                 if (matchedTokens == nameTokens.size) {
-                    score += 3
+                    score += 4
                 } else if (matchedTokens > 0 && matchedTokens * 2 >= nameTokens.size) {
-                    score += 2
+                    score += 3
                 }
             }
 
-            if (item.totalPriceKurus > 0L && lineContainsKurus(lineText, item.totalPriceKurus)) {
-                score += 2
+            if (item.totalPriceKurus != 0L && rowContainsKurus(rowText, item.totalPriceKurus)) {
+                score += 3
             }
 
-            if (score > bestScore && score >= 2) {
+            if (score > bestScore && score >= 3) {
                 bestScore = score
                 bestIndex = i
             }
@@ -148,25 +152,53 @@ object ReceiptOverlayFilter {
         return bestIndex
     }
 
-    private fun lineContainsKurus(text: String, targetKurus: Long): Boolean {
-        if (targetKurus <= 0L) return false
-        return priceRegex.findAll(text).any { match ->
-            parseKurus(match.value) == targetKurus
+    private fun tokensMatch(expected: String, candidate: String): Boolean {
+        if (expected == candidate) return true
+        if (candidate.contains(expected) && expected.length >= 3) return true
+        if (expected.length >= 4 && abs(expected.length - candidate.length) <= 1) {
+            return editDistanceAtMostOne(expected, candidate)
         }
+        return false
     }
 
-    private fun parseKurus(raw: String): Long? {
-        val normalized = raw.replace(',', '.')
-        val parts = normalized.split('.')
-        if (parts.size != 2) return null
-        val whole = parts[0].toLongOrNull() ?: return null
-        val fracStr = parts[1]
-        val frac = when (fracStr.length) {
-            1 -> (fracStr.toLongOrNull() ?: return null) * 10L
-            2 -> fracStr.toLongOrNull() ?: return null
-            else -> return null
+    private fun editDistanceAtMostOne(a: String, b: String): Boolean {
+        if (a == b) return true
+        if (abs(a.length - b.length) > 1) return false
+        var i = 0
+        var j = 0
+        var edits = 0
+        while (i < a.length && j < b.length) {
+            if (a[i] == b[j]) {
+                i++
+                j++
+            } else {
+                edits++
+                if (edits > 1) return false
+                if (a.length > b.length) {
+                    i++
+                } else if (b.length > a.length) {
+                    j++
+                } else {
+                    i++
+                    j++
+                }
+            }
         }
-        return whole * 100L + frac
+        if (i < a.length || j < b.length) edits++
+        return edits <= 1
+    }
+
+    private fun rowContainsKurus(text: String, targetKurus: Long): Boolean {
+        if (targetKurus == 0L) return false
+        val tokens = text.split(Regex("""\s+""")).filter { it.isNotBlank() }
+        for (token in tokens) {
+            if (!token.contains(',') && !token.contains('.')) continue
+            val parsed = ReceiptTextTokenizer.parsePriceKurus(token)
+            if (parsed != null && parsed.kurus == targetKurus) {
+                return true
+            }
+        }
+        return false
     }
 
     private fun normalize(text: String): String {
