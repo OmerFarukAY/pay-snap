@@ -87,6 +87,7 @@ import com.omerfarukay.paysnap.core.ui.DenkCard
 import com.omerfarukay.paysnap.core.utils.ToastManager
 import com.omerfarukay.paysnap.features.expenses.domain.GroupBalanceCalculator
 import com.omerfarukay.paysnap.features.groups.domain.GroupMember
+import com.omerfarukay.paysnap.features.groups.domain.GroupMembershipPolicy
 import com.omerfarukay.paysnap.features.groups.domain.GroupModel
 import com.omerfarukay.paysnap.features.groups.domain.GroupRbac
 import com.omerfarukay.paysnap.features.groups.domain.GroupRenamePolicy
@@ -180,11 +181,16 @@ fun GroupSettingsScreen(
             val rbac = remember(effectiveGroup, data.members, currentUserId) {
                 GroupRbac(effectiveGroup, data.members, currentUserId)
             }
-            val isRemovedOrDeleted = data.group == null ||
-                (data.members.isNotEmpty() && data.members.none { it.uid == currentUserId && !it.hasLeft })
-            LaunchedEffect(isRemovedOrDeleted, loadingOverlayMessage) {
-                if (isRemovedOrDeleted && loadingOverlayMessage == null) {
-                    onExitedGroup()
+            val isRemovedCandidate = GroupMembershipPolicy.isRemovedCandidate(
+                group = data.group,
+                members = data.members,
+                currentUserUid = currentUserId,
+            )
+            LaunchedEffect(group.id, currentUserId, isRemovedCandidate, loadingOverlayMessage) {
+                if (isRemovedCandidate && loadingOverlayMessage == null) {
+                    if (groupsViewModel.confirmRemovedFromGroup(group.id, currentUserId)) {
+                        onExitedGroup()
+                    }
                 }
             }
             val currentMember = rbac.currentMember

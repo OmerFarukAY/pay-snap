@@ -4,6 +4,8 @@ import android.util.Log
 import com.google.firebase.Timestamp
 import com.google.firebase.firestore.DocumentReference
 import com.google.firebase.firestore.FieldValue
+import com.google.firebase.firestore.FirebaseFirestoreException
+import com.google.firebase.firestore.ListenerRegistration
 import com.google.firebase.firestore.SetOptions
 import com.google.firebase.firestore.Source
 import com.omerfarukay.paysnap.core.errors.AppException
@@ -16,6 +18,7 @@ import com.omerfarukay.paysnap.features.groups.domain.GuestParticipant
 import com.omerfarukay.paysnap.features.groups.domain.GuestRoster
 import com.omerfarukay.paysnap.features.settlements.domain.SettlementRecord
 import com.omerfarukay.paysnap.features.groups.domain.GroupMember
+import com.omerfarukay.paysnap.features.groups.domain.GroupMembershipPolicy
 import com.omerfarukay.paysnap.features.groups.domain.GroupModel
 import com.omerfarukay.paysnap.features.groups.domain.GroupRenamePolicy
 import com.omerfarukay.paysnap.features.groups.domain.InviteCodeGenerator
@@ -25,7 +28,9 @@ import com.omerfarukay.paysnap.features.groups.domain.MemberRole
 import com.omerfarukay.paysnap.features.receipts.data.local.ReceiptArchiveRepository
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.combine
@@ -69,6 +74,7 @@ interface GroupRepository {
     suspend fun deleteUserJoinRequest(groupId: String, uid: String)
     fun watchGroupMembers(groupId: String): Flow<List<GroupMember>>
     suspend fun checkIfUserIsMember(groupId: String, uid: String): Boolean
+    suspend fun isUserRemovedFromGroupOnServer(groupId: String, uid: String): Boolean = true
     suspend fun leaveGroup(groupId: String, uid: String)
     suspend fun removeMember(groupId: String, uid: String, removedBy: String? = null)
     suspend fun getOwnedGroups(uid: String): List<GroupModel>
@@ -124,22 +130,82 @@ class FirestoreGroupRepository @Inject constructor(
     override fun watchGroup(groupId: String): Flow<GroupModel?> {
         val firestore = firebaseProvider.firestoreOrNull ?: return flowOf(null)
         return callbackFlow {
-            val registration = firestore.collection("groups")
-                .document(groupId)
-                .addSnapshotListener { doc, error ->
-                    if (error != null) {
-                        trySend(null)
-                        return@addSnapshotListener
-                    }
-                    if (doc == null || !doc.exists() || doc.data == null) {
-                        trySend(null)
-                    } else {
-                        val model = GroupModel.fromMap(doc.data!!, doc.id)
-                        groupCache[groupId] = model
-                        trySend(model)
+            val docRef = firestore.collection("groups").document(groupId)
+            val lock = Any()
+            var isClosed = false
+            var currentRegistration: ListenerRegistration? = null
+            var verifyJob: Job? = null
+            var permissionRetryCount = 0
+
+            fun attachListener() {
+                synchronized(lock) {
+                    if (isClosed) return
+                    currentRegistration?.remove()
+                    currentRegistration = docRef.addSnapshotListener { doc, error ->
+                        if (error != null) {
+                            Log.w(TAG, "watchGroup($groupId) listener error (${error.code}): ${error.message}")
+                            if (error.code == FirebaseFirestoreException.Code.PERMISSION_DENIED) {
+                                synchronized(lock) {
+                                    if (isClosed) return@addSnapshotListener
+                                    verifyJob?.cancel()
+                                    verifyJob = launch {
+                                        delay(300L)
+                                        val serverResult = runCatching { docRef.get(Source.SERVER).await() }
+                                        val serverDoc = serverResult.getOrNull()
+                                        if (serverDoc != null) {
+                                            if (serverDoc.exists() && serverDoc.data != null) {
+                                                val model = GroupModel.fromMap(serverDoc.data!!, serverDoc.id)
+                                                groupCache[groupId] = model
+                                                trySend(model)
+                                                val shouldReattach = synchronized(lock) {
+                                                    if (!isClosed && permissionRetryCount < 2) {
+                                                        permissionRetryCount += 1
+                                                        true
+                                                    } else false
+                                                }
+                                                if (shouldReattach) attachListener()
+                                            } else {
+                                                groupCache.remove(groupId)
+                                                trySend(null)
+                                            }
+                                        } else {
+                                            val err = serverResult.exceptionOrNull()
+                                            if (err is CancellationException) throw err
+                                            if (err is FirebaseFirestoreException &&
+                                                err.code == FirebaseFirestoreException.Code.PERMISSION_DENIED
+                                            ) {
+                                                groupCache.remove(groupId)
+                                                trySend(null)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            return@addSnapshotListener
+                        }
+                        if (doc == null || !doc.exists() || doc.data == null) {
+                            // Local cache misses before server sync do not prove the group was deleted or access revoked.
+                            if (doc?.metadata?.isFromCache == true) return@addSnapshotListener
+                            groupCache.remove(groupId)
+                            trySend(null)
+                        } else {
+                            synchronized(lock) { permissionRetryCount = 0 }
+                            val model = GroupModel.fromMap(doc.data!!, doc.id)
+                            groupCache[groupId] = model
+                            trySend(model)
+                        }
                     }
                 }
-            awaitClose { registration.remove() }
+            }
+
+            attachListener()
+            awaitClose {
+                synchronized(lock) {
+                    isClosed = true
+                    verifyJob?.cancel()
+                    currentRegistration?.remove()
+                }
+            }
         }
     }
 
@@ -810,20 +876,113 @@ class FirestoreGroupRepository @Inject constructor(
     override fun watchGroupMembers(groupId: String): Flow<List<GroupMember>> {
         val firestore = firebaseProvider.firestoreOrNull ?: return flowOf(emptyList())
         return callbackFlow {
-            val registration = firestore.collection("groups")
+            val membersRef = firestore.collection("groups")
                 .document(groupId)
                 .collection("members")
-                .addSnapshotListener { snapshot, error ->
-                    if (error != null) {
-                        trySend(emptyList())
-                        return@addSnapshotListener
+            val lock = Any()
+            var isClosed = false
+            var hasEmitted = false
+            var currentRegistration: ListenerRegistration? = null
+            var verifyJob: Job? = null
+            var permissionRetryCount = 0
+
+            fun attachListener() {
+                synchronized(lock) {
+                    if (isClosed) return
+                    currentRegistration?.remove()
+                    currentRegistration = membersRef.addSnapshotListener { snapshot, error ->
+                        if (error != null) {
+                            Log.w(TAG, "watchGroupMembers($groupId) listener error (${error.code}): ${error.message}")
+                            if (error.code == FirebaseFirestoreException.Code.PERMISSION_DENIED) {
+                                synchronized(lock) {
+                                    if (isClosed) return@addSnapshotListener
+                                    verifyJob?.cancel()
+                                    verifyJob = launch {
+                                        delay(300L)
+                                        val serverResult = runCatching { membersRef.get(Source.SERVER).await() }
+                                        val serverSnap = serverResult.getOrNull()
+                                        if (serverSnap != null) {
+                                            val list = serverSnap.documents.mapNotNull { doc ->
+                                                doc.data?.let { GroupMember.fromMap(it, doc.id) }
+                                            }
+                                            hasEmitted = true
+                                            trySend(list)
+                                            val shouldReattach = synchronized(lock) {
+                                                if (!isClosed && permissionRetryCount < 2) {
+                                                    permissionRetryCount += 1
+                                                    true
+                                                } else false
+                                            }
+                                            if (shouldReattach) attachListener()
+                                        } else {
+                                            val err = serverResult.exceptionOrNull()
+                                            if (err is CancellationException) throw err
+                                            if (err is FirebaseFirestoreException &&
+                                                err.code == FirebaseFirestoreException.Code.PERMISSION_DENIED
+                                            ) {
+                                                hasEmitted = true
+                                                trySend(emptyList())
+                                            } else if (!hasEmitted) {
+                                                hasEmitted = true
+                                                trySend(emptyList())
+                                            }
+                                        }
+                                    }
+                                }
+                            } else if (!hasEmitted) {
+                                hasEmitted = true
+                                trySend(emptyList())
+                            }
+                            return@addSnapshotListener
+                        }
+                        val list = snapshot?.documents?.mapNotNull { doc ->
+                            doc.data?.let { GroupMember.fromMap(it, doc.id) }
+                        } ?: emptyList()
+                        synchronized(lock) { permissionRetryCount = 0 }
+                        hasEmitted = true
+                        trySend(list)
                     }
-                    val list = snapshot?.documents?.mapNotNull { doc ->
-                        doc.data?.let { GroupMember.fromMap(it, doc.id) }
-                    } ?: emptyList()
-                    trySend(list)
                 }
-            awaitClose { registration.remove() }
+            }
+
+            attachListener()
+            awaitClose {
+                synchronized(lock) {
+                    isClosed = true
+                    verifyJob?.cancel()
+                    currentRegistration?.remove()
+                }
+            }
+        }
+    }
+
+    override suspend fun isUserRemovedFromGroupOnServer(groupId: String, uid: String): Boolean {
+        if (uid.isBlank()) return false
+        val firestore = firebaseProvider.firestoreOrNull ?: return false
+        return try {
+            val groupRef = firestore.collection("groups").document(groupId)
+            val groupDoc = groupRef.get(Source.SERVER).await()
+            if (!groupDoc.exists() || groupDoc.data == null) {
+                return true
+            }
+            val memberUids = (groupDoc.get("memberUids") as? List<*>)
+                ?.mapNotNull { it?.toString() }
+                ?: emptyList()
+            val memberDoc = groupRef.collection("members").document(uid).get(Source.SERVER).await()
+            GroupMembershipPolicy.isServerConfirmedRemoved(
+                groupExists = true,
+                groupMemberUids = memberUids,
+                memberDocExists = memberDoc.exists(),
+                memberHasLeft = memberDoc.get("leftAt") != null,
+                currentUserUid = uid,
+            )
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: FirebaseFirestoreException) {
+            e.code == FirebaseFirestoreException.Code.PERMISSION_DENIED
+        } catch (_: Throwable) {
+            // Network or transient errors must never falsely mark the user as removed.
+            false
         }
     }
 

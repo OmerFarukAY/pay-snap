@@ -11,6 +11,7 @@ import com.omerfarukay.paysnap.features.expenses.data.ExpenseRepository
 import com.omerfarukay.paysnap.features.expenses.domain.ExpenseModel
 import com.omerfarukay.paysnap.features.groups.data.GroupRepository
 import com.omerfarukay.paysnap.features.groups.domain.GroupMember
+import com.omerfarukay.paysnap.features.groups.domain.GroupMembershipPolicy
 import com.omerfarukay.paysnap.features.groups.domain.GroupModel
 import com.omerfarukay.paysnap.features.groups.domain.JoinRequestModel
 import com.omerfarukay.paysnap.features.groups.domain.JoinRequestStatus
@@ -18,7 +19,9 @@ import com.omerfarukay.paysnap.features.groups.domain.MemberRole
 import com.omerfarukay.paysnap.features.settlements.data.SettlementRepository
 import com.omerfarukay.paysnap.features.settlements.domain.SettlementRecord
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -129,18 +132,37 @@ class GroupsViewModel @Inject constructor(
     private fun handleApprovedRequest(req: JoinRequestModel) {
         viewModelScope.launch {
             try {
+                var group = try {
+                    groupRepository.getGroup(req.groupId)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Throwable) {
+                    null
+                }
+                if (!GroupMembershipPolicy.isApprovedGroupReadyForUser(group, req.uid)) {
+                    delay(300L)
+                    group = try {
+                        groupRepository.getGroup(req.groupId)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Throwable) {
+                        null
+                    }
+                }
                 runCatching {
                     groupRepository.deleteUserJoinRequest(req.groupId, req.uid)
-                    val group = groupRepository.getGroup(req.groupId)
-                    if (group != null) {
-                        _approvedGroupNavigation.emit(group)
-                    }
+                }
+                if (GroupMembershipPolicy.isApprovedGroupReadyForUser(group, req.uid) && group != null) {
+                    _approvedGroupNavigation.emit(group)
                 }
             } finally {
                 handlingApprovedGroupIds.remove(req.groupId)
             }
         }
     }
+
+    suspend fun confirmRemovedFromGroup(groupId: String, uid: String): Boolean =
+        groupRepository.isUserRemovedFromGroupOnServer(groupId, uid)
 
     fun retryLoadGroups() {
         _uiState.update { it.copy(isLoading = true, error = null) }

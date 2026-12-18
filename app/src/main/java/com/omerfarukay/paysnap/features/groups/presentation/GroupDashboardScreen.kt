@@ -120,6 +120,7 @@ import com.omerfarukay.paysnap.features.expenses.domain.GroupBalanceCalculator
 import com.omerfarukay.paysnap.features.expenses.presentation.ExpenseItemTile
 import com.omerfarukay.paysnap.features.expenses.presentation.GroupInsightsSheet
 import com.omerfarukay.paysnap.features.groups.domain.GroupMember
+import com.omerfarukay.paysnap.features.groups.domain.GroupMembershipPolicy
 import com.omerfarukay.paysnap.features.groups.domain.GroupModel
 import com.omerfarukay.paysnap.features.settlements.domain.SettlementEngine
 import com.omerfarukay.paysnap.features.settlements.domain.SettlementRecord
@@ -154,7 +155,8 @@ fun GroupDashboardScreen(
     val view = LocalView.current
     val scope = rememberCoroutineScope()
 
-    val dashboardData by remember(group.id) {
+    var dashboardReloadNonce by remember(group.id) { mutableIntStateOf(0) }
+    val dashboardData by remember(group.id, dashboardReloadNonce) {
         groupsViewModel.watchGroupDashboardData(group.id)
     }.collectAsStateWithLifecycle(initialValue = null)
 
@@ -169,7 +171,8 @@ fun GroupDashboardScreen(
     var selectedCategory by remember { mutableStateOf<ExpenseCategory?>(null) }
     var selectedMemberUid by remember { mutableStateOf<String?>(null) }
     var selectedViewCurrency by rememberSaveable { mutableStateOf<String?>(null) }
-    var isKickedOrLeft by remember { mutableStateOf(false) }
+    var isKickedOrLeft by remember(group.id) { mutableStateOf(false) }
+    var removalRecheckAttempts by remember(group.id) { mutableIntStateOf(0) }
     var showQrInviteSheet by remember { mutableStateOf(false) }
     val inFlightSettlementKeys = remember { mutableStateListOf<String>() }
 
@@ -180,17 +183,27 @@ fun GroupDashboardScreen(
     val youSuffix = " ${stringResource(R.string.member_you_suffix).trim()}"
 
     val liveData = dashboardData
-    val isRemovedNow = liveData != null &&
-        currentUser.uid.isNotEmpty() &&
-        (
-            liveData.group == null ||
-                (liveData.group.memberUids.isNotEmpty() && currentUser.uid !in liveData.group.memberUids) ||
-                (liveData.members.isNotEmpty() && liveData.members.none { it.uid == currentUser.uid && !it.hasLeft })
-            )
+    val isRemovedCandidate = liveData != null &&
+        GroupMembershipPolicy.isRemovedCandidate(
+            group = liveData.group,
+            members = liveData.members,
+            currentUserUid = currentUser.uid,
+        )
 
-    LaunchedEffect(isRemovedNow) {
-        if (isRemovedNow && !isKickedOrLeft) {
-            isKickedOrLeft = true
+    LaunchedEffect(group.id, currentUser.uid, liveData != null, isRemovedCandidate) {
+        if (liveData == null) return@LaunchedEffect
+        if (!isRemovedCandidate) {
+            isKickedOrLeft = false
+            removalRecheckAttempts = 0
+        } else {
+            val confirmedRemoved = groupsViewModel.confirmRemovedFromGroup(group.id, currentUser.uid)
+            if (confirmedRemoved) {
+                isKickedOrLeft = true
+            } else if (removalRecheckAttempts < 2) {
+                removalRecheckAttempts += 1
+                delay(300L)
+                dashboardReloadNonce += 1
+            }
         }
     }
 
@@ -349,7 +362,7 @@ fun GroupDashboardScreen(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
-                        if (liveData != null) {
+                        if (liveData != null && !isRemovedCandidate) {
                             val activeCount = liveData.members.count { !it.hasLeft }
                             Text(
                                 text = "$activeCount ${stringResource(R.string.members_label)}",
@@ -361,7 +374,7 @@ fun GroupDashboardScreen(
                     }
                 },
                 actions = {
-                    if (liveData != null && activeSummary != null) {
+                    if (liveData != null && !isRemovedCandidate && activeSummary != null) {
                         IconButton(onClick = { showShareSummarySheet = true }) {
                             Icon(
                                 imageVector = Icons.Rounded.Share,
@@ -441,7 +454,7 @@ fun GroupDashboardScreen(
             )
         },
         floatingActionButton = {
-            if (liveData != null) {
+            if (liveData != null && !isRemovedCandidate) {
                 val fgColor = if (colors.isDark) Color(0xFF042F2E) else Color.White
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -513,7 +526,7 @@ fun GroupDashboardScreen(
             }
         },
     ) { innerPadding ->
-        if (liveData == null) {
+        if (liveData == null || isRemovedCandidate) {
             DenkDashboardSkeleton(modifier = Modifier.padding(innerPadding))
         } else if (activeSummary == null) {
             Column(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
