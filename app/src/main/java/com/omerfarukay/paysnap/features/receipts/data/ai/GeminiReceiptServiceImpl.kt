@@ -333,11 +333,15 @@ class GeminiReceiptServiceImpl(
         val promptText = "<receipt_ocr>\n$safeOcrText\n</receipt_ocr>\n\n" +
                 "Lütfen yukarıdaki fiş içeriğindeki mekan adını (merchantName), ürünleri (name, quantity, priceText) " +
                 "ve basılı genel toplamı (detectedTotalText) çıkar. priceText basılı satır toplamıdır. " +
-                "Birim fiyatı adetle yeniden çarpma. Barkod, vergi özeti, ödeme ve para üstü kalem değildir. " +
+                "Birim fiyatı adetle yeniden çarpma. %0, %1, %8, %10, %18, %20 (veya $10) KDV oranlarıdır, " +
+                "adet (quantity) değildir; satırda açık adet yazmıyorsa quantity 1 yaz. " +
+                "Barkod, vergi özeti, ödeme ve para üstü kalem değildir. " +
                 "Satıra zaten yansıtılan indirimi tekrar çıkarma. Ayrı basılı genel indirimin mutlak tutarını " +
                 "discountText olarak çıkar, yoksa null yaz. Uyuşmazlık farkından tutar veya indirim üretme. " +
-                "Gerekli bir değer silik, örtülü veya eksikse hasUnreadableFields true yaz. " +
-                "Yalnız TRY (TL/₺) için sayıları dönüştürmeden bildir. Para birimi belirlenemiyorsa currencyCode null yaz."
+                "hasUnreadableFields yalnızca bir ürün fiyatı veya genel toplam gerçekten okunamıyorsa true olsun; " +
+                "kırpılmış fişte mekan adının olmaması okunamama sebebi değildir (merchantName null yaz). " +
+                "Türkçe fişlerde (KDV, TOPLAM, TOPKDV vb.) veya para birimi sembolü görünmüyorsa currencyCode için " +
+                "\"TRY\" yaz; yalnızca açıkça yabancı para birimi (USD, EUR, GBP vb.) varsa o kodu yaz."
 
         partsArray.put(JSONObject().apply { put("text", promptText) })
         contentObj.put("parts", partsArray)

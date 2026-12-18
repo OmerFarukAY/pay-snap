@@ -356,4 +356,16 @@ class AiResultParserTest {
         assertTrue(result.items[1].confidenceWarning)
         assertTrue(result.items[2].confidenceWarning)
     }
+
+    @Test
+    fun structuredRepairAcceptsNullCurrencyAndLeadingStarOnCroppedReceipts() {
+        val croppedJson = """{"merchantName":null,"currencyCode":null,"hasUnreadableFields":false,
+            "detectedTotalText":"*1.775,00","discountText":null,
+            "items":[{"name":"Cheeseburger","quantity":1,"priceText":"*1.160,00"},{"name":"Truffle","quantity":1,"priceText":"*615,00"}]}"""
+        val result = AiResultParser.parseStructured(croppedJson).getOrThrow()
+        assertEquals(177500L, result.aiDetectedTotalKurus)
+        assertEquals(listOf(116000L, 61500L), result.items.map { it.totalPriceKurus })
+        assertTrue(AiResultParser.parseStructured(croppedJson.replace("\"currencyCode\":null", "\"currencyCode\":\"USD\"")).isFailure)
+        assertTrue(AiResultParser.parseStructured(croppedJson.replace("\"*615,00\"", "\"*615,0\"")).isFailure)
+    }
 }

@@ -120,6 +120,12 @@ fun ReceiptVerificationScreen(
     }
 
     val aiFeedback by viewModel.aiFeedback.collectAsStateWithLifecycle()
+    val aiFeedbackText = aiFeedback?.let { stringResource(it) }
+    LaunchedEffect(aiFeedbackText) {
+        if (aiFeedbackText != null) {
+            ToastManager.showInfo(aiFeedbackText)
+        }
+    }
     val editorState by viewModel.editorState.collectAsStateWithLifecycle()
     val currentImageUri by viewModel.imageUriString.collectAsStateWithLifecycle()
     val isAiLoading by viewModel.isAiLoading.collectAsStateWithLifecycle()
@@ -374,12 +380,45 @@ fun ReceiptVerificationScreen(
                 }
 
                 if (viewModel.isApiKeyAvailable) {
-                    aiFeedback?.let { message ->
+                    aiFeedbackText?.let { feedbackText ->
                         item(key = "ai_feedback") {
-                            Text(
-                                text = stringResource(message),
-                                style = AppTypography.BodySmall.copy(color = colors.textSecondary),
-                            )
+                            Surface(
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(12.dp),
+                                color = colors.warningBg,
+                                border = BorderStroke(1.dp, colors.warningFg.copy(alpha = 0.35f)),
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.WarningAmber,
+                                        contentDescription = null,
+                                        tint = colors.warningFg,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                    Text(
+                                        text = feedbackText,
+                                        style = AppTypography.BodySmall.copy(color = colors.warningFg),
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    IconButton(
+                                        onClick = { viewModel.clearAiFeedback() },
+                                        modifier = Modifier.size(28.dp),
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Close,
+                                            contentDescription = stringResource(R.string.close_button_tooltip),
+                                            tint = colors.warningFg,
+                                            modifier = Modifier.size(16.dp),
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
                 }

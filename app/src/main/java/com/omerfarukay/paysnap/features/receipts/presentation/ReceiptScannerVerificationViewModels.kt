@@ -357,6 +357,10 @@ class ReceiptVerificationViewModel @Inject constructor(
         persistState()
     }
 
+    fun clearAiFeedback() {
+        _aiFeedback.value = null
+    }
+
     private fun persistState() {
         savedStateHandle[KEY_ITEMS] = serializeItems(editor.state.items)
         savedStateHandle[KEY_MERCHANT_NAME] = editor.state.merchantName

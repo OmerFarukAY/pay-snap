@@ -37,7 +37,8 @@ object AiResultParser {
         val root = JSONObject(requireNotNull(response))
         require(root.opt("hasUnreadableFields") == false)
         // Cloud repair must not reinterpret a receipt's currency or its decimal separator.
-        require(root.opt("currencyCode") == "TRY")
+        val currency = if (root.isNull("currencyCode")) null else root.opt("currencyCode") as? String
+        require(currency == null || currency == "TRY")
         require(root.has("merchantName") && (root.isNull("merchantName") || root.opt("merchantName") is String))
         val total = structuredAmount(root, "detectedTotalText", nullable = false)
         val discount = structuredAmount(root, "discountText", nullable = true)
@@ -70,7 +71,8 @@ object AiResultParser {
     private fun structuredAmount(obj: JSONObject, key: String, nullable: Boolean): Long? {
         require(obj.has(key))
         if (obj.isNull(key) && nullable) return null
-        val literal = obj.opt(key) as? String ?: throw IllegalArgumentException("Missing printed amount")
+        val rawLiteral = obj.opt(key) as? String ?: throw IllegalArgumentException("Missing printed amount")
+        val literal = rawLiteral.trim().removePrefix("*").trim()
         require(STRUCTURED_PRICE.matches(literal))
         val amount = requireNotNull(ReceiptTextTokenizer.parsePriceKurus(literal))
         require(!amount.correctionApplied && amount.kurus in 0..MAX_PRICE_KURUS)
