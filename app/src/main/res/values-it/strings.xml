@@ -314,6 +314,11 @@
     <string name="receipt_lines_detected">%1$d righe rilevate</string>
     <string name="receipt_show_boxes">Mostra riquadri</string>
     <string name="receipt_hide_boxes">Nascondi riquadri</string>
+    <string name="receipt_crop_action">Ritaglia</string>
+    <string name="receipt_rotate_action">Ruota</string>
+    <string name="receipt_crop_apply">Applica ritaglio</string>
+    <string name="receipt_crop_hint">Trascina gli angoli per inquadrare lo scontrino</string>
+    <string name="receipt_crop_reset">Ripristina</string>
     <string name="receipt_empty_ocr">Nessun testo leggibile trovato. Prova una foto più nitida.</string>
     <string name="receipt_view_summary">Rivedi voci (%1$d)</string>
     <string name="receipt_summary_title">Riepilogo scontrino</string>

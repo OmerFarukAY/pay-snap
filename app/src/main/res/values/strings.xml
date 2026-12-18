@@ -314,6 +314,11 @@
     <string name="receipt_lines_detected">%1$d lines detected</string>
     <string name="receipt_show_boxes">Show Boxes</string>
     <string name="receipt_hide_boxes">Hide Boxes</string>
+    <string name="receipt_crop_action">Crop</string>
+    <string name="receipt_rotate_action">Rotate</string>
+    <string name="receipt_crop_apply">Apply Crop</string>
+    <string name="receipt_crop_hint">Drag corners to frame the receipt</string>
+    <string name="receipt_crop_reset">Reset</string>
     <string name="receipt_empty_ocr">No readable text found. Try a clearer photo with better lighting.</string>
     <string name="receipt_view_summary">Review Items (%1$d)</string>
     <string name="receipt_summary_title">Receipt Summary</string>

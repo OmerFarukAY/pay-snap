@@ -314,6 +314,11 @@
     <string name="receipt_lines_detected">%1$d líneas detectadas</string>
     <string name="receipt_show_boxes">Mostrar cuadros</string>
     <string name="receipt_hide_boxes">Ocultar cuadros</string>
+    <string name="receipt_crop_action">Recortar</string>
+    <string name="receipt_rotate_action">Rotar</string>
+    <string name="receipt_crop_apply">Aplicar recorte</string>
+    <string name="receipt_crop_hint">Arrastra las esquinas para encuadrar el recibo</string>
+    <string name="receipt_crop_reset">Restablecer</string>
     <string name="receipt_empty_ocr">No se encontró texto legible. Prueba una foto más clara.</string>
     <string name="receipt_view_summary">Revisar artículos (%1$d)</string>
     <string name="receipt_summary_title">Resumen del recibo</string>

@@ -1,15 +1,21 @@
 package com.omerfarukay.paysnap.features.receipts.presentation
 
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -30,9 +36,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.automirrored.rounded.ReceiptLong
+import androidx.compose.material.icons.automirrored.rounded.RotateRight
 import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Crop
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.Refresh
@@ -61,9 +69,11 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -75,6 +85,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
@@ -86,6 +97,9 @@ import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
+import com.google.mlkit.vision.documentscanner.GmsDocumentScannerOptions
+import com.google.mlkit.vision.documentscanner.GmsDocumentScanning
+import com.google.mlkit.vision.documentscanner.GmsDocumentScanningResult
 import com.omerfarukay.paysnap.BuildConfig
 import com.omerfarukay.paysnap.R
 import com.omerfarukay.paysnap.core.theme.AppHaptics
@@ -98,8 +112,15 @@ import com.omerfarukay.paysnap.features.receipts.domain.model.OcrResult
 import com.omerfarukay.paysnap.features.receipts.domain.model.ParsedReceipt
 import com.omerfarukay.paysnap.features.receipts.domain.model.ReceiptItem
 import com.omerfarukay.paysnap.features.receipts.domain.model.productCount
+import com.omerfarukay.paysnap.features.receipts.domain.parser.OverlayBoxKind
+import com.omerfarukay.paysnap.features.receipts.domain.parser.ReceiptOverlayFilter
 import com.omerfarukay.paysnap.features.receipts.util.CoordinateTransformer
+import com.omerfarukay.paysnap.features.receipts.util.CropHandle
 import com.omerfarukay.paysnap.features.receipts.util.ImageUtils
+import com.omerfarukay.paysnap.features.receipts.util.NormalizedCropRect
+import com.omerfarukay.paysnap.features.receipts.util.ReceiptCropGeometry
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -117,6 +138,7 @@ fun ReceiptScannerScreen(
     val showOverlay by viewModel.showOverlay.collectAsStateWithLifecycle()
     val parsedReceipt by viewModel.parsedReceipt.collectAsStateWithLifecycle()
     val showSummarySheet by viewModel.showSummarySheet.collectAsStateWithLifecycle()
+    val isEditingImage by viewModel.isEditingImage.collectAsStateWithLifecycle()
 
     var pendingCameraUriString by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
 
@@ -129,6 +151,18 @@ fun ReceiptScannerScreen(
         }
     }
 
+    val documentScannerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartIntentSenderForResult(),
+    ) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            val scanResult = GmsDocumentScanningResult.fromActivityResultIntent(result.data)
+            val scannedUri = scanResult?.pages?.firstOrNull()?.imageUri
+            if (scannedUri != null) {
+                viewModel.onImageSelected(scannedUri)
+            }
+        }
+    }
+
     val pickMediaLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia(),
     ) { uri ->
@@ -137,11 +171,39 @@ fun ReceiptScannerScreen(
         }
     }
 
-    fun launchCamera() {
-        AppHaptics.selection(view)
+    fun launchTakePictureFallback() {
         val tempUri = ImageUtils.createTempReceiptImageUri(context)
         pendingCameraUriString = tempUri.toString()
         takePictureLauncher.launch(tempUri)
+    }
+
+    fun launchCamera() {
+        AppHaptics.selection(view)
+        val activity = context.findActivity()
+        if (activity == null) {
+            launchTakePictureFallback()
+            return
+        }
+        val options = GmsDocumentScannerOptions.Builder()
+            .setGalleryImportAllowed(false)
+            .setPageLimit(1)
+            .setResultFormats(GmsDocumentScannerOptions.RESULT_FORMAT_JPEG)
+            .setScannerMode(GmsDocumentScannerOptions.SCANNER_MODE_FULL)
+            .build()
+        GmsDocumentScanning.getClient(options)
+            .getStartScanIntent(activity)
+            .addOnSuccessListener { intentSender ->
+                try {
+                    documentScannerLauncher.launch(
+                        IntentSenderRequest.Builder(intentSender).build(),
+                    )
+                } catch (_: Exception) {
+                    launchTakePictureFallback()
+                }
+            }
+            .addOnFailureListener {
+                launchTakePictureFallback()
+            }
     }
 
     fun launchGallery() {
@@ -158,6 +220,22 @@ fun ReceiptScannerScreen(
         is ReceiptScannerUiState.EmptyResult -> state.uri
         is ReceiptScannerUiState.Error -> state.uri
         is ReceiptScannerUiState.Idle -> null
+    }
+
+    var isCropMode by remember { mutableStateOf(false) }
+    var cropRect by remember { mutableStateOf(NormalizedCropRect()) }
+    var imageDimensions by remember(activeUri) { mutableStateOf<Pair<Int, Int>?>(null) }
+
+    LaunchedEffect(activeUri) {
+        isCropMode = false
+        cropRect = NormalizedCropRect()
+        imageDimensions = if (activeUri != null) {
+            withContext(Dispatchers.IO) {
+                ImageUtils.readUprightImageDimensions(context, activeUri)?.let { it.width to it.height }
+            }
+        } else {
+            null
+        }
     }
 
     Scaffold(
@@ -220,31 +298,118 @@ fun ReceiptScannerScreen(
                                 contentScale = ContentScale.Fit,
                             )
 
-                            if (uiState is ReceiptScannerUiState.Success && showOverlay) {
+                            if (uiState is ReceiptScannerUiState.Success && showOverlay && !isCropMode) {
                                 val successState = uiState as ReceiptScannerUiState.Success
                                 ReceiptBoundingBoxOverlay(
                                     ocrResult = successState.ocrResult,
+                                    parsedReceipt = parsedReceipt,
                                     modifier = Modifier.matchParentSize(),
                                 )
                             }
 
-                            if (uiState !is ReceiptScannerUiState.Processing) {
-                                FilledTonalIconButton(
-                                    onClick = { viewModel.onReset() },
+                            val dims = imageDimensions
+                            if (isCropMode && dims != null) {
+                                ReceiptCropOverlay(
+                                    imageWidth = dims.first,
+                                    imageHeight = dims.second,
+                                    cropRect = cropRect,
+                                    onCropRectChange = { cropRect = it },
+                                    onReset = { cropRect = NormalizedCropRect() },
+                                    modifier = Modifier.matchParentSize(),
+                                )
+                            }
+
+                            if (uiState !is ReceiptScannerUiState.Processing && !isEditingImage) {
+                                if (!isCropMode) {
+                                    Row(
+                                        modifier = Modifier
+                                            .align(Alignment.TopEnd)
+                                            .padding(10.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    ) {
+                                        FilledTonalIconButton(
+                                            onClick = {
+                                                AppHaptics.selection(view)
+                                                cropRect = NormalizedCropRect()
+                                                isCropMode = true
+                                            },
+                                            enabled = imageDimensions != null,
+                                            modifier = Modifier.size(40.dp),
+                                            colors = IconButtonDefaults.filledTonalIconButtonColors(
+                                                containerColor = colors.surface.copy(alpha = 0.92f),
+                                                contentColor = colors.textPrimary,
+                                            ),
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.Crop,
+                                                contentDescription = stringResource(R.string.receipt_crop_action),
+                                                modifier = Modifier.size(18.dp),
+                                            )
+                                        }
+                                        FilledTonalIconButton(
+                                            onClick = {
+                                                AppHaptics.selection(view)
+                                                viewModel.onRotateImage(90f)
+                                            },
+                                            modifier = Modifier.size(40.dp),
+                                            colors = IconButtonDefaults.filledTonalIconButtonColors(
+                                                containerColor = colors.surface.copy(alpha = 0.92f),
+                                                contentColor = colors.textPrimary,
+                                            ),
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.AutoMirrored.Rounded.RotateRight,
+                                                contentDescription = stringResource(R.string.receipt_rotate_action),
+                                                modifier = Modifier.size(18.dp),
+                                            )
+                                        }
+                                        FilledTonalIconButton(
+                                            onClick = { viewModel.onReset() },
+                                            modifier = Modifier.size(40.dp),
+                                            colors = IconButtonDefaults.filledTonalIconButtonColors(
+                                                containerColor = colors.surface.copy(alpha = 0.92f),
+                                                contentColor = colors.textPrimary,
+                                            ),
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.Close,
+                                                contentDescription = stringResource(R.string.close_button_tooltip),
+                                                modifier = Modifier.size(18.dp),
+                                            )
+                                        }
+                                    }
+                                } else {
+                                    FilledTonalIconButton(
+                                        onClick = {
+                                            isCropMode = false
+                                            cropRect = NormalizedCropRect()
+                                        },
+                                        modifier = Modifier
+                                            .align(Alignment.TopEnd)
+                                            .padding(10.dp)
+                                            .size(40.dp),
+                                        colors = IconButtonDefaults.filledTonalIconButtonColors(
+                                            containerColor = colors.surface.copy(alpha = 0.92f),
+                                            contentColor = colors.textPrimary,
+                                        ),
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Close,
+                                            contentDescription = stringResource(R.string.close_button_tooltip),
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                    }
+                                }
+                            }
+
+                            if (isEditingImage) {
+                                Box(
                                     modifier = Modifier
-                                        .align(Alignment.TopEnd)
-                                        .padding(10.dp)
-                                        .size(44.dp),
-                                    colors = IconButtonDefaults.filledTonalIconButtonColors(
-                                        containerColor = colors.surface.copy(alpha = 0.92f),
-                                        contentColor = colors.textPrimary,
-                                    ),
+                                        .matchParentSize()
+                                        .background(Color.Black.copy(alpha = 0.55f)),
+                                    contentAlignment = Alignment.Center,
                                 ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Close,
-                                        contentDescription = stringResource(R.string.close_button_tooltip),
-                                        modifier = Modifier.size(20.dp),
-                                    )
+                                    AppLoader(size = 40.dp, color = Color.White)
                                 }
                             }
 
@@ -441,7 +606,44 @@ fun ReceiptScannerScreen(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                when (uiState) {
+                if (isCropMode && activeUri != null) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        OutlinedButton(
+                            onClick = {
+                                AppHaptics.selection(view)
+                                isCropMode = false
+                                cropRect = NormalizedCropRect()
+                            },
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(50.dp),
+                            shape = RoundedCornerShape(12.dp),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.common_cancel),
+                                style = AppTypography.LabelMedium,
+                            )
+                        }
+                        DenkButton(
+                            label = stringResource(R.string.receipt_crop_apply),
+                            modifier = Modifier.weight(1.4f),
+                            onClick = if (!cropRect.isFullFrame && !isEditingImage) {
+                                {
+                                    AppHaptics.medium(view)
+                                    isCropMode = false
+                                    viewModel.onCropImage(cropRect)
+                                }
+                            } else {
+                                null
+                            },
+                            icon = Icons.Rounded.Crop,
+                        )
+                    }
+                } else {
+                    when (uiState) {
                     is ReceiptScannerUiState.ImageSelected,
                     is ReceiptScannerUiState.EmptyResult,
                     is ReceiptScannerUiState.Error -> {
@@ -472,6 +674,7 @@ fun ReceiptScannerScreen(
                         }
                     }
                     else -> Unit
+                }
                 }
 
                 if (uiState is ReceiptScannerUiState.Processing) {
@@ -672,43 +875,256 @@ private fun ScannerViewfinderGraphic(
 fun ReceiptBoundingBoxOverlay(
     ocrResult: OcrResult,
     modifier: Modifier = Modifier,
+    parsedReceipt: ParsedReceipt? = null,
 ) {
-    val accent = DenkThemeTokens.colors.positiveFg
-    val fillColor = accent.copy(alpha = 0.16f)
+    val productAccent = DenkThemeTokens.colors.positiveFg
+    val productFill = productAccent.copy(alpha = 0.14f)
+    val totalAccent = MaterialTheme.colorScheme.primary
+    val totalFill = totalAccent.copy(alpha = 0.18f)
+
+    val highlights = remember(ocrResult, parsedReceipt) {
+        if (parsedReceipt != null) {
+            ReceiptOverlayFilter.selectHighlightBoxes(ocrResult, parsedReceipt)
+        } else {
+            emptyList()
+        }
+    }
 
     Canvas(modifier = modifier) {
         val viewWidth = size.width
         val viewHeight = size.height
-        val strokeWidth = 1.75.dp.toPx()
+        val productStroke = 1.75.dp.toPx()
+        val totalStroke = 2.25.dp.toPx()
         val cornerRadius = CornerRadius(4.dp.toPx(), 4.dp.toPx())
 
-        for (line in ocrResult.lines) {
-            val box = line.box ?: continue
-            val transformed = CoordinateTransformer.transform(
-                box = box,
-                imageWidth = ocrResult.imageWidth,
-                imageHeight = ocrResult.imageHeight,
-                viewWidth = viewWidth,
-                viewHeight = viewHeight,
-            ) ?: continue
+        if (parsedReceipt != null) {
+            for (highlight in highlights) {
+                val transformed = CoordinateTransformer.transform(
+                    box = highlight.box,
+                    imageWidth = ocrResult.imageWidth,
+                    imageHeight = ocrResult.imageHeight,
+                    viewWidth = viewWidth,
+                    viewHeight = viewHeight,
+                ) ?: continue
+                val isTotal = highlight.kind == OverlayBoxKind.TOTAL
+                val topLeft = Offset(transformed.left, transformed.top)
+                val rectSize = Size(transformed.width, transformed.height)
+                drawRoundRect(
+                    color = if (isTotal) totalFill else productFill,
+                    topLeft = topLeft,
+                    size = rectSize,
+                    cornerRadius = cornerRadius,
+                )
+                drawRoundRect(
+                    color = if (isTotal) totalAccent else productAccent,
+                    topLeft = topLeft,
+                    size = rectSize,
+                    cornerRadius = cornerRadius,
+                    style = Stroke(width = if (isTotal) totalStroke else productStroke),
+                )
+            }
+        } else {
+            for (line in ocrResult.lines) {
+                val box = line.box ?: continue
+                val transformed = CoordinateTransformer.transform(
+                    box = box,
+                    imageWidth = ocrResult.imageWidth,
+                    imageHeight = ocrResult.imageHeight,
+                    viewWidth = viewWidth,
+                    viewHeight = viewHeight,
+                ) ?: continue
 
-            val topLeft = Offset(transformed.left, transformed.top)
-            val rectSize = Size(transformed.width, transformed.height)
-            drawRoundRect(
-                color = fillColor,
-                topLeft = topLeft,
-                size = rectSize,
-                cornerRadius = cornerRadius,
-            )
-            drawRoundRect(
-                color = accent,
-                topLeft = topLeft,
-                size = rectSize,
-                cornerRadius = cornerRadius,
-                style = Stroke(width = strokeWidth),
-            )
+                val topLeft = Offset(transformed.left, transformed.top)
+                val rectSize = Size(transformed.width, transformed.height)
+                drawRoundRect(
+                    color = productFill,
+                    topLeft = topLeft,
+                    size = rectSize,
+                    cornerRadius = cornerRadius,
+                )
+                drawRoundRect(
+                    color = productAccent,
+                    topLeft = topLeft,
+                    size = rectSize,
+                    cornerRadius = cornerRadius,
+                    style = Stroke(width = productStroke),
+                )
+            }
         }
     }
+}
+
+@Composable
+private fun ReceiptCropOverlay(
+    imageWidth: Int,
+    imageHeight: Int,
+    cropRect: NormalizedCropRect,
+    onCropRectChange: (NormalizedCropRect) -> Unit,
+    onReset: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val latestCropRect by rememberUpdatedState(cropRect)
+    val latestOnCropRectChange by rememberUpdatedState(onCropRectChange)
+    val accent = MaterialTheme.colorScheme.primary
+
+    BoxWithConstraints(modifier = modifier) {
+        val viewWidthPx = constraints.maxWidth.toFloat()
+        val viewHeightPx = constraints.maxHeight.toFloat()
+        val displayedRect = remember(imageWidth, imageHeight, viewWidthPx, viewHeightPx) {
+            ReceiptCropGeometry.computeDisplayedImageRect(
+                imageWidth = imageWidth,
+                imageHeight = imageHeight,
+                viewWidth = viewWidthPx,
+                viewHeight = viewHeightPx,
+            )
+        }
+
+        if (displayedRect != null && displayedRect.width > 0f && displayedRect.height > 0f) {
+            var activeHandle by remember { mutableStateOf<CropHandle?>(null) }
+
+            Canvas(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .pointerInput(displayedRect) {
+                        val touchRadiusPx = 28.dp.toPx()
+                        detectDragGestures(
+                            onDragStart = { startOffset ->
+                                val cur = latestCropRect
+                                val cLeft = displayedRect.left + cur.left * displayedRect.width
+                                val cTop = displayedRect.top + cur.top * displayedRect.height
+                                val cRight = displayedRect.left + cur.right * displayedRect.width
+                                val cBottom = displayedRect.top + cur.bottom * displayedRect.height
+                                activeHandle = ReceiptCropGeometry.hitTestHandle(
+                                    touchX = startOffset.x,
+                                    touchY = startOffset.y,
+                                    cropLeft = cLeft,
+                                    cropTop = cTop,
+                                    cropRight = cRight,
+                                    cropBottom = cBottom,
+                                    handleTouchRadiusPx = touchRadiusPx,
+                                )
+                            },
+                            onDragEnd = { activeHandle = null },
+                            onDragCancel = { activeHandle = null },
+                            onDrag = { change, dragAmount ->
+                                val handle = activeHandle ?: return@detectDragGestures
+                                change.consume()
+                                val dxNorm = dragAmount.x / displayedRect.width
+                                val dyNorm = dragAmount.y / displayedRect.height
+                                latestOnCropRectChange(
+                                    latestCropRect.resizedBy(handle, dxNorm, dyNorm),
+                                )
+                            },
+                        )
+                    },
+            ) {
+                val cLeft = displayedRect.left + cropRect.left * displayedRect.width
+                val cTop = displayedRect.top + cropRect.top * displayedRect.height
+                val cRight = displayedRect.left + cropRect.right * displayedRect.width
+                val cBottom = displayedRect.top + cropRect.bottom * displayedRect.height
+                val cWidth = (cRight - cLeft).coerceAtLeast(1f)
+                val cHeight = (cBottom - cTop).coerceAtLeast(1f)
+
+                val scrimColor = Color.Black.copy(alpha = 0.54f)
+                // Top scrim
+                if (cTop > 0f) {
+                    drawRect(scrimColor, Offset.Zero, Size(size.width, cTop))
+                }
+                // Bottom scrim
+                if (cBottom < size.height) {
+                    drawRect(scrimColor, Offset(0f, cBottom), Size(size.width, size.height - cBottom))
+                }
+                // Left scrim
+                if (cLeft > 0f) {
+                    drawRect(scrimColor, Offset(0f, cTop), Size(cLeft, cHeight))
+                }
+                // Right scrim
+                if (cRight < size.width) {
+                    drawRect(scrimColor, Offset(cRight, cTop), Size(size.width - cRight, cHeight))
+                }
+
+                // Rule-of-thirds grid
+                val gridColor = Color.White.copy(alpha = 0.35f)
+                val gridStroke = 1.dp.toPx()
+                for (step in 1..2) {
+                    val x = cLeft + cWidth * (step / 3f)
+                    drawLine(gridColor, Offset(x, cTop), Offset(x, cBottom), strokeWidth = gridStroke)
+                    val y = cTop + cHeight * (step / 3f)
+                    drawLine(gridColor, Offset(cLeft, y), Offset(cRight, y), strokeWidth = gridStroke)
+                }
+
+                // Outer frame
+                drawRect(
+                    color = Color.White.copy(alpha = 0.92f),
+                    topLeft = Offset(cLeft, cTop),
+                    size = Size(cWidth, cHeight),
+                    style = Stroke(width = 1.5.dp.toPx()),
+                )
+
+                // L-shaped corner handles
+                val handleLen = minOf(22.dp.toPx(), cWidth * 0.3f, cHeight * 0.3f)
+                val handleStroke = 3.5.dp.toPx()
+
+                fun drawCorner(x: Float, y: Float, dx: Float, dy: Float) {
+                    drawLine(accent, Offset(x, y), Offset(x + dx * handleLen, y), strokeWidth = handleStroke, cap = StrokeCap.Round)
+                    drawLine(accent, Offset(x, y), Offset(x, y + dy * handleLen), strokeWidth = handleStroke, cap = StrokeCap.Round)
+                }
+
+                drawCorner(cLeft, cTop, 1f, 1f)
+                drawCorner(cRight, cTop, -1f, 1f)
+                drawCorner(cLeft, cBottom, 1f, -1f)
+                drawCorner(cRight, cBottom, -1f, -1f)
+            }
+
+            Surface(
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(10.dp),
+                shape = RoundedCornerShape(999.dp),
+                color = Color.Black.copy(alpha = 0.65f),
+            ) {
+                Text(
+                    text = stringResource(R.string.receipt_crop_hint),
+                    style = AppTypography.BodySmall.copy(color = Color.White),
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                )
+            }
+
+            if (!cropRect.isFullFrame) {
+                Surface(
+                    onClick = onReset,
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(bottom = 12.dp),
+                    shape = RoundedCornerShape(999.dp),
+                    color = Color.Black.copy(alpha = 0.72f),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Refresh,
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(14.dp),
+                        )
+                        Text(
+                            text = stringResource(R.string.receipt_crop_reset),
+                            style = AppTypography.LabelMedium.copy(color = Color.White),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

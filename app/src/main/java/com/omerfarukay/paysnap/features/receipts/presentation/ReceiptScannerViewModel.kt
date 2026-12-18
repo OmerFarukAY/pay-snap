@@ -13,6 +13,8 @@ import com.omerfarukay.paysnap.features.receipts.domain.model.ParsedReceipt
 import com.omerfarukay.paysnap.features.receipts.domain.parser.ReceiptGeometryParser
 import com.omerfarukay.paysnap.features.receipts.domain.parser.PaddlePreviewPolicy
 import com.omerfarukay.paysnap.features.receipts.domain.parser.ReceiptHybridLab
+import com.omerfarukay.paysnap.features.receipts.util.ImageUtils
+import com.omerfarukay.paysnap.features.receipts.util.NormalizedCropRect
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -58,6 +60,9 @@ class ReceiptScannerViewModel @Inject constructor(
 
     private val _showSummarySheet = MutableStateFlow(false)
     val showSummarySheet: StateFlow<Boolean> = _showSummarySheet.asStateFlow()
+
+    private val _isEditingImage = MutableStateFlow(false)
+    val isEditingImage: StateFlow<Boolean> = _isEditingImage.asStateFlow()
 
     private val previewEngine = createReceiptPreviewEngine(application, ocrService)
     internal val hasOcrPreview = previewEngine != null
@@ -187,6 +192,54 @@ class ReceiptScannerViewModel @Inject constructor(
         _parsedReceipt.value = null
         _showSummarySheet.value = false
         _uiState.value = ReceiptScannerUiState.Idle
+    }
+
+    fun onCropImage(cropRect: NormalizedCropRect) {
+        if (cropRect.isFullFrame || _isEditingImage.value) return
+        val currentUri = currentActiveUri() ?: return
+        ocrJob?.cancel()
+        ocrJob = null
+        viewModelScope.launch {
+            _isEditingImage.value = true
+            try {
+                val croppedUri = withContext(Dispatchers.IO) {
+                    ImageUtils.cropAndSaveReceiptImage(getApplication(), currentUri, cropRect)
+                }
+                if (croppedUri != null) {
+                    onImageSelected(croppedUri)
+                }
+            } finally {
+                _isEditingImage.value = false
+            }
+        }
+    }
+
+    fun onRotateImage(degrees: Float = 90f) {
+        if (_isEditingImage.value) return
+        val currentUri = currentActiveUri() ?: return
+        ocrJob?.cancel()
+        ocrJob = null
+        viewModelScope.launch {
+            _isEditingImage.value = true
+            try {
+                val rotatedUri = withContext(Dispatchers.IO) {
+                    ImageUtils.rotateAndSaveReceiptImage(getApplication(), currentUri, degrees)
+                }
+                if (rotatedUri != null) {
+                    onImageSelected(rotatedUri)
+                }
+            } finally {
+                _isEditingImage.value = false
+            }
+        }
+    }
+
+    private fun currentActiveUri(): Uri? = when (val state = _uiState.value) {
+        is ReceiptScannerUiState.ImageSelected -> state.uri
+        is ReceiptScannerUiState.Success -> state.uri
+        is ReceiptScannerUiState.EmptyResult -> state.uri
+        is ReceiptScannerUiState.Error -> state.uri
+        is ReceiptScannerUiState.Processing, ReceiptScannerUiState.Idle -> null
     }
 
     companion object {

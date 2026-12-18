@@ -441,5 +441,151 @@ object ImageUtils {
             if (!bitmap.isRecycled) bitmap.recycle()
         }
     }
+
+    /**
+     * Reads the upright (EXIF-normalized) dimensions of [uri] without allocating pixel memory.
+     */
+    fun readUprightImageDimensions(context: Context, uri: Uri): TargetDimensions? {
+        return try {
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            context.contentResolver.openInputStream(uri)?.use { input ->
+                BitmapFactory.decodeStream(input, null, bounds)
+            }
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+            val exif = readExifTransform(context, uri)
+            val isRotated90or270 = exif.rotationDegrees == 90f || exif.rotationDegrees == 270f
+            if (isRotated90or270) {
+                TargetDimensions(width = bounds.outHeight, height = bounds.outWidth)
+            } else {
+                TargetDimensions(width = bounds.outWidth, height = bounds.outHeight)
+            }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    /**
+     * Crops [sourceUri] using [cropRect] in upright image coordinates and writes a fresh JPEG
+     * to cache so Coil and OCR see a brand-new URI without stale cache entries.
+     */
+    fun cropAndSaveReceiptImage(
+        context: Context,
+        sourceUri: Uri,
+        cropRect: NormalizedCropRect,
+    ): Uri? {
+        if (cropRect.isFullFrame) return sourceUri
+        val upright = decodeUprightBitmap(context, sourceUri) ?: return null
+        var cropped: Bitmap? = null
+        return try {
+            val bounds = cropRect.toPixelBounds(upright.width, upright.height)
+            cropped = Bitmap.createBitmap(
+                upright,
+                bounds.left,
+                bounds.top,
+                bounds.width,
+                bounds.height,
+            )
+            saveBitmapToTempReceiptUri(context, cropped)
+        } catch (_: Exception) {
+            null
+        } finally {
+            if (cropped != null && cropped !== upright && !cropped.isRecycled) {
+                cropped.recycle()
+            }
+            if (!upright.isRecycled) {
+                upright.recycle()
+            }
+        }
+    }
+
+    /**
+     * Rotates [sourceUri] by [degrees] clockwise in upright coordinates and writes a fresh JPEG.
+     */
+    fun rotateAndSaveReceiptImage(
+        context: Context,
+        sourceUri: Uri,
+        degrees: Float = 90f,
+    ): Uri? {
+        val upright = decodeUprightBitmap(context, sourceUri) ?: return null
+        var rotated: Bitmap? = null
+        return try {
+            rotated = rotateBitmap(upright, degrees)
+            saveBitmapToTempReceiptUri(context, rotated)
+        } catch (_: Exception) {
+            null
+        } finally {
+            if (rotated != null && rotated !== upright && !rotated.isRecycled) {
+                rotated.recycle()
+            }
+            if (!upright.isRecycled) {
+                upright.recycle()
+            }
+        }
+    }
+
+    private fun readExifTransform(context: Context, uri: Uri): ExifTransform {
+        val orientation = try {
+            context.contentResolver.openInputStream(uri)?.use { input ->
+                ExifInterface(input).getAttributeInt(
+                    ExifInterface.TAG_ORIENTATION,
+                    ExifInterface.ORIENTATION_NORMAL,
+                )
+            } ?: ExifInterface.ORIENTATION_NORMAL
+        } catch (_: Exception) {
+            ExifInterface.ORIENTATION_NORMAL
+        }
+        return exifOrientationToTransform(orientation)
+    }
+
+    private fun decodeUprightBitmap(context: Context, uri: Uri): Bitmap? {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        context.contentResolver.openInputStream(uri)?.use { input ->
+            BitmapFactory.decodeStream(input, null, bounds)
+        }
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+
+        val maxDim = max(bounds.outWidth, bounds.outHeight)
+        var sampleSize = 1
+        while (maxDim / sampleSize > 4096) {
+            sampleSize *= 2
+        }
+
+        val decodeOpts = BitmapFactory.Options().apply {
+            inSampleSize = sampleSize
+            inPreferredConfig = Bitmap.Config.ARGB_8888
+        }
+        val raw = context.contentResolver.openInputStream(uri)?.use { input ->
+            BitmapFactory.decodeStream(input, null, decodeOpts)
+        } ?: return null
+
+        val exif = readExifTransform(context, uri)
+        if (exif.rotationDegrees == 0f && !exif.flipHorizontal) {
+            return raw
+        }
+        val matrix = Matrix().apply {
+            if (exif.flipHorizontal) postScale(-1f, 1f)
+            if (exif.rotationDegrees != 0f) postRotate(exif.rotationDegrees)
+        }
+        return try {
+            val transformed = Bitmap.createBitmap(raw, 0, 0, raw.width, raw.height, matrix, true)
+            if (transformed !== raw && !raw.isRecycled) raw.recycle()
+            transformed
+        } catch (t: Throwable) {
+            if (!raw.isRecycled) raw.recycle()
+            throw t
+        }
+    }
+
+    private fun saveBitmapToTempReceiptUri(context: Context, bitmap: Bitmap): Uri {
+        val receiptsDir = File(context.cacheDir, "receipts").apply {
+            if (!exists()) mkdirs()
+        }
+        val file = File(receiptsDir, "receipt_edit_${System.currentTimeMillis()}.jpg")
+        file.outputStream().use { out ->
+            bitmap.compress(Bitmap.CompressFormat.JPEG, 94, out)
+        }
+        val authority = "${context.packageName}.fileprovider"
+        return FileProvider.getUriForFile(context, authority, file)
+    }
 }
 

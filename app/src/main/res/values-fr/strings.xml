@@ -314,6 +314,11 @@
     <string name="receipt_lines_detected">%1$d lignes détectées</string>
     <string name="receipt_show_boxes">Afficher cadres</string>
     <string name="receipt_hide_boxes">Masquer cadres</string>
+    <string name="receipt_crop_action">Rogner</string>
+    <string name="receipt_rotate_action">Pivoter</string>
+    <string name="receipt_crop_apply">Appliquer</string>
+    <string name="receipt_crop_hint">Faites glisser les coins pour cadrer le reçu</string>
+    <string name="receipt_crop_reset">Réinitialiser</string>
     <string name="receipt_empty_ocr">Aucun texte lisible trouvé. Essayez une photo plus nette.</string>
     <string name="receipt_view_summary">Voir les articles (%1$d)</string>
     <string name="receipt_summary_title">Résumé du reçu</string>

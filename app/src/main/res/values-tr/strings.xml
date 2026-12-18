@@ -314,6 +314,11 @@
     <string name="receipt_lines_detected">%1$d satır okundu</string>
     <string name="receipt_show_boxes">Kutuları Göster</string>
     <string name="receipt_hide_boxes">Kutuları Gizle</string>
+    <string name="receipt_crop_action">Kırp</string>
+    <string name="receipt_rotate_action">Döndür</string>
+    <string name="receipt_crop_apply">Kırpmayı Uygula</string>
+    <string name="receipt_crop_hint">Fişi çerçevelemek için köşeleri sürükleyin</string>
+    <string name="receipt_crop_reset">Sıfırla</string>
     <string name="receipt_empty_ocr">Okunabilir metin bulunamadı. Daha net ve iyi ışıklı bir fotoğraf deneyin.</string>
     <string name="receipt_view_summary">Kalemleri İncele (%1$d)</string>
     <string name="receipt_summary_title">Fiş Özeti</string>
