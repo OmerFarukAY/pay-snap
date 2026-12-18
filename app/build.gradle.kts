@@ -50,8 +50,8 @@ android {
     defaultConfig {
         applicationId = "com.omerfarukay.paysnap"
         minSdk = 24
-        targetSdk = 35
-        versionCode = 1
+        targetSdk = 36
+        versionCode = 2
         versionName = "1.0.0"
 
 
@@ -77,6 +77,24 @@ android {
         raw.replace("\\", "\\\\").replace("\"", "\\\"")
     }
 
+    val releaseKeyProps = Properties().apply {
+        val f = rootProject.file("key.properties")
+        if (f.isFile) f.inputStream().use(::load)
+    }
+    val hasReleaseSigning = listOf("storeFile", "storePassword", "keyAlias", "keyPassword")
+        .all { !releaseKeyProps.getProperty(it).isNullOrBlank() }
+
+    signingConfigs {
+        if (hasReleaseSigning) {
+            create("release") {
+                storeFile = file(releaseKeyProps.getProperty("storeFile"))
+                storePassword = releaseKeyProps.getProperty("storePassword")
+                keyAlias = releaseKeyProps.getProperty("keyAlias")
+                keyPassword = releaseKeyProps.getProperty("keyPassword")
+            }
+        }
+    }
+
     buildTypes {
         debug {
             ndk {
@@ -89,6 +107,12 @@ android {
             buildConfigField("boolean", "DENK_PERSONAL_PILOT", personalPilot.toString())
         }
         release {
+            ndk {
+                debugSymbolLevel = "SYMBOL_TABLE"
+            }
+            if (hasReleaseSigning) {
+                signingConfig = signingConfigs.getByName("release")
+            }
             if (!personalPilot) {
                 buildConfigField("String", "GEMINI_API_KEY", "\"$localGeminiKey\"")
             }
