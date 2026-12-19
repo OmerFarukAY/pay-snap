@@ -680,6 +680,7 @@ class FirestoreGroupRepository @Inject constructor(
                             "leftAt" to FieldValue.delete(),
                             "displayName" to request.displayName,
                             "inviteCode" to request.inviteCode,
+                            "role" to MemberRole.MEMBER.firestoreValue,
                             "updatedAt" to tsNow,
                         )
                     )
@@ -773,6 +774,8 @@ class FirestoreGroupRepository @Inject constructor(
             batch.set(
                 userReqRef,
                 mapOf(
+                    "groupId" to groupId,
+                    "uid" to requestUid,
                     "status" to JoinRequestStatus.REJECTED.firestoreValue,
                     "rejectionCount" to FieldValue.increment(1),
                     "resolvedAt" to tsNow,
@@ -814,6 +817,8 @@ class FirestoreGroupRepository @Inject constructor(
             batch.set(
                 userReqRef,
                 mapOf(
+                    "groupId" to groupId,
+                    "uid" to requestUid,
                     "status" to JoinRequestStatus.PENDING.firestoreValue,
                     "rejectionCount" to FieldValue.increment(-1),
                     "resolvedAt" to FieldValue.delete(),

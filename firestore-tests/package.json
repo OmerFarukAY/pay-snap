@@ -2,7 +2,7 @@
   "name": "denk-firestore-tests",
   "private": true,
   "scripts": {
-    "test": "node --test guest-participants.cjs group-membership-and-requests.cjs"
+    "test": "node --test guest-participants.cjs group-membership-and-requests.cjs security-hardening-regressions.cjs"
   },
   "devDependencies": {
     "@firebase/rules-unit-testing": "^3.0.4",
