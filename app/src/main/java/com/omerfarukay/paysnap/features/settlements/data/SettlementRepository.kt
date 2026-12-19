@@ -1,7 +1,9 @@
 package com.omerfarukay.paysnap.features.settlements.data
 
 import android.util.Log
+import com.google.firebase.crashlytics.FirebaseCrashlytics
 import com.google.firebase.firestore.Query
+import com.omerfarukay.paysnap.BuildConfig
 import com.omerfarukay.paysnap.core.errors.AppException
 import com.omerfarukay.paysnap.di.FirebaseProvider
 import com.omerfarukay.paysnap.features.settlements.domain.SettlementRecord
@@ -35,6 +37,7 @@ class FirestoreSettlementRepository @Inject constructor(
                 .orderBy("settledAt", Query.Direction.DESCENDING)
                 .addSnapshotListener { snapshot, error ->
                     if (error != null) {
+                        recordNonFatal(error)
                         Log.w("FirestoreSettlementRepo", "watchGroupSettlements error: ${error.message}")
                         // Never wipe settled debts back to unpaid on transient listener error
                         if (!hasEmitted) {
@@ -75,6 +78,7 @@ class FirestoreSettlementRepository @Inject constructor(
         } catch (e: AppException) {
             throw e
         } catch (e: Throwable) {
+            recordNonFatal(e)
             throw AppException(
                 message = "Failed to record settlement: ${e.message}",
                 code = "settlement-record-failed",
@@ -95,11 +99,18 @@ class FirestoreSettlementRepository @Inject constructor(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Throwable) {
+            recordNonFatal(e)
             throw AppException(
                 message = "Failed to delete settlement: ${e.message}",
                 code = "settlement-delete-failed",
                 originalError = e,
             )
+        }
+    }
+
+    private fun recordNonFatal(error: Throwable) {
+        if (!BuildConfig.DEBUG) {
+            runCatching { FirebaseCrashlytics.getInstance().recordException(error) }
         }
     }
 }

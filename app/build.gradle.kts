@@ -60,21 +60,12 @@ android {
             useSupportLibrary = true
         }
 
-        buildConfigField("String", "GEMINI_API_KEY", "\"\"")
         buildConfigField("boolean", "DENK_PRESENTATION", "false")
         buildConfigField("boolean", "DENK_PERSONAL_PILOT", "false")
     }
 
     if (offlineLab) {
         sourceSets.getByName("debug").manifest.srcFile("src/offlineLab/AndroidManifest.xml")
-    }
-
-    val localGeminiKey: String = run {
-        val props = Properties()
-        val local = rootProject.file("local.properties")
-        if (local.isFile) local.inputStream().use(props::load)
-        val raw = props.getProperty("GEMINI_API_KEY")?.trim().orEmpty()
-        raw.replace("\\", "\\\\").replace("\"", "\\\"")
     }
 
     val releaseKeyProps = Properties().apply {
@@ -100,9 +91,6 @@ android {
             ndk {
                 abiFilters.addAll(listOf("arm64-v8a", "x86_64"))
             }
-            if (!personalPilot && !offlineLab) {
-                buildConfigField("String", "GEMINI_API_KEY", "\"$localGeminiKey\"")
-            }
             buildConfigField("boolean", "DENK_PRESENTATION", "true")
             buildConfigField("boolean", "DENK_PERSONAL_PILOT", personalPilot.toString())
         }
@@ -112,9 +100,6 @@ android {
             }
             if (hasReleaseSigning) {
                 signingConfig = signingConfigs.getByName("release")
-            }
-            if (!personalPilot) {
-                buildConfigField("String", "GEMINI_API_KEY", "\"$localGeminiKey\"")
             }
             isMinifyEnabled = true
             isShrinkResources = true
@@ -213,6 +198,7 @@ dependencies {
     implementation(libs.androidx.hilt.navigation.compose)
 
     implementation(platform(libs.firebase.bom))
+    implementation(libs.firebase.ai)
     implementation(libs.firebase.auth)
     implementation(libs.firebase.firestore)
     implementation(libs.firebase.crashlytics)
