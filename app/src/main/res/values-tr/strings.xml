@@ -157,7 +157,7 @@
     <string name="copy_action">Kopyala</string>
     <string name="uid_copied_snackbar">UID panoya kopyalandı</string>
     <string name="privacy_callout_title">Gizlilik Öncelikli, Minimum Veri Mimarisi</string>
-    <string name="privacy_callout_body">E-posta, telefon veya şifre toplanmaz. Grup bakiyelerini yalnızca grup üyeleri görebilir.</string>
+    <string name="privacy_callout_body">E-posta isteğe bağlıdır (yalnızca Google bağlanırsa saklanır). Yapay zeka ile fiş tarama açık izninize bağlıdır. Bakiyeleri yalnızca grup üyeleri görebilir.</string>
     <string name="read_action">Oku</string>
     <string name="expense_paid_by_multiple">Birden fazla kişi ödedi</string>
     <string name="expense_paid_by_multiple_advanced">Birden fazla kişi ödedi...</string>
@@ -165,9 +165,9 @@
     <string name="expense_switch_to_single_payer">Tek Ödeyene Geç</string>
     <string name="expense_split">Bölüşüm</string>
     <string name="expense_split_customize">Özelleştir</string>
-    <string name="expense_split_summary_equally">Herkese eşit · %1$d kişi ›</string>
-    <string name="expense_split_summary_custom">Özel tutar · %1$d kişi ›</string>
-    <string name="expense_split_summary_percentage">Yüzdelik oranla · %1$d kişi ›</string>
+    <string name="expense_split_summary_equally">Herkese eşit · %1$d kişi</string>
+    <string name="expense_split_summary_custom">Özel tutar · %1$d kişi</string>
+    <string name="expense_split_summary_percentage">Yüzdelik oranla · %1$d kişi</string>
     <string name="expense_live_summary">%1$s %2$s ödedi · %3$d kişiye bölündü</string>
     <string name="expense_live_summary_multiple">Çoklu ödeyen %1$s · %2$d kişiye bölündü</string>
     <string name="expense_live_summary_remaining">%1$s eksik paylaştırıldı</string>
@@ -367,7 +367,7 @@
     <string name="receipt_detail_saved_locally">Bu cihazda çevrimdışı arşivlendi</string>
     <string name="receipt_detail_shared_by">Paylaşanlar: %1$s</string>
     <string name="receipt_saved_toast">Fiş grup harcaması olarak kaydedildi</string>
-    <string name="receipt_scan_from_expense">Fiş Tara (OCR)</string>
+    <string name="receipt_scan_from_expense">Fiş Tara</string>
     <string name="offline_banner_title">Çevrimdışı mod</string>
     <string name="offline_banner_subtitle">Değişiklikler bağlantı gelince senkronize edilecek</string>
     <string name="insights_spending_trend">Harcama Trendi</string>
@@ -472,6 +472,14 @@
     <string name="receipt_preview_missing_rows">Eksik satır olup olmadığını kontrol et.</string>
     <string name="receipt_preview_alternate_price">Bu fiyat hücresinin diğer okuması: %1$s</string>
     <string name="receipt_pilot_ocr_options">Okuma seçenekleri</string>
+    <string name="clear_search">Aramayı temizle</string>
+    <string name="member_options">Üye seçenekleri</string>
+    <string name="receipt_ai_revoke_consent">Yapay zeka iznini geri al</string>
+    <string name="leave_group_action">Ayrıl</string>
+    <string name="price_error_empty">Fiyat boş bırakılamaz.</string>
+    <string name="price_error_invalid_format">Geçersiz fiyat biçimi (Örn: 140,50 veya 280).</string>
+    <string name="price_error_negative_not_allowed">Toplam tutar negatif olamaz.</string>
+    <string name="price_error_exceeds_max">Fiyat izin verilen üst sınırı aşıyor.</string>
     <string name="receipt_pilot_mlkit">ML Kit ile tekrar oku</string>
     <string name="receipt_pilot_fallback">Paddle kullanılamadı. Fiş ML Kit ile okundu.</string>
     <string name="receipt_pilot_total_block">Bölüştürmeden önce basılı toplamı veya kalemleri düzeltin.</string>

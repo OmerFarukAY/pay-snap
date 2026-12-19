@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -110,14 +109,14 @@ fun DenkButton(
             .scale(scale)
             .then(if (fullWidth) Modifier.fillMaxWidth() else Modifier)
             .defaultMinSize(minHeight = height)
-            .then(if (labelMaxLines > 1) Modifier.heightIn(min = height) else Modifier.height(height))
+            .heightIn(min = height)
             .semantics(mergeDescendants = true) {
                 role = Role.Button
                 contentDescription = label
             },
     ) {
         Box(
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = if (labelMaxLines > 1) 8.dp else 0.dp),
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
             contentAlignment = Alignment.Center,
         ) {
             AnimatedContent(

@@ -35,10 +35,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.omerfarukay.paysnap.R
 import com.omerfarukay.paysnap.core.theme.AppColors
 import com.omerfarukay.paysnap.core.theme.AppTypography
 import com.omerfarukay.paysnap.core.theme.DenkThemeTokens
@@ -139,13 +141,13 @@ fun DenkToastOverlay(
                     }
                     IconButton(
                         onClick = { ToastManager.dismiss(item.id) },
-                        modifier = Modifier.size(28.dp),
+                        modifier = Modifier.size(48.dp),
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.Close,
-                            contentDescription = null,
+                            contentDescription = stringResource(R.string.close_button_tooltip),
                             tint = colors.textTertiary,
-                            modifier = Modifier.size(16.dp),
+                            modifier = Modifier.size(18.dp),
                         )
                     }
                 }

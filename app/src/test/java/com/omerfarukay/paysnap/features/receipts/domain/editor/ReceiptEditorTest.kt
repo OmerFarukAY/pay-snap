@@ -146,13 +146,25 @@ class ReceiptEditorTest {
         assertTrue(v3.isValid)
         assertEquals(-1500L, v3.kurus)
 
-        // Hatalı formatlar
+        // Invalid formats
         val invalid1 = PriceInputValidator.validate("")
         assertFalse(invalid1.isValid)
-        assertNotNull(invalid1.errorMessage)
+        assertEquals(PriceValidationError.EMPTY, invalid1.error)
 
         val invalid2 = PriceInputValidator.validate("abc")
         assertFalse(invalid2.isValid)
-        assertNotNull(invalid2.errorMessage)
+        assertEquals(PriceValidationError.INVALID_FORMAT, invalid2.error)
+
+        val invalid3 = PriceInputValidator.validate("-10", allowNegative = false)
+        assertFalse(invalid3.isValid)
+        assertEquals(PriceValidationError.NEGATIVE_NOT_ALLOWED, invalid3.error)
+
+        val invalid4 = PriceInputValidator.validate("9999999999")
+        assertFalse(invalid4.isValid)
+        assertEquals(PriceValidationError.INVALID_FORMAT, invalid4.error)
+
+        val invalid5 = PriceInputValidator.validate("100000000.01")
+        assertFalse(invalid5.isValid)
+        assertEquals(PriceValidationError.EXCEEDS_MAX, invalid5.error)
     }
 }

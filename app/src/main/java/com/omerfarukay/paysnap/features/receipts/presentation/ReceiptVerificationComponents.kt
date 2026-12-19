@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -63,6 +64,7 @@ import com.omerfarukay.paysnap.core.theme.AppTypography
 import com.omerfarukay.paysnap.core.theme.DenkThemeTokens
 import com.omerfarukay.paysnap.features.receipts.domain.ai.model.AiCorrectionResult
 import com.omerfarukay.paysnap.features.receipts.domain.editor.PriceInputValidator
+import com.omerfarukay.paysnap.features.receipts.domain.editor.PriceValidationError
 import com.omerfarukay.paysnap.features.receipts.domain.editor.ReceiptEditorState
 import com.omerfarukay.paysnap.features.receipts.domain.model.ReceiptItem
 import com.omerfarukay.paysnap.features.receipts.domain.model.productCount
@@ -523,9 +525,10 @@ fun EditReceiptItemDialog(
                         }
                         Box(
                             modifier = Modifier
-                                .width(44.dp)
-                                .height(36.dp)
-                                .background(colorScheme.secondaryContainer, RoundedCornerShape(10.dp)),
+                                .widthIn(min = 44.dp)
+                                .heightIn(min = 36.dp)
+                                .background(colorScheme.secondaryContainer, RoundedCornerShape(10.dp))
+                                .padding(horizontal = 8.dp, vertical = 4.dp),
                             contentAlignment = Alignment.Center,
                         ) {
                             Text(
@@ -560,9 +563,16 @@ fun EditReceiptItemDialog(
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     isError = !priceValidation.isValid && priceText.isNotBlank(),
                     supportingText = {
-                        if (!priceValidation.isValid && priceText.isNotBlank()) {
+                        val err = priceValidation.error
+                        if (err != null && priceText.isNotBlank()) {
+                            val errRes = when (err) {
+                                PriceValidationError.EMPTY -> R.string.price_error_empty
+                                PriceValidationError.INVALID_FORMAT -> R.string.price_error_invalid_format
+                                PriceValidationError.NEGATIVE_NOT_ALLOWED -> R.string.price_error_negative_not_allowed
+                                PriceValidationError.EXCEEDS_MAX -> R.string.price_error_exceeds_max
+                            }
                             Text(
-                                text = priceValidation.errorMessage.orEmpty(),
+                                text = stringResource(errRes),
                                 color = colorScheme.error,
                             )
                         }
@@ -639,6 +649,21 @@ fun SetDetectedTotalDialog(
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     isError = !priceValidation.isValid && totalText.isNotBlank(),
+                    supportingText = {
+                        val err = priceValidation.error
+                        if (err != null && totalText.isNotBlank()) {
+                            val errRes = when (err) {
+                                PriceValidationError.EMPTY -> R.string.price_error_empty
+                                PriceValidationError.INVALID_FORMAT -> R.string.price_error_invalid_format
+                                PriceValidationError.NEGATIVE_NOT_ALLOWED -> R.string.price_error_negative_not_allowed
+                                PriceValidationError.EXCEEDS_MAX -> R.string.price_error_exceeds_max
+                            }
+                            Text(
+                                text = stringResource(errRes),
+                                color = MaterialTheme.colorScheme.error,
+                            )
+                        }
+                    },
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(12.dp),
                 )

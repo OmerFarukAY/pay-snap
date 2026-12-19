@@ -3,6 +3,7 @@
     android:description="@string/widget_description"
     android:initialLayout="@layout/glance_default_loading_layout"
     android:previewImage="@mipmap/ic_launcher"
+    android:previewLayout="@layout/paysnap_widget_preview"
     android:minWidth="220dp"
     android:minHeight="110dp"
     android:resizeMode="horizontal|vertical"

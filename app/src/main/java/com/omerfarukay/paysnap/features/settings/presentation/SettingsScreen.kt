@@ -304,59 +304,9 @@ fun SettingsScreen(
                 Text(
                     text = accountLabel,
                     style = AppTypography.BodyMedium.copy(
-                        color = colors.textPrimary.copy(alpha = 0.5f),
+                        color = colors.textPrimary.copy(alpha = 0.6f),
                     ),
                 )
-                if (profile != null) {
-                    Spacer(modifier = Modifier.height(12.dp))
-                    val truncatedUid = if (profile.uid.length > 12) {
-                        "${profile.uid.take(6)}...${profile.uid.takeLast(4)}"
-                    } else profile.uid
-
-                    Row(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(20.dp))
-                            .background(
-                                if (isUidCopied) AppColors.Positive.copy(alpha = 0.1f)
-                                else colors.textPrimary.copy(alpha = 0.05f)
-                            )
-                            .border(
-                                1.dp,
-                                if (isUidCopied) AppColors.Positive.copy(alpha = 0.3f) else Color.Transparent,
-                                RoundedCornerShape(20.dp),
-                            )
-                            .clickable {
-                                val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                                cm.setPrimaryClip(ClipData.newPlainText("uid", profile.uid))
-                                isUidCopied = true
-                            }
-                            .padding(horizontal = 12.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Tag,
-                            contentDescription = null,
-                            tint = if (isUidCopied) AppColors.Positive else colors.textPrimary.copy(alpha = 0.5f),
-                            modifier = Modifier.size(14.dp),
-                        )
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(
-                            text = truncatedUid,
-                            style = AppTypography.LabelSmall.copy(
-                                color = if (isUidCopied) AppColors.Positive else colors.textPrimary.copy(alpha = 0.7f),
-                                fontFamily = FontFamily.Monospace,
-                                fontWeight = if (isUidCopied) FontWeight.SemiBold else FontWeight.Normal,
-                            ),
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Icon(
-                            imageVector = if (isUidCopied) Icons.Rounded.CheckCircle else Icons.Rounded.ContentCopy,
-                            contentDescription = null,
-                            tint = if (isUidCopied) AppColors.Positive else colors.textPrimary.copy(alpha = 0.4f),
-                            modifier = Modifier.size(14.dp),
-                        )
-                    }
-                }
             }
 
             Spacer(modifier = Modifier.height(40.dp))
@@ -458,7 +408,7 @@ fun SettingsScreen(
                             },
                             isLoading = isLinkingGoogle,
                             fullWidth = true,
-                            height = 44.dp,
+                            height = 48.dp,
                             onClick = if (isLinkingGoogle) null else ({
                                 scope.launch {
                                     isLinkingGoogle = true
@@ -468,7 +418,7 @@ fun SettingsScreen(
                                     } catch (_: AuthCancelledException) {
                                         // Ignored cleanly
                                     } catch (e: AuthAlreadyLinkedException) {
-                                        ToastManager.showError(e.message)
+                                        ToastManager.showError(context.localizedErrorMessage(e))
                                     } catch (conflict: AuthConflictException) {
                                         conflictException = conflict
                                     } catch (e: Throwable) {
@@ -562,7 +512,7 @@ fun SettingsScreen(
                         Icon(
                             imageVector = Icons.Outlined.Lock,
                             contentDescription = null,
-                            tint = AppColors.Positive,
+                            tint = colorScheme.primary,
                             modifier = Modifier.size(20.dp),
                         )
                         Spacer(modifier = Modifier.width(12.dp))
@@ -674,7 +624,7 @@ fun SettingsScreen(
                         label = stringResource(R.string.delete_account_title),
                         variant = DenkButtonVariant.DESTRUCTIVE,
                         fullWidth = true,
-                        height = 42.dp,
+                        height = 48.dp,
                         onClick = if (com.omerfarukay.paysnap.BuildConfig.DENK_PERSONAL_PILOT) null
                         else ({ showDeleteConfirmDialog = true }),
                     )
@@ -701,8 +651,40 @@ fun SettingsScreen(
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
                     text = "${stringResource(R.string.settings_version)} ${BuildConfig.VERSION_NAME}",
-                    style = AppTypography.Caption.copy(color = colors.textPrimary.copy(alpha = 0.4f)),
+                    style = AppTypography.Caption.copy(color = colors.textTertiary),
                 )
+                if (profile != null) {
+                    Spacer(modifier = Modifier.height(6.dp))
+                    val truncatedUid = if (profile.uid.length > 12) {
+                        "${profile.uid.take(6)}...${profile.uid.takeLast(4)}"
+                    } else profile.uid
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable {
+                                val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                cm.setPrimaryClip(ClipData.newPlainText("uid", profile.uid))
+                                isUidCopied = true
+                            }
+                            .padding(horizontal = 8.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = "ID: $truncatedUid",
+                            style = AppTypography.Caption.copy(
+                                color = if (isUidCopied) colors.positiveFg else colors.textTertiary,
+                                fontFamily = FontFamily.Monospace,
+                            ),
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Icon(
+                            imageVector = if (isUidCopied) Icons.Rounded.CheckCircle else Icons.Rounded.ContentCopy,
+                            contentDescription = null,
+                            tint = if (isUidCopied) colors.positiveFg else colors.textTertiary,
+                            modifier = Modifier.size(12.dp),
+                        )
+                    }
+                }
             }
             Spacer(modifier = Modifier.height(24.dp))
         }

@@ -26,7 +26,7 @@ import com.omerfarukay.paysnap.R
 import com.omerfarukay.paysnap.core.theme.DenkThemeTokens
 import kotlinx.coroutines.delay
 
-const val SPLASH_MIN_DURATION_MS = 1200L
+const val SPLASH_MIN_DURATION_MS = 450L
 
 /**
  * Plays the Lottie intro animation for at least [SPLASH_MIN_DURATION_MS] and waits for

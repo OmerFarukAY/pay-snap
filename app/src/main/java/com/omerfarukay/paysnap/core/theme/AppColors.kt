@@ -17,19 +17,20 @@ object AppColors {
     val Primary900 = Color(0xFF134E4A)
 
     // Financial Status - Positive (You are owed / Credit)
-    val Positive = Color(0xFF16A34A) // Emerald 600
+    val Positive = Color(0xFF15803D) // Emerald 700 (5.02:1 on white, 4.57:1 on PositiveLight)
     val PositiveLight = Color(0xFFDCFCE7) // Emerald 100
     val PositiveDark = Color(0xFF052E16) // Emerald 950
     val PositiveBright = Color(0xFF22C55E) // Emerald 500
 
     // Financial Status - Negative (You owe / Debt)
-    val Negative = Color(0xFFDC2626) // Crimson 600
+    val Negative = Color(0xFFB91C1C) // Crimson 700 (6.47:1 on white, 5.30:1 on NegativeLight)
     val NegativeLight = Color(0xFFFEE2E2) // Crimson 100
     val NegativeDark = Color(0xFF450A0A) // Crimson 950
     val NegativeBright = Color(0xFFF87171) // Crimson 400
 
     // Financial Status - Settled / Neutral
-    val Settled = Color(0xFF64748B) // Slate 500
+    val Settled = Color(0xFF475569) // Slate 600 (6.92:1 on SettledLight)
+    val SettledDarkFg = Color(0xFF94A3B8) // Slate 400 (5.71:1 on SettledDark)
     val SettledLight = Color(0xFFF1F5F9) // Slate 100
     val SettledDark = Color(0xFF1E293B) // Slate 800
 
@@ -41,7 +42,7 @@ object AppColors {
     val LightBorderSubtle = Color(0xFFF1F5F9)
     val LightTextPrimary = Color(0xFF0F172A) // Slate 900
     val LightTextSecondary = Color(0xFF475569) // Slate 600
-    val LightTextTertiary = Color(0xFF94A3B8) // Slate 400
+    val LightTextTertiary = Color(0xFF64748B) // Slate 500 (4.76:1 on white, 4.55:1 on LightBg)
 
     // Neutrals - Dark Theme
     val DarkBg = Color(0xFF09090B) // Zinc 950
@@ -51,7 +52,7 @@ object AppColors {
     val DarkBorderSubtle = Color(0xFF18181B)
     val DarkTextPrimary = Color(0xFFFAFAFA) // Zinc 50
     val DarkTextSecondary = Color(0xFFA1A1AA) // Zinc 400
-    val DarkTextTertiary = Color(0xFF71717A) // Zinc 500
+    val DarkTextTertiary = Color(0xFF94A3B8) // Slate 400 (6.91:1 on DarkSurface)
 
     // Expense Category Color Accents
     val CategoryFood = Color(0xFFEA580C)

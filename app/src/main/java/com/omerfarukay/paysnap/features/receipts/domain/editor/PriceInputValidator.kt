@@ -1,9 +1,16 @@
 package com.omerfarukay.paysnap.features.receipts.domain.editor
 
+enum class PriceValidationError {
+    EMPTY,
+    INVALID_FORMAT,
+    NEGATIVE_NOT_ALLOWED,
+    EXCEEDS_MAX,
+}
+
 data class PriceValidationResult(
     val kurus: Long? = null,
-    val errorMessage: String? = null,
-    val isValid: Boolean = errorMessage == null && kurus != null
+    val error: PriceValidationError? = null,
+    val isValid: Boolean = error == null && kurus != null
 )
 
 object PriceInputValidator {
@@ -12,41 +19,41 @@ object PriceInputValidator {
     private val MANUAL_PRICE_REGEX = Regex("^(-?)(\\d{1,9})(?:[.,](\\d{1,2}))?$")
 
     /**
-     * Kullanıcının girdiği fiyat metnini katı (OCR harf dönüşümü olmadan) doğrular.
-     * [allowNegative] true ise negatif indirimlere (-15,00) izin verir;
-     * resmi fiş toplamı gibi alanlarda false geçilerek negatif değerler reddedilir.
+     * Strictly validates manual price input without OCR letter coercion.
+     * When [allowNegative] is true, negative discounts (e.g. -15,00) are permitted;
+     * for official receipt totals, pass false to reject negative values.
      */
     fun validate(input: String, allowNegative: Boolean = true): PriceValidationResult {
         val trimmed = input.trim()
         if (trimmed.isEmpty()) {
-            return PriceValidationResult(errorMessage = "Fiyat boş bırakılamaz.")
+            return PriceValidationResult(error = PriceValidationError.EMPTY)
         }
 
         val match = MANUAL_PRICE_REGEX.matchEntire(trimmed)
-            ?: return PriceValidationResult(errorMessage = "Geçersiz fiyat biçimi (Örn: 140,50 veya 280).")
+            ?: return PriceValidationResult(error = PriceValidationError.INVALID_FORMAT)
 
         val isNegative = match.groupValues[1] == "-"
         if (isNegative && !allowNegative) {
-            return PriceValidationResult(errorMessage = "Toplam tutar negatif olamaz.")
+            return PriceValidationResult(error = PriceValidationError.NEGATIVE_NOT_ALLOWED)
         }
 
         val major = match.groupValues[2].toLongOrNull()
-            ?: return PriceValidationResult(errorMessage = "Geçersiz fiyat biçimi (Örn: 140,50 veya 280).")
+            ?: return PriceValidationResult(error = PriceValidationError.INVALID_FORMAT)
         val fracStr = match.groupValues[3]
         val minor = if (fracStr.isEmpty()) 0L else fracStr.padEnd(2, '0').toLong()
 
         val absKurus = try {
             Math.addExact(Math.multiplyExact(major, 100L), minor)
         } catch (_: ArithmeticException) {
-            return PriceValidationResult(errorMessage = "Fiyat izin verilen üst sınırı aşıyor.")
+            return PriceValidationResult(error = PriceValidationError.EXCEEDS_MAX)
         }
 
         if (absKurus > MAX_KURUS) {
-            return PriceValidationResult(errorMessage = "Fiyat izin verilen üst sınırı aşıyor.")
+            return PriceValidationResult(error = PriceValidationError.EXCEEDS_MAX)
         }
 
         val signedKurus = if (isNegative) -absKurus else absKurus
-        return PriceValidationResult(kurus = signedKurus, errorMessage = null)
+        return PriceValidationResult(kurus = signedKurus, error = null)
     }
 }
 

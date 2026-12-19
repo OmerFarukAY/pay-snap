@@ -33,6 +33,7 @@ import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.PieChartOutline
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -483,24 +484,6 @@ fun AddExpenseScreen(
                         style = AppTypography.H2.copy(color = colors.textPrimary),
                     )
                 },
-                actions = {
-                    TextButton(
-                        enabled = !isSaveDisabled,
-                        onClick = { submit() },
-                    ) {
-                        if (isSubmitting) {
-                            AppLoader(size = 22.dp, color = colorScheme.primary)
-                        } else {
-                            Text(
-                                text = stringResource(R.string.common_save),
-                                color = colorScheme.primary,
-                                fontWeight = FontWeight.SemiBold,
-                                fontSize = 16.sp,
-                            )
-                        }
-                    }
-                    Spacer(modifier = Modifier.width(8.dp))
-                },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = colors.surface),
             )
         },
@@ -715,10 +698,27 @@ fun AddExpenseScreen(
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     activeMembers.forEach { m ->
+                        val isSelected = m.uid == singlePayerUid
                         FilterChip(
-                            selected = m.uid == singlePayerUid,
+                            selected = isSelected,
                             onClick = { singlePayerUid = m.uid },
-                            label = { Text(displayName(m)) },
+                            label = {
+                                Text(
+                                    text = displayName(m),
+                                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                                )
+                            },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = colorScheme.primary.copy(alpha = if (colors.isDark) 0.24f else 0.14f),
+                                selectedLabelColor = colorScheme.primary,
+                            ),
+                            border = FilterChipDefaults.filterChipBorder(
+                                enabled = true,
+                                selected = isSelected,
+                                borderColor = colors.border,
+                                selectedBorderColor = colorScheme.primary,
+                                selectedBorderWidth = 1.5.dp,
+                            ),
                         )
                     }
                 }
