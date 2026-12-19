@@ -2,6 +2,8 @@ package com.omerfarukay.paysnap.features.receipts.data.local
 
 import android.content.Context
 import android.net.Uri
+import com.google.firebase.crashlytics.FirebaseCrashlytics
+import com.omerfarukay.paysnap.BuildConfig
 import com.omerfarukay.paysnap.features.receipts.data.ai.ReceiptImagePreparer
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
@@ -47,6 +49,9 @@ class ReceiptArchiveRepository @Inject constructor(
                 throw cancelled
             } catch (e: Exception) {
                 if (sourceImageUri != null && persistedPath != null) deleteArchiveFileSafely(persistedPath)
+                if (!BuildConfig.DEBUG) {
+                    runCatching { FirebaseCrashlytics.getInstance().recordException(e) }
+                }
                 throw e
             }
             cleanupStaleTempCameraFiles()
@@ -99,40 +104,59 @@ class ReceiptArchiveRepository @Inject constructor(
             val archiveDir = File(context.filesDir, "receipts_archive").apply { mkdirs() }
             val safeName = expenseId.replace(Regex("[^a-zA-Z0-9_-]"), "")
             val destFile = File(archiveDir, "receipt_${safeName}.jpg")
-            // Strip EXIF/GPS metadata and compress down to <=1600px JPEG before storing
+            // Strip EXIF/GPS metadata and compress before storing. Fail closed if preparation fails
+            // so raw unstripped EXIF/GPS photos are never persisted.
             val preparedBytes = ReceiptImagePreparer.prepareImageBytes(context, sourceUri)
-            if (preparedBytes != null && preparedBytes.isNotEmpty()) {
-                destFile.outputStream().use { output ->
-                    output.write(preparedBytes)
-                }
-            } else {
-                context.contentResolver.openInputStream(sourceUri)?.use { input ->
-                    destFile.outputStream().use { output ->
-                        input.copyTo(output)
-                    }
-                } ?: return null
+            if (preparedBytes == null || preparedBytes.isEmpty()) {
+                return null
+            }
+            destFile.outputStream().use { output ->
+                output.write(preparedBytes)
             }
             if (destFile.length() > 0L) destFile.absolutePath else null
         }.getOrElse { error ->
             if (error is CancellationException) throw error
+            if (!BuildConfig.DEBUG) {
+                runCatching { FirebaseCrashlytics.getInstance().recordException(error) }
+            }
             null
         }
     }
 
-    private fun cleanupStaleTempCameraFiles() {
-        runCatching {
-            val tempDir = File(context.cacheDir, "receipts")
-            if (!tempDir.exists()) return@runCatching
-            val cutoffMs = System.currentTimeMillis() - TEMP_FILE_MAX_AGE_MS
-            tempDir.listFiles()?.forEach { file ->
-                if (file.isFile && file.name != "sample_receipt.jpg" && file.lastModified() < cutoffMs) {
-                    file.delete()
-                }
-            }
-        }
+    fun cleanupStaleTempCameraFiles() {
+        cleanupStaleTempCameraFiles(context)
     }
 
     companion object {
-        private const val TEMP_FILE_MAX_AGE_MS = 24L * 60L * 60L * 1000L
+        internal const val TEMP_FILE_MAX_AGE_MS = 24L * 60L * 60L * 1000L
+        private const val SAMPLE_RECEIPT_FILE = "sample_receipt.jpg"
+
+        fun cleanupStaleTempCameraFiles(context: Context, nowMs: Long = System.currentTimeMillis()) {
+            runCatching {
+                val tempDir = File(context.cacheDir ?: return@runCatching, "receipts")
+                if (!tempDir.exists()) return@runCatching
+                val cutoffMs = nowMs - TEMP_FILE_MAX_AGE_MS
+                tempDir.listFiles()?.forEach { file ->
+                    if (file.isFile && file.name != SAMPLE_RECEIPT_FILE && file.lastModified() < cutoffMs) {
+                        file.delete()
+                    }
+                }
+            }
+        }
+
+        fun cleanupTransientTempCameraFiles(context: Context, keepFileName: String? = null) {
+            runCatching {
+                val tempDir = File(context.cacheDir ?: return@runCatching, "receipts")
+                if (!tempDir.exists()) return@runCatching
+                tempDir.listFiles()?.forEach { file ->
+                    if (file.isFile &&
+                        file.name != SAMPLE_RECEIPT_FILE &&
+                        file.name != keepFileName
+                    ) {
+                        file.delete()
+                    }
+                }
+            }
+        }
     }
 }

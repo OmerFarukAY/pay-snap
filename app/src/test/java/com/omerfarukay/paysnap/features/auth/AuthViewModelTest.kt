@@ -358,15 +358,19 @@ class AuthViewModelTest {
         h.authRepo.isAnonymous = false
         h.authRepo.currentEmail = "omer@example.com"
         h.authRepo.linkedProviderIds = listOf("google.com")
+        val reportsDir = File(h.context.cacheDir, "reports").apply { mkdirs() }
+        val exportedPdf = File(reportsDir, "denk_trip_123.pdf").apply { writeText("pdf") }
         advanceUntilIdle()
 
         h.viewModel.signOut()
-        awaitIoAndAdvance(this) { h.dao.deleteAllCalls == 1 }
+        awaitIoAndAdvance(this) { h.dao.deleteAllCalls == 1 && !reportsDir.exists() }
 
         assertEquals(1, h.authRepo.signOutCalls)
         assertEquals(1, h.groupRepo.clearCacheCalls)
         assertEquals(1, h.consentManager.revokeCalls)
         assertEquals(1, h.dao.deleteAllCalls)
+        assertFalse(exportedPdf.exists())
+        assertFalse(reportsDir.exists())
 
         val state = h.viewModel.uiState.value
         assertNull(state.profile)
@@ -376,9 +380,42 @@ class AuthViewModelTest {
         assertNotNull(state)
     }
 
+    @Test
+    fun signOut_thenSignInAgainInSameSessionSucceeds() = runTest(testDispatcher) {
+        val h = createHarness(initialUid = "u1", initialProfile = sampleProfile("u1", "Omer"))
+        advanceUntilIdle()
+
+        h.viewModel.signOut()
+        awaitIoAndAdvance(this) { h.dao.deleteAllCalls == 1 }
+        assertNull(h.viewModel.uiState.value.profile)
+
+        val nextProfile = sampleProfile("u2", "Second User")
+        h.authRepo.googleSignInSuccessProfile = nextProfile
+        h.viewModel.signInWithGoogle(h.context)
+        advanceUntilIdle()
+
+        assertEquals(nextProfile, h.viewModel.uiState.value.profile)
+    }
+
+    @Test
+    fun deleteAccountFull_deletesExportedReportsCache() = runTest(testDispatcher) {
+        val h = createHarness(initialUid = "u1", initialProfile = sampleProfile("u1", "Omer"))
+        val reportsDir = File(h.context.cacheDir, "reports").apply { mkdirs() }
+        val exportedPdf = File(reportsDir, "denk_summary.pdf").apply { writeText("pdf") }
+        advanceUntilIdle()
+
+        h.viewModel.deleteAccountFull(null)
+        awaitIoAndAdvance(this) { h.dao.deleteAllCalls == 1 && !reportsDir.exists() }
+
+        assertFalse(exportedPdf.exists())
+        assertFalse(reportsDir.exists())
+    }
+
     private class TestFilesContext(private val tempDir: File) : ContextWrapper(null) {
+        private val cacheRoot = File(tempDir, "cache").apply { mkdirs() }
         override fun getApplicationContext(): Context = this
         override fun getFilesDir(): File = tempDir
+        override fun getCacheDir(): File = cacheRoot
     }
 
     private class FakeCloudAiConsentManager(context: Context) : CloudAiConsentManager(context) {

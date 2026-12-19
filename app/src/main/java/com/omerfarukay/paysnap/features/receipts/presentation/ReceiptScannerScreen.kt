@@ -806,7 +806,7 @@ fun ReceiptScannerScreen(
     if (showSummarySheet && currentParsed != null) {
         ReceiptSummarySheet(
             parsedReceipt = currentParsed,
-            aiAvailable = BuildConfig.GEMINI_API_KEY.isNotBlank(),
+            aiAvailable = !BuildConfig.DENK_PERSONAL_PILOT,
             onDismissRequest = { viewModel.onShowSummarySheet(false) },
             onRetake = {
                 viewModel.onShowSummarySheet(false)

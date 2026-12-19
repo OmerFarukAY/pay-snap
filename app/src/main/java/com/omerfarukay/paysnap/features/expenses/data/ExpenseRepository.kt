@@ -1,8 +1,10 @@
 package com.omerfarukay.paysnap.features.expenses.data
 
 import android.util.Log
+import com.google.firebase.crashlytics.FirebaseCrashlytics
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.Query
+import com.omerfarukay.paysnap.BuildConfig
 import com.omerfarukay.paysnap.core.errors.AppException
 import com.omerfarukay.paysnap.di.FirebaseProvider
 import com.omerfarukay.paysnap.features.expenses.domain.ExpenseModel
@@ -44,6 +46,7 @@ class FirestoreExpenseRepository @Inject constructor(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Throwable) {
+            recordNonFatal(e)
             throw AppException.fromFirebase(e)
         }
     }
@@ -86,6 +89,7 @@ class FirestoreExpenseRepository @Inject constructor(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Throwable) {
+            recordNonFatal(e)
             throw AppException.fromFirebase(e)
         }
     }
@@ -102,6 +106,7 @@ class FirestoreExpenseRepository @Inject constructor(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Throwable) {
+            recordNonFatal(e)
             throw AppException.fromFirebase(e)
         }
     }
@@ -116,6 +121,7 @@ class FirestoreExpenseRepository @Inject constructor(
                 .orderBy("date", Query.Direction.DESCENDING)
                 .addSnapshotListener { snapshot, error ->
                     if (error != null) {
+                        recordNonFatal(error)
                         Log.w("FirestoreExpenseRepo", "watchGroupExpenses error: ${error.message}")
                         // Do not wipe previously loaded expenses on transient/permission error
                         if (!hasEmitted) {
@@ -149,7 +155,14 @@ class FirestoreExpenseRepository @Inject constructor(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Throwable) {
+            recordNonFatal(e)
             throw AppException.fromFirebase(e)
+        }
+    }
+
+    private fun recordNonFatal(error: Throwable) {
+        if (!BuildConfig.DEBUG) {
+            runCatching { FirebaseCrashlytics.getInstance().recordException(error) }
         }
     }
 }

@@ -12,9 +12,11 @@ import com.google.firebase.auth.FirebaseAuthInvalidCredentialsException
 import com.google.firebase.auth.FirebaseAuthInvalidUserException
 import com.google.firebase.auth.FirebaseAuthUserCollisionException
 import com.google.firebase.auth.FirebaseUser
+import com.google.firebase.crashlytics.FirebaseCrashlytics
 import com.google.firebase.firestore.DocumentReference
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.SetOptions
+import com.omerfarukay.paysnap.BuildConfig
 import com.omerfarukay.paysnap.core.constants.Currency
 import com.omerfarukay.paysnap.core.errors.AppException
 import com.omerfarukay.paysnap.core.errors.AuthAlreadyLinkedException
@@ -179,6 +181,7 @@ class FirebaseAuthRepository @Inject constructor(
         } catch (e: AppException) {
             throw e
         } catch (e: Throwable) {
+            recordNonFatal(e)
             throw AppException.fromFirebase(e)
         }
     }
@@ -209,6 +212,7 @@ class FirebaseAuthRepository @Inject constructor(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Throwable) {
+                recordNonFatal(e)
                 Log.w(TAG, "fetchUserProfile remote failed, falling back to cache: ${e.message}")
             }
         }
@@ -244,6 +248,7 @@ class FirebaseAuthRepository @Inject constructor(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Throwable) {
+                recordNonFatal(e)
                 throw AppException.fromFirebase(e)
             }
         }
@@ -347,9 +352,12 @@ class FirebaseAuthRepository @Inject constructor(
                 preferencesRepository.clearCachedUserProfile()
             }
             deleteFirebaseAuthAccount(activityContext)
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: AppException) {
             throw e
         } catch (e: Throwable) {
+            recordNonFatal(e)
             throw AppException.fromFirebase(e)
         }
     }
@@ -372,10 +380,14 @@ class FirebaseAuthRepository @Inject constructor(
                     throw AuthReauthRequiredException(originalError = e)
                 }
             }
+            recordNonFatal(e)
             throw mapFirebaseAuthException(e)
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: AppException) {
             throw e
         } catch (e: Throwable) {
+            recordNonFatal(e)
             throw AppException.fromFirebase(e)
         }
     }
@@ -426,6 +438,7 @@ class FirebaseAuthRepository @Inject constructor(
         } catch (e: AppException) {
             throw e
         } catch (e: Throwable) {
+            recordNonFatal(e)
             throw AppException.fromFirebase(e)
         }
     }
@@ -442,11 +455,16 @@ class FirebaseAuthRepository @Inject constructor(
             pendingCredential = credential
             user.linkWithCredential(credential).await()
             syncLinkedProfileName()
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: FirebaseAuthException) {
-            throw mapFirebaseAuthException(e, pendingCredential)
+            val mapped = mapFirebaseAuthException(e, pendingCredential)
+            if (mapped !is AuthCancelledException) recordNonFatal(e)
+            throw mapped
         } catch (e: AppException) {
             throw e
         } catch (e: Throwable) {
+            recordNonFatal(e)
             throw AppException.fromFirebase(e)
         }
     }
@@ -460,11 +478,16 @@ class FirebaseAuthRepository @Inject constructor(
         try {
             user.linkWithCredential(credential).await()
             syncLinkedProfileName()
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: FirebaseAuthException) {
-            throw mapFirebaseAuthException(e, credential)
+            val mapped = mapFirebaseAuthException(e, credential)
+            if (mapped !is AuthCancelledException) recordNonFatal(e)
+            throw mapped
         } catch (e: AppException) {
             throw e
         } catch (e: Throwable) {
+            recordNonFatal(e)
             throw AppException.fromFirebase(e)
         }
     }
@@ -479,11 +502,16 @@ class FirebaseAuthRepository @Inject constructor(
                 code = "sign-in-failed",
             )
             ensureProfileForOAuthUser(user)
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: FirebaseAuthException) {
-            throw mapFirebaseAuthException(e)
+            val mapped = mapFirebaseAuthException(e)
+            if (mapped !is AuthCancelledException) recordNonFatal(e)
+            throw mapped
         } catch (e: AppException) {
             throw e
         } catch (e: Throwable) {
+            recordNonFatal(e)
             throw AppException.fromFirebase(e)
         }
     }
@@ -498,13 +526,18 @@ class FirebaseAuthRepository @Inject constructor(
                 code = "sign-in-failed",
             )
             ensureProfileForOAuthUser(user)
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: AuthCancelledException) {
             throw e
         } catch (e: FirebaseAuthException) {
-            throw mapFirebaseAuthException(e)
+            val mapped = mapFirebaseAuthException(e)
+            if (mapped !is AuthCancelledException) recordNonFatal(e)
+            throw mapped
         } catch (e: AppException) {
             throw e
         } catch (e: Throwable) {
+            recordNonFatal(e)
             throw AppException.fromFirebase(e)
         }
     }
@@ -613,6 +646,12 @@ class FirebaseAuthRepository @Inject constructor(
         }
 
         return AppException.fromFirebase(e)
+    }
+
+    private fun recordNonFatal(error: Throwable) {
+        if (!BuildConfig.DEBUG) {
+            runCatching { FirebaseCrashlytics.getInstance().recordException(error) }
+        }
     }
 
     companion object {

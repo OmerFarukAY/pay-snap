@@ -6,6 +6,7 @@ import androidx.core.net.toUri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
+import com.omerfarukay.paysnap.features.receipts.data.local.ReceiptArchiveRepository
 import com.omerfarukay.paysnap.features.receipts.data.ocr.ReceiptOcrService
 import com.omerfarukay.paysnap.features.receipts.data.ocr.createReceiptPreviewEngine
 import com.omerfarukay.paysnap.features.receipts.domain.model.OcrResult
@@ -69,7 +70,11 @@ class ReceiptScannerViewModel @Inject constructor(
     private var ocrJob: Job? = null
 
     override fun onCleared() {
+        ocrJob?.cancel()
+        ocrJob = null
         previewEngine?.close()
+        ReceiptArchiveRepository.cleanupTransientTempCameraFiles(getApplication())
+        ReceiptArchiveRepository.cleanupStaleTempCameraFiles(getApplication())
         super.onCleared()
     }
 
@@ -174,6 +179,11 @@ class ReceiptScannerViewModel @Inject constructor(
         val processing = _uiState.value as? ReceiptScannerUiState.Processing ?: return
         ocrJob?.cancel()
         ocrJob = null
+        ReceiptArchiveRepository.cleanupTransientTempCameraFiles(
+            getApplication(),
+            keepFileName = processing.uri.lastPathSegment,
+        )
+        ReceiptArchiveRepository.cleanupStaleTempCameraFiles(getApplication())
         _uiState.value = ReceiptScannerUiState.ImageSelected(processing.uri)
     }
 
@@ -191,6 +201,8 @@ class ReceiptScannerViewModel @Inject constructor(
         savedStateHandle.remove<String>(KEY_SELECTED_URI)
         _parsedReceipt.value = null
         _showSummarySheet.value = false
+        ReceiptArchiveRepository.cleanupTransientTempCameraFiles(getApplication())
+        ReceiptArchiveRepository.cleanupStaleTempCameraFiles(getApplication())
         _uiState.value = ReceiptScannerUiState.Idle
     }
 

@@ -25,12 +25,16 @@ import com.omerfarukay.paysnap.widget.PaySnapSummaryWidget
 import com.omerfarukay.paysnap.widget.WidgetSummaryStore
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.withContext
+import java.io.File
 import java.util.Date
 import java.util.Locale
 import javax.inject.Inject
@@ -111,6 +115,27 @@ class AuthViewModel @Inject constructor(
         runCatching { receiptArchiveRepository.clearAllLocalReceipts() }
         runCatching { cloudAiConsentManager.revokeConsent() }
         runCatching { WidgetSummaryStore.clear(appContext) }
+        withContext(Dispatchers.IO) {
+            runCatching {
+                appContext.cacheDir?.let { cacheRoot ->
+                    File(cacheRoot, "reports").takeIf { it.exists() }?.deleteRecursively()
+                }
+            }
+        }
+        // Best-effort Firestore local cache clear WITHOUT calling terminate().
+        // FirebaseProvider.firestoreOrNull caches a process-scoped lazy singleton; calling
+        // terminate() would leave that singleton permanently terminated and crash any
+        // subsequent sign-in or account switch in the same process with
+        // "The client has already been terminated".
+        // clearPersistence() succeeds if Firestore has not yet started and fails harmlessly
+        // with FAILED_PRECONDITION if already active.
+        try {
+            firebaseProvider.firestoreOrNull?.clearPersistence()?.await()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Throwable) {
+            // Expected FAILED_PRECONDITION when Firestore client is active in the same process.
+        }
     }
 
     private fun attachUserDocDeletionWatcher(uid: String?) {
