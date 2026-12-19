@@ -10,9 +10,15 @@
   <link rel="stylesheet" href="styles.css?v=3">
   <link rel="icon" type="image/png" href="assets/icon.png">
   <script src="lang.js"></script>
-  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
-  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
-  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"
+    integrity="sha384-ZaR6mWzmJtrRibZ1Vm7SoHFr8OXjyAuGAXalGDKqbxFT18oi/z+oZLIRFkpeNor1"
+    crossorigin="anonymous"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"
+    integrity="sha384-I1LYojsZ5RM1cOda44Z2h42Qa6YfsQ1XkXxREnhp4ueYBR/4d1pG1K+NZM537Vsj"
+    crossorigin="anonymous"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"
+    integrity="sha384-Ke0FJhH7LyRqDxZ0wt+/OXV38yfQVu7g9VPEEGjYmB4RVOY/ta04uecRhsMwT7V3"
+    crossorigin="anonymous"></script>
 </head>
 
 <body>
@@ -253,8 +259,10 @@
           <div class="form-group">
             <label class="checkbox-label">
               <input type="checkbox" id="confirm-data" required>
-              <span id="label-confirm-data">I confirm that I want my user account (<code>users/{uid}</code>),
-                subcollections, and authentication credentials permanently erased.</span>
+              <span id="label-confirm-data">I confirm that I want my profile PII (<code>users/{uid}</code>)
+                anonymized to a tombstone (<code>"Deleted User"</code>, <code>status: "deleted"</code>), and my
+                <code>user_groups</code>, <code>join_requests</code>, local receipts, and authentication credentials
+                permanently erased.</span>
             </label>
           </div>
 
@@ -299,13 +307,13 @@
             <tbody>
               <tr>
                 <td><strong>users/{uid}</strong></td>
-                <td><span style="color: var(--negative); font-weight: 600;">Permanently Deleted</span></td>
-                <td>User document, display name, and preferences are permanently erased.</td>
+                <td><span style="color: var(--primary); font-weight: 600;">Anonymized (Tombstone)</span></td>
+                <td>Profile PII (display name) is stripped and replaced with <code>"Deleted User"</code> and <code>status: "deleted"</code>.</td>
               </tr>
               <tr>
-                <td><strong>user_groups, join_requests</strong></td>
+                <td><strong>user_groups, join_requests &amp; Local Receipts</strong></td>
                 <td><span style="color: var(--negative); font-weight: 600;">Permanently Deleted</span></td>
-                <td>All personal indexing subcollections are wiped from Cloud Firestore.</td>
+                <td>All personal indexing subcollections are wiped from Cloud Firestore and saved receipt photos are deleted locally.</td>
               </tr>
               <tr>
                 <td><strong>Firebase Auth Credentials</strong></td>
@@ -350,13 +358,13 @@
             <tbody>
               <tr>
                 <td><strong>users/{uid}</strong></td>
-                <td><span style="color: var(--negative); font-weight: 600;">Kalıcı Olarak Silinir</span></td>
-                <td>Kullanıcı profili, görünen ad ve tercihler tamamen silinir.</td>
+                <td><span style="color: var(--primary); font-weight: 600;">Anonimleştirilir (Tombstone)</span></td>
+                <td>Profildeki kişisel bilgiler (görünen ad) temizlenir ve <code>"Deleted User"</code>, <code>status: "deleted"</code> ile değiştirilir.</td>
               </tr>
               <tr>
-                <td><strong>user_groups, join_requests</strong></td>
+                <td><strong>user_groups, join_requests ve Yerel Fişler</strong></td>
                 <td><span style="color: var(--negative); font-weight: 600;">Kalıcı Olarak Silinir</span></td>
-                <td>Grup üyeliklerinizi listeleyen tüm alt koleksiyonlar temizlenir.</td>
+                <td>Grup üyeliklerinizi listeleyen tüm alt koleksiyonlar ve cihazdaki yerel fiş fotoğrafları tamamen silinir.</td>
               </tr>
               <tr>
                 <td><strong>Firebase Auth Kimliği</strong></td>
@@ -401,13 +409,13 @@
             <tbody>
               <tr>
                 <td><strong>users/{uid}</strong></td>
-                <td><span style="color: var(--negative); font-weight: 600;">Eliminación Permanente</span></td>
-                <td>Perfil, nombre visible y preferencias se eliminan por completo.</td>
+                <td><span style="color: var(--primary); font-weight: 600;">Anonimizado (Tombstone)</span></td>
+                <td>Los datos personales del perfil (nombre visible) se eliminan y se reemplazan por <code>"Deleted User"</code> y <code>status: "deleted"</code>.</td>
               </tr>
               <tr>
-                <td><strong>user_groups, join_requests</strong></td>
+                <td><strong>user_groups, join_requests y Recibos Locales</strong></td>
                 <td><span style="color: var(--negative); font-weight: 600;">Eliminación Permanente</span></td>
-                <td>Subcolecciones de membresía destruidas en Cloud Firestore.</td>
+                <td>Subcolecciones de membresía destruidas en Cloud Firestore y fotos de recibos eliminadas del dispositivo.</td>
               </tr>
               <tr>
                 <td><strong>Credenciales Auth</strong></td>
@@ -452,13 +460,13 @@
             <tbody>
               <tr>
                 <td><strong>users/{uid}</strong></td>
-                <td><span style="color: var(--negative); font-weight: 600;">Suppression Définitive</span></td>
-                <td>Le document utilisateur et les préférences sont anéantis.</td>
+                <td><span style="color: var(--primary); font-weight: 600;">Anonymisé (Tombstone)</span></td>
+                <td>Les données personnelles du profil (nom affiché) sont supprimées et remplacées par <code>"Deleted User"</code> et <code>status: "deleted"</code>.</td>
               </tr>
               <tr>
-                <td><strong>user_groups, join_requests</strong></td>
+                <td><strong>user_groups, join_requests &amp; Reçus Locaux</strong></td>
                 <td><span style="color: var(--negative); font-weight: 600;">Suppression Définitive</span></td>
-                <td>Sous-collections d'indexation effacées de la base de données.</td>
+                <td>Sous-collections d'indexation effacées de la base de données et photos de reçus supprimées localement.</td>
               </tr>
               <tr>
                 <td><strong>Identifiants Auth</strong></td>
@@ -502,13 +510,13 @@
             <tbody>
               <tr>
                 <td><strong>users/{uid}</strong></td>
-                <td><span style="color: var(--negative); font-weight: 600;">Cancellazione Permanente</span></td>
-                <td>Profilo utente e preferenze vengono eliminati in modo irreversibile.</td>
+                <td><span style="color: var(--primary); font-weight: 600;">Anonimizzato (Tombstone)</span></td>
+                <td>I dati personali del profilo (nome visualizzato) vengono rimossi e sostituiti con <code>"Deleted User"</code> e <code>status: "deleted"</code>.</td>
               </tr>
               <tr>
-                <td><strong>user_groups, join_requests</strong></td>
+                <td><strong>user_groups, join_requests e Scontrini Locali</strong></td>
                 <td><span style="color: var(--negative); font-weight: 600;">Cancellazione Permanente</span></td>
-                <td>Sottocollezioni di indicizzazione cancellate da Cloud Firestore.</td>
+                <td>Sottocollezioni di indicizzazione cancellate da Cloud Firestore e foto degli scontrini eliminate in locale.</td>
               </tr>
               <tr>
                 <td><strong>Credenziali Auth</strong></td>
@@ -561,7 +569,7 @@
         rPrivacy: "Privacy concerns",
         rSwitching: "Switching devices or platforms",
         rOther: "Other reason",
-        chkData: "I confirm that I want my user account (<code>users/{uid}</code>), subcollections, and authentication credentials permanently erased.",
+        chkData: "I confirm that I want my profile PII (<code>users/{uid}</code>) anonymized to a tombstone (<code>\"Deleted User\"</code>, <code>status: \"deleted\"</code>), and my <code>user_groups</code>, <code>join_requests</code>, local receipts, and authentication credentials permanently erased.",
         chkLedger: "I understand that in shared multi-member groups, my display name will be anonymized to <em>\"Deleted User\"</em> and expense amounts will remain preserved to prevent corrupting group accounting balances for remaining members.",
         submit: "Submit Account Deletion Request",
         emailPrompt: "Your Linked Email Address",
@@ -582,7 +590,7 @@
         rPrivacy: "Gizlilik endişeleri",
         rSwitching: "Cihaz veya platform değişikliği",
         rOther: "Diğer sebep",
-        chkData: "Kullanıcı hesabımın (<code>users/{uid}</code>), alt koleksiyonlarımın ve giriş kimliğimin kalıcı olarak silinmesini onaylıyorum.",
+        chkData: "Kullanıcı profilimdeki (<code>users/{uid}</code>) kişisel verilerin anonim bir kayıtla (<code>\"Deleted User\"</code>, <code>status: \"deleted\"</code>) değiştirilmesini ve <code>user_groups</code>, <code>join_requests</code>, yerel fişlerim ile giriş kimliğimin kalıcı olarak silinmesini onaylıyorum.",
         chkLedger: "Çok üyeli ortak gruplarda görünen adımın <em>\"Deleted User\"</em> (Silinmiş Kullanıcı) olarak anonimleştirileceğini ve grup bakiye dengesi bozulmasın diye harcama rakamlarının korunacağını anlıyorum.",
         submit: "Hesap Silme Talebini Gönder",
         emailPrompt: "Google Hesabı E-posta Adresi",
@@ -603,7 +611,7 @@
         rPrivacy: "Preocupaciones de privacidad",
         rSwitching: "Cambio de dispositivo o plataforma",
         rOther: "Otro motivo",
-        chkData: "Confirmo que deseo la eliminación permanente de mi cuenta (<code>users/{uid}</code>), subcolecciones y credenciales.",
+        chkData: "Confirmo que deseo anonimizar los datos personales de mi perfil (<code>users/{uid}</code>) como <code>\"Deleted User\"</code> (<code>status: \"deleted\"</code>) y eliminar permanentemente <code>user_groups</code>, <code>join_requests</code>, los recibos locales y mis credenciales.",
         chkLedger: "Entiendo que en grupos compartidos mi nombre se anonimizará como <em>\"Deleted User\"</em> y los importes contables se conservarán para no alterar los saldos de los demás.",
         submit: "Enviar Solicitud de Eliminación",
         emailPrompt: "Correo de Cuenta Google",
@@ -624,7 +632,7 @@
         rPrivacy: "Préoccupations liées à la vie privée",
         rSwitching: "Changement d'appareil ou de plateforme",
         rOther: "Autre raison",
-        chkData: "Je confirme vouloir la suppression définitive de mon compte (<code>users/{uid}</code>), sous-collections et identifiants.",
+        chkData: "Je confirme vouloir anonymiser les données personnelles de mon profil (<code>users/{uid}</code>) en <code>\"Deleted User\"</code> (<code>status: \"deleted\"</code>) et supprimer définitivement <code>user_groups</code>, <code>join_requests</code>, mes reçus locaux et mes identifiants.",
         chkLedger: "Je comprends que dans les groupes collectifs, mon nom sera anonymisé en <em>\"Deleted User\"</em> et les montants préservés pour garantir l'exactitude des soldes.",
         submit: "Envoyer la Demande de Suppression",
         emailPrompt: "Adresse E-mail Google",
@@ -645,7 +653,7 @@
         rPrivacy: "Preoccupazioni per la privacy",
         rSwitching: "Cambio dispositivo o piattaforma",
         rOther: "Altro motivo",
-        chkData: "Confermo di voler cancellare definitivamente il mio account (<code>users/{uid}</code>), sottocollezioni e credenziali.",
+        chkData: "Confermo di voler anonimizzare i dati personali del profilo (<code>users/{uid}</code>) in <code>\"Deleted User\"</code> (<code>status: \"deleted\"</code>) e cancellare definitivamente <code>user_groups</code>, <code>join_requests</code>, gli scontrini locali e le mie credenziali.",
         chkLedger: "Comprendo che nei gruppi condivisi il mio nome diventerà <em>\"Deleted User\"</em> e gli importi saranno conservati per non alterare i saldi dei partecipanti.",
         submit: "Invia Richiesta di Cancellazione",
         emailPrompt: "Indirizzo Email Google",
@@ -865,6 +873,7 @@
       setVerificationStatus("", false);
 
       try {
+        await firebase.auth().setPersistence(firebase.auth.Auth.Persistence.NONE);
         const provider = new firebase.auth.GoogleAuthProvider();
         provider.setCustomParameters({ login_hint: enteredEmail });
         const result = await firebase.auth().signInWithPopup(provider);
@@ -918,14 +927,15 @@
         return;
       }
 
-      const randomSuffix = Math.random().toString(36).substring(2, 8).toUpperCase();
-      const reqId = "REQ-DENK-" + new Date().toISOString().slice(0, 10).replace(/-/g, "") + "-" + randomSuffix;
+      const submittedUid = verifiedUser.uid;
+      const submittedEmail = verifiedUser.email;
+      const reqId = submittedUid;
 
       try {
         await firebase.firestore().collection("deletion_requests").doc(reqId).set({
           requestId: reqId,
-          uid: verifiedUser.uid,
-          email: verifiedUser.email,
+          uid: submittedUid,
+          email: submittedEmail,
           accountType: "google",
           reason: reason,
           status: "pending",
@@ -936,6 +946,13 @@
         setVerificationStatus(vt.submitError, true);
         return;
       }
+
+      try {
+        await firebase.auth().signOut();
+      } catch (signOutErr) {
+        console.warn("Sign-out after submission failed:", signOutErr);
+      }
+      verifiedUser = null;
 
       document.getElementById("req-id").textContent = reqId;
       document.getElementById("deletion-form").style.display = "none";
@@ -952,8 +969,8 @@
         "Please process the permanent deletion of my Denk account and associated data.\n\n" +
         "Request Reference: " + reqId + "\n" +
         "Account Type: " + type + "\n" +
-        "Verified Email: " + verifiedUser.email + "\n" +
-        "Verified UID: " + verifiedUser.uid + "\n" +
+        "Verified Email: " + submittedEmail + "\n" +
+        "Verified UID: " + submittedUid + "\n" +
         "Reason: " + reason + "\n\n" +
         "I confirm that I understand this action is permanent.\n\n" +
         "Thank you."

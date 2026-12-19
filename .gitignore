@@ -15,5 +15,6 @@ key.properties
 *.keystore
 firestore-tests/node_modules/
 graphify-out/
+.firebase/
 
 

@@ -126,7 +126,7 @@
           <li><strong>No Third-Party Analytics / Trackers:</strong> We do not integrate third-party marketing or tracking SDKs (no Facebook Pixel, no cross-app behavioral tracking).</li>
           <li><strong>No Contact Book Access:</strong> We never request access to your device contacts or phonebook. Group members join exclusively through voluntary invite codes.</li>
           <li><strong>No Location Data:</strong> We never access fine or coarse GPS device location.</li>
-          <li><strong>No Camera or Microphone:</strong> Denk does not request camera or audio permissions.</li>
+          <li><strong>No Camera Permission in Background / No Microphone:</strong> Denk requests no microphone permission and does not access your camera directly in the background. Optional receipt scanning and QR code joining delegate to Android's system camera/document scanner and photo picker.</li>
         </ul>
 
         <h2>5. Supported Currencies and Languages</h2>
@@ -136,13 +136,14 @@
           <li><strong>Locales:</strong> Native localization in English (EN), Turkish (TR), Spanish (ES), French (FR), and Italian (IT).</li>
         </ul>
 
-        <h2>6. Security and Infrastructure</h2>
+        <h2>6. Security, Processing and Infrastructure</h2>
         <p>Denk relies on enterprise-grade cloud security provided by Google Cloud Platform / Firebase:</p>
         <ul>
           <li><strong>Encryption in Transit:</strong> All communications between the app and our database use industry-standard transport encryption.</li>
           <li><strong>Encryption at Rest:</strong> Cloud Firestore documents are encrypted at rest using secure, industry-standard protocols.</li>
           <li><strong>App Check Protection:</strong> API traffic is attested using Firebase App Check (Google Play Integrity on Android) to protect against unauthorized bots and scrapers.</li>
-          <li><strong>Receipt Scanning &amp; Optional Cloud AI:</strong> Receipt photos are processed on-device via Google ML Kit OCR. Optional cloud receipt repair (Google Gemini) runs only after your explicit per-photo confirmation, and receipt images are never stored on Denk servers.</li>
+          <li><strong>Receipt Scanning &amp; Optional Cloud AI:</strong> Optional receipt scanning and QR joining use Android's system camera/document scanner and photo picker. Saved receipt photos are stored locally on-device and processed on-device via Google ML Kit OCR. Optional cloud receipt repair (Google Gemini via Firebase AI Logic) runs only after your explicit per-photo confirmation, and receipt images are never stored on Denk servers.</li>
+          <li><strong>Crash Diagnostics (Firebase Crashlytics):</strong> In release builds, anonymous crash logs, device/OS metadata, and an installation UUID are collected via Firebase Crashlytics strictly for app stability and crash diagnosis—never for advertising or behavioral tracking.</li>
         </ul>
 
         <h2>7. Account Deletion, Ownership Transfer &amp; Anonymization</h2>
@@ -152,8 +153,8 @@
         <ol>
           <li><strong>Sole-Owned Groups:</strong> If you are the creator and sole member of a group, the group, its expenses, settlements, and invite codes are permanently deleted.</li>
           <li><strong>Multi-Member Groups &amp; Ownership Transfer:</strong> If you own a group with other active members, you are guided to transfer ownership to another member before deletion.</li>
-          <li><strong>Anonymization of Financial History:</strong> In shared groups where you participated, your member profile is anonymized: your display name is replaced with <code>"Deleted User"</code> and a departure timestamp is recorded. Financial amounts, split allocations, and settlement totals are strictly preserved so other group members' balances and ledgers remain mathematically correct.</li>
-          <li><strong>User Profile Purge:</strong> Your user document (<code>users/{uid}</code>), associated subcollections (<code>user_groups</code>, <code>join_requests</code>), and Firebase Authentication credential are permanently deleted immediately.</li>
+          <li><strong>Anonymization of Financial History:</strong> In shared groups where you participated, your member profile is anonymized: your display name is replaced with <code>"Deleted User"</code> and a departure timestamp is recorded. Financial totals in shared groups remain anonymized so group math and ledgers stay intact.</li>
+          <li><strong>User Profile Anonymization &amp; Data Purge:</strong> Your <code>users/{uid}</code> profile PII (display name) is stripped and replaced with an anonymized tombstone (<code>"Deleted User"</code>, <code>status: "deleted"</code>), while your <code>user_groups</code> and <code>join_requests</code> subcollections, locally stored receipt photos, and Firebase Authentication credentials are permanently deleted.</li>
         </ol>
 
         <h3>Web Deletion Request (External)</h3>
@@ -260,7 +261,7 @@
           <li><strong>Üçüncü Taraf İzleyici Yok:</strong> Pazarlama veya davranış takip SDK'ları (Facebook Pixel, analitik izleyiciler vb.) entegre edilmemiştir.</li>
           <li><strong>Rehber Erişimi Yok:</strong> Telefon rehberinize asla erişilmez. Grup üyeleri yalnızca gönüllü davet kodlarıyla katılır.</li>
           <li><strong>Konum / GPS Erişimi Yok:</strong> Hassas veya yaklaşık GPS konumu asla istenmez.</li>
-          <li><strong>Kamera / Mikrofon Erişimi Yok:</strong> Kamera veya ses izinleri talep edilmez.</li>
+          <li><strong>Arka Planda Kamera / Mikrofon Erişimi Yok:</strong> Denk mikrofon izni talep etmez ve kameranıza arka planda doğrudan erişmez. İsteğe bağlı fiş tarama ve QR kod ile katılım işlemleri Android'in sistem kamerası/belge tarayıcısı ve fotoğraf seçicisine devredilir.</li>
         </ul>
 
         <h2>5. Desteklenen Para Birimleri ve Diller</h2>
@@ -270,13 +271,14 @@
           <li><strong>Diller:</strong> İngilizce (EN), Türkçe (TR), İspanyolca (ES), Fransızca (FR) ve İtalyanca (IT) dillerinde tam arayüz desteği.</li>
         </ul>
 
-        <h2>6. Güvenlik ve Altyapı</h2>
+        <h2>6. Güvenlik, İşleme ve Altyapı</h2>
         <p>Denk, Google Cloud Platform / Firebase kurumsal bulut güvenliğini kullanır:</p>
         <ul>
           <li><strong>Aktarımda Şifreleme:</strong> Tüm ağ trafiği endüstri standardı aktarım şifrelemesi ile korunur.</li>
           <li><strong>Durağan Veri Şifreleme:</strong> Cloud Firestore belgeleri güvenli, endüstri standardı protokollerle şifrelenir.</li>
           <li><strong>App Check Koruması:</strong> API trafiği Firebase App Check (Android'de Play Integrity) ile kötü amaçlı botlara karşı korunur.</li>
-          <li><strong>Fiş Tarama ve İsteğe Bağlı Bulut Yapay Zekâ:</strong> Fiş fotoğrafları cihaz içinde Google ML Kit OCR ile işlenir. İsteğe bağlı bulut fiş onarımı (Google Gemini) yalnızca fotoğraf bazında açık onayınızla çalışır ve fiş görselleri Denk sunucularında saklanmaz.</li>
+          <li><strong>Fiş Tarama ve İsteğe Bağlı Bulut Yapay Zekâ:</strong> İsteğe bağlı fiş tarama ve QR katılım işlemleri Android'in sistem kamerası/belge tarayıcısı ve fotoğraf seçicisi aracılığıyla yapılır. Kaydedilen fiş fotoğrafları cihaz içinde yerel olarak saklanır ve Google ML Kit OCR ile işlenir. İsteğe bağlı bulut fiş onarımı (Firebase AI Logic üzerinden Google Gemini) yalnızca fotoğraf bazında açık onayınızla çalışır ve fiş görselleri Denk sunucularında saklanmaz.</li>
+          <li><strong>Çökme Teşhisi (Firebase Crashlytics):</strong> Yayın (release) sürümlerinde yalnızca uygulama kararlılığı ve çökme teşhisi amacıyla Firebase Crashlytics üzerinden anonim çökme günlükleri, cihaz/işletim sistemi meta verileri ve bir kurulum UUID'si toplanır; asla reklam veya davranışsal takip için kullanılmaz.</li>
         </ul>
 
         <h2>7. Hesap Silme, Sahiplik Devri ve Anonimleştirme</h2>
@@ -286,8 +288,8 @@
         <ol>
           <li><strong>Tek Üyeli Gruplar:</strong> Tek üyesi olduğunuz gruplar, tüm harcamaları, mutabakatları ve davet kodlarıyla birlikte kalıcı olarak silinir.</li>
           <li><strong>Çok Üyeli Gruplarda Sahiplik Devri:</strong> Başka üyeleri olan bir grubun sahibiyseniz, silme işleminden önce sahipliği bir arkadaşınıza devretmeniz istenir.</li>
-          <li><strong>Finansal Geçmişin Anonimleştirilmesi:</strong> Bulunduğunuz ortak gruplarda üye kaydınız anonimleştirilir; görünen adınız <code>"Deleted User"</code> (Silinmiş Kullanıcı) olarak değiştirilir ve ayrılma tarihi işlenir. Arkadaşlarınızın grup bakiyelerinin ve muhasebe toplamlarının bozulmaması için geçmiş harcama ve bölüşüm tutarları korunur.</li>
-          <li><strong>Kişisel Profilin Temizlenmesi:</strong> Kullanıcı dokümanınız (<code>users/{uid}</code>), alt koleksiyonlar ve Firebase Auth kimliğiniz derhal tamamen silinir.</li>
+          <li><strong>Finansal Geçmişin Anonimleştirilmesi:</strong> Bulunduğunuz ortak gruplarda üye kaydınız anonimleştirilir; görünen adınız <code>"Deleted User"</code> (Silinmiş Kullanıcı) olarak değiştirilir ve ayrılma tarihi işlenir. Grup hesaplarının matematiksel doğruluğunun korunması için ortak gruplardaki finansal toplamlar anonim olarak saklanır.</li>
+          <li><strong>Kullanıcı Profilinin Anonimleştirilmesi ve Veri Temizliği:</strong> <code>users/{uid}</code> profilinizdeki kişisel veriler (görünen ad) temizlenerek anonim bir kayıt (<code>"Deleted User"</code>, <code>status: "deleted"</code>) ile değiştirilir; <code>user_groups</code>, <code>join_requests</code> alt koleksiyonları, cihazdaki yerel fiş fotoğrafları ve Firebase Auth kimliğiniz kalıcı olarak silinir.</li>
         </ol>
 
         <h3>Web Üzerinden Silme Talebi (Harici)</h3>
@@ -325,26 +327,28 @@
         <h2>1. Resumen y Filosofía Principal</h2>
         <p>Denk ("nosotros", "la Aplicación") es una herramienta de registro de gastos compartidos y cálculo de saldos desarrollada por el desarrollador independiente Ömer Faruk Ay ("Desarrollador"). Solo recopilamos los datos técnicos mínimos necesarios para calcular balances con precisión y seguridad.</p>
 
-        <h2>2. Datos que Procesamos</h2>
+        <h2>2. Datos que Procesamos y Seguridad</h2>
         <p>Almacenamos datos en Cloud Firestore de Google con reglas estrictas:</p>
         <ul>
           <li><strong>Identificador de Usuario (UID):</strong> Cadena anónima generada por Firebase Auth.</li>
           <li><strong>Nombre visible:</strong> Apodo elegido por el usuario (editable en cualquier momento).</li>
           <li><strong>Vinculación opcional:</strong> Respaldo voluntario mediante cuenta de Google.</li>
           <li><strong>Grupos y Gastos:</strong> Títulos, importes monetarios enteros (céntimos), categorías y repartos entre miembros.</li>
+          <li><strong>Escaneo de recibos e IA opcional:</strong> El escaneo opcional de recibos y códigos QR delega en la cámara/escáner de documentos y el selector de fotos del sistema Android. Las fotos guardadas se almacenan localmente en el dispositivo y se procesan con Google ML Kit OCR. La reparación opcional en la nube (Google Gemini mediante Firebase AI Logic) solo se ejecuta tras su confirmación explícita por foto y las imágenes nunca se almacenan en nuestros servidores.</li>
+          <li><strong>Diagnóstico de fallos (Firebase Crashlytics):</strong> En las compilaciones de producción (release), se recopilan registros de fallos anónimos, metadatos del dispositivo/SO y un UUID de instalación mediante Firebase Crashlytics estrictamente para estabilidad de la app y diagnóstico de errores; nunca para publicidad ni seguimiento conductual.</li>
         </ul>
 
         <h2>3. Lo que NO Recopilamos</h2>
         <ul>
           <li>Sin publicidad ni identificadores publicitarios (GAID).</li>
-          <li><strong>Escaneo de recibos e IA opcional:</strong> Las fotos de recibos se procesan en el dispositivo con Google ML Kit OCR. La reparación opcional en la nube (Google Gemini) solo se ejecuta tras su confirmación explícita y las imágenes no se almacenan en nuestros servidores.</li>
           <li>Sin rastreadores ni SDK de marketing de terceros.</li>
           <li>Sin acceso a la agenda de contactos del dispositivo.</li>
           <li>Sin acceso a la ubicación GPS.</li>
+          <li><strong>Sin permiso de micrófono ni cámara en segundo plano:</strong> Denk no solicita permiso de micrófono ni accede directamente a la cámara en segundo plano. El escaneo opcional de recibos y códigos QR usa la cámara/escáner del sistema Android y el selector de fotos.</li>
         </ul>
 
         <h2>4. Eliminación de Cuenta y Anonimización</h2>
-        <p>Puede eliminar su cuenta en cualquier momento desde <strong>Ajustes &rarr; Privacidad y Datos &rarr; Eliminar Cuenta</strong> o a través del <a href="delete-account.html">Portal Web de Eliminación</a>. Al eliminarla, sus datos personales se destruyen y su nombre en grupos compartidos se anonimiza como <code>"Deleted User"</code>, preservando los importes contables para no alterar los balances de los demás participantes.</p>
+        <p>Puede eliminar su cuenta en cualquier momento desde <strong>Ajustes &rarr; Privacidad y Datos &rarr; Eliminar Cuenta</strong> o a través del <a href="delete-account.html">Portal Web de Eliminación</a>. Al eliminarla, los datos personales de su perfil <code>users/{uid}</code> (nombre visible) se eliminan y se reemplazan por un registro anonimizado (<code>"Deleted User"</code>, <code>status: "deleted"</code>), mientras que <code>user_groups</code>, <code>join_requests</code>, los recibos locales y sus credenciales de Firebase Auth se eliminan definitivamente. Los totales financieros en grupos compartidos permanecen anonimizados para mantener exactos los balances del grupo.</p>
 
         <h2>5. Contacto</h2>
         <p>
@@ -370,12 +374,13 @@
         <h2>1. Vue d'ensemble</h2>
         <p>Denk est une application de calcul de dépenses partagées conçue par le développeur indépendant Ömer Faruk Ay. Notre principe fondamental est de ne collecter que les données techniques indispensables au calcul équitable des soldes.</p>
 
-        <h2>2. Données traitées</h2>
+        <h2>2. Données traitées et sécurité</h2>
         <ul>
           <li><strong>Identifiant utilisateur (UID) :</strong> Clé anonyme Firebase sans identité réelle requise.</li>
           <li><strong>Nom affiché :</strong> Pseudo librement choisi par l'utilisateur.</li>
           <li><strong>Liaison optionnelle :</strong> Connexion avec Google pour sauvegarder vos groupes sur un nouvel appareil.</li>
-          <li><strong>Numérisation de reçus et IA optionnelle :</strong> Les reçus sont traités localement via Google ML Kit OCR. La correction optionnelle par IA (Google Gemini) ne s'exécute qu'après votre confirmation explicite et aucune image n'est conservée sur nos serveurs.</li>
+          <li><strong>Numérisation de reçus et IA optionnelle :</strong> La numérisation optionnelle de reçus et de codes QR délègue à l'appareil photo/scanner de documents système d'Android et au sélecteur de photos. Les photos enregistrées sont stockées localement sur l'appareil et traitées via Google ML Kit OCR. La correction optionnelle par IA (Google Gemini via Firebase AI Logic) ne s'exécute qu'après votre confirmation explicite par photo et aucune image n'est conservée sur nos serveurs.</li>
+          <li><strong>Diagnostic de plantage (Firebase Crashlytics) :</strong> Dans les versions de production (release), des journaux de plantage anonymes, des métadonnées d'appareil/OS et un UUID d'installation sont collectés via Firebase Crashlytics strictement pour la stabilité de l'application et le diagnostic des erreurs — jamais pour la publicité ni le suivi comportemental.</li>
           <li><strong>Dépenses et Soldes :</strong> Montants entiers (centimes), catégories, payeurs et répartitions.</li>
         </ul>
 
@@ -385,10 +390,11 @@
           <li>Aucun traceur tiers ni pixel marketing.</li>
           <li>Aucun accès au carnet de contacts.</li>
           <li>Aucune géolocalisation GPS.</li>
+          <li><strong>Aucun accès au micro ni à la caméra en arrière-plan :</strong> Denk ne demande pas l'autorisation du micro et n'accède pas directement à votre caméra en arrière-plan. La numérisation optionnelle de reçus et de codes QR utilise l'appareil photo/scanner système d'Android et le sélecteur de photos.</li>
         </ul>
 
         <h2>4. Suppression de compte et anonymisation</h2>
-        <p>Supprimez votre compte à tout moment depuis <strong>Paramètres &rarr; Confidentialité &amp; Données &rarr; Supprimer le compte</strong> ou via le <a href="delete-account.html">portail web</a>. Votre nom dans les groupes partagés devient <code>"Deleted User"</code> afin de préserver l'exactitude des calculs de vos pairs.</p>
+        <p>Supprimez votre compte à tout moment depuis <strong>Paramètres &rarr; Confidentialité &amp; Données &rarr; Supprimer le compte</strong> ou via le <a href="delete-account.html">portail web</a>. Les données personnelles de votre profil <code>users/{uid}</code> (nom affiché) sont supprimées et remplacées par un enregistrement anonymisé (<code>"Deleted User"</code>, <code>status: "deleted"</code>), tandis que <code>user_groups</code>, <code>join_requests</code>, les reçus locaux et vos identifiants Firebase Auth sont supprimés définitivement. Les totaux financiers dans les groupes partagés restent anonymisés afin de préserver l'exactitude des calculs.</p>
 
         <h2>5. Contact</h2>
         <p>
@@ -414,12 +420,13 @@
         <h2>1. Panoramica</h2>
         <p>Denk è un'applicazione per la suddivisione delle spese di gruppo sviluppata dallo sviluppatore indipendente Ömer Faruk Ay. Raccogliamo esclusivamente i dati tecnici minimi necessari per calcolare i saldi di gruppo in modo accurato e sicuro.</p>
 
-        <h2>2. Dati trattati</h2>
+        <h2>2. Dati trattati e sicurezza</h2>
         <ul>
           <li><strong>Identificatore Utente (UID):</strong> Stringa anonima generata da Firebase Auth.</li>
           <li><strong>Nome visualizzato:</strong> Pseudonimo scelto dall'utente, modificabile in qualsiasi momento.</li>
           <li><strong>Collegamento facoltativo:</strong> Backup tramite account Google.</li>
-          <li><strong>Scansione scontrini e IA opzionale:</strong> Le foto degli scontrini sono elaborate sul dispositivo tramite Google ML Kit OCR. La riparazione opzionale nel cloud (Google Gemini) avviene solo dopo conferma esplicita e le immagini non vengono salvate sui nostri server.</li>
+          <li><strong>Scansione scontrini e IA opzionale:</strong> La scansione opzionale degli scontrini e dei codici QR delega alla fotocamera/scanner documenti di sistema Android e al selettore foto. Le foto salvate restano in locale sul dispositivo e sono elaborate tramite Google ML Kit OCR. La riparazione opzionale nel cloud (Google Gemini tramite Firebase AI Logic) avviene solo dopo conferma esplicita per foto e le immagini non vengono salvate sui nostri server.</li>
+          <li><strong>Diagnostica arresti anomali (Firebase Crashlytics):</strong> Nelle build di rilascio (release), log di crash anonimi, metadati del dispositivo/SO e un UUID di installazione vengono raccolti tramite Firebase Crashlytics esclusivamente per stabilità dell'app e diagnosi degli errori — mai per pubblicità o tracciamento comportamentale.</li>
           <li><strong>Spese e Saldi:</strong> Importi monetari interi (centesimi), pagatori, quote e date.</li>
         </ul>
 
@@ -429,10 +436,11 @@
           <li>Nessun tracker di terze parti o SDK di marketing.</li>
           <li>Nessun accesso alla rubrica dei contatti.</li>
           <li>Nessuna localizzazione GPS.</li>
+          <li><strong>Nessun accesso al microfono o alla fotocamera in background:</strong> Denk non richiede l'autorizzazione al microfono e non accede direttamente alla fotocamera in background. La scansione opzionale di scontrini e codici QR usa la fotocamera/scanner di sistema Android e il selettore foto.</li>
         </ul>
 
         <h2>4. Cancellazione dell'Account e Anonimizzazione</h2>
-        <p>Puoi cancellare il tuo account da <strong>Impostazioni &rarr; Privacy e Dati &rarr; Elimina Account</strong> o tramite il <a href="delete-account.html">portale web</a>. Il tuo profilo viene eliminato e il tuo nome nei gruppi condivisi viene sostituito con <code>"Deleted User"</code> per non alterare i saldi dei tuoi compagni.</p>
+        <p>Puoi cancellare il tuo account da <strong>Impostazioni &rarr; Privacy e Dati &rarr; Elimina Account</strong> o tramite il <a href="delete-account.html">portale web</a>. I dati personali del profilo <code>users/{uid}</code> (nome visualizzato) vengono rimossi e sostituiti con un record anonimizzato (<code>"Deleted User"</code>, <code>status: "deleted"</code>), mentre <code>user_groups</code>, <code>join_requests</code>, gli scontrini locali e le credenziali Firebase Auth vengono eliminati definitivamente. I totali finanziari nei gruppi condivisi restano anonimizzati per mantenere esatti i calcoli del gruppo.</p>
 
         <h2>5. Contatti</h2>
         <p>
