@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -524,9 +525,10 @@ fun EditReceiptItemDialog(
                         }
                         Box(
                             modifier = Modifier
-                                .width(44.dp)
-                                .height(36.dp)
-                                .background(colorScheme.secondaryContainer, RoundedCornerShape(10.dp)),
+                                .widthIn(min = 44.dp)
+                                .heightIn(min = 36.dp)
+                                .background(colorScheme.secondaryContainer, RoundedCornerShape(10.dp))
+                                .padding(horizontal = 8.dp, vertical = 4.dp),
                             contentAlignment = Alignment.Center,
                         ) {
                             Text(
