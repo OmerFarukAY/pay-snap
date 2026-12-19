@@ -336,7 +336,7 @@ fun GroupSettingsScreen(
                                             AppHaptics.light(view)
                                             showQrInviteSheet = true
                                         },
-                                        modifier = Modifier.size(34.dp),
+                                        modifier = Modifier.size(48.dp),
                                     ) {
                                         Icon(
                                             imageVector = Icons.Rounded.QrCode2,
@@ -574,7 +574,7 @@ fun GroupSettingsScreen(
                                             else colors.textPrimary.copy(alpha = 0.4f),
                                         ),
                                     ) {
-                                        Text(text = stringResource(R.string.leave_group))
+                                        Text(text = stringResource(R.string.leave_group_action))
                                     }
                                 }
                                 if (leaveBlockedReason != null) {
@@ -862,7 +862,7 @@ private fun MemberSettingsTile(
                     IconButton(onClick = { menuExpanded = true }) {
                         Icon(
                             imageVector = Icons.Rounded.MoreVert,
-                            contentDescription = null,
+                            contentDescription = stringResource(R.string.member_options),
                             tint = colors.textPrimary.copy(alpha = 0.7f),
                         )
                     }
@@ -946,21 +946,21 @@ private fun RoleBadge(isCreator: Boolean, isAdmin: Boolean) {
             Row(
                 modifier = Modifier
                     .clip(RoundedCornerShape(6.dp))
-                    .background(Color(0xFFF59E0B).copy(alpha = 0.15f))
+                    .background(colors.warningBg)
                     .padding(horizontal = 8.dp, vertical = 2.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Icon(
                     imageVector = Icons.Rounded.Stars,
                     contentDescription = null,
-                    tint = Color(0xFFF59E0B),
+                    tint = colors.warningFg,
                     modifier = Modifier.size(13.dp),
                 )
                 Spacer(modifier = Modifier.width(4.dp))
                 Text(
                     text = stringResource(R.string.role_creator),
                     style = AppTypography.LabelSmall.copy(
-                        color = Color(0xFFB45309),
+                        color = colors.warningFg,
                         fontWeight = FontWeight.Bold,
                     ),
                 )

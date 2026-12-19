@@ -157,7 +157,7 @@
     <string name="copy_action">Copiar</string>
     <string name="uid_copied_snackbar">UID copiado al portapapeles</string>
     <string name="privacy_callout_title">Arquitectura con privacidad primero y datos mínimos</string>
-    <string name="privacy_callout_body">No se recopilan correos, teléfonos ni contraseñas. Solo los miembros del grupo pueden ver los saldos.</string>
+    <string name="privacy_callout_body">El correo es opcional (solo si vinculas Google). El análisis de recibos con IA es opcional y requiere tu consentimiento. Solo los miembros del grupo ven los saldos.</string>
     <string name="read_action">Leer</string>
     <string name="expense_paid_by_multiple">Pagado por varias personas</string>
     <string name="expense_paid_by_multiple_advanced">Pagado por varias personas…</string>
@@ -165,9 +165,9 @@
     <string name="expense_switch_to_single_payer">Cambiar a un solo pagador</string>
     <string name="expense_split">Dividir</string>
     <string name="expense_split_customize">Personalizar</string>
-    <string name="expense_split_summary_equally">Equitativo · %1$d personas ›</string>
-    <string name="expense_split_summary_custom">Personalizado · %1$d personas ›</string>
-    <string name="expense_split_summary_percentage">Porcentaje · %1$d personas ›</string>
+    <string name="expense_split_summary_equally">Equitativo · %1$d personas</string>
+    <string name="expense_split_summary_custom">Personalizado · %1$d personas</string>
+    <string name="expense_split_summary_percentage">Porcentaje · %1$d personas</string>
     <string name="expense_live_summary">%1$s pagó %2$s · Dividido entre %3$d personas</string>
     <string name="expense_live_summary_multiple">Varios pagaron %1$s · Dividido entre %2$d personas</string>
     <string name="expense_live_summary_remaining">Faltan %1$s</string>
@@ -367,7 +367,7 @@
     <string name="receipt_detail_saved_locally">Guardado sin conexión en este dispositivo</string>
     <string name="receipt_detail_shared_by">Compartido por %1$s</string>
     <string name="receipt_saved_toast">Recibo guardado como gasto</string>
-    <string name="receipt_scan_from_expense">Escanear recibo (OCR)</string>
+    <string name="receipt_scan_from_expense">Escanear recibo</string>
     <string name="offline_banner_title">Sin conexión</string>
     <string name="offline_banner_subtitle">Los cambios se sincronizarán al reconectar</string>
     <string name="insights_spending_trend">Tendencia de gastos</string>
@@ -472,6 +472,14 @@
     <string name="receipt_preview_missing_rows">Comprueba si faltan líneas.</string>
     <string name="receipt_preview_alternate_price">Otra lectura de esta celda de precio: %1$s</string>
     <string name="receipt_pilot_ocr_options">Opciones de lectura</string>
+    <string name="clear_search">Limpiar búsqueda</string>
+    <string name="member_options">Opciones de miembro</string>
+    <string name="receipt_ai_revoke_consent">Revocar permiso de IA</string>
+    <string name="leave_group_action">Salir</string>
+    <string name="price_error_empty">El precio no puede estar vacío.</string>
+    <string name="price_error_invalid_format">Formato de precio no válido (ej. 140,50 o 280).</string>
+    <string name="price_error_negative_not_allowed">El importe total no puede ser negativo.</string>
+    <string name="price_error_exceeds_max">El precio supera el límite máximo permitido.</string>
     <string name="receipt_pilot_mlkit">Volver a leer con ML Kit</string>
     <string name="receipt_pilot_fallback">Paddle no estaba disponible. El recibo se leyó con ML Kit.</string>
     <string name="receipt_pilot_total_block">Corrige el total impreso o las líneas antes de repartir.</string>

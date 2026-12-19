@@ -6,6 +6,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -60,7 +62,7 @@ import com.omerfarukay.paysnap.features.groups.domain.GroupModel
  * Group spending insights bottom sheet with interactive Compose Canvas charts
  * (Donut category breakdown + Daily spending trend) and member contributions.
  */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun GroupInsightsSheet(
     group: GroupModel,
@@ -145,10 +147,10 @@ fun GroupInsightsSheet(
                             ),
                         )
                         Spacer(modifier = Modifier.height(6.dp))
-                        Row(
+                        FlowRow(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
                             Text(
                                 text = stringResource(
@@ -157,8 +159,9 @@ fun GroupInsightsSheet(
                                     group.name,
                                 ),
                                 style = AppTypography.BodySmall.copy(
-                                    color = colors.textPrimary.copy(alpha = 0.5f),
+                                    color = colors.textSecondary,
                                 ),
+                                modifier = Modifier.align(Alignment.CenterVertically),
                             )
                             if (analytics.expenseCount > 0) {
                                 Box(

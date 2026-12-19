@@ -37,6 +37,7 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.automirrored.rounded.ReceiptLong
 import androidx.compose.material.icons.automirrored.rounded.RotateRight
+import androidx.compose.material.icons.rounded.ArrowDropDown
 import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
@@ -45,6 +46,7 @@ import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Store
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material.icons.rounded.WarningAmber
@@ -334,7 +336,7 @@ fun ReceiptScannerScreen(
                                                 isCropMode = true
                                             },
                                             enabled = imageDimensions != null,
-                                            modifier = Modifier.size(40.dp),
+                                            modifier = Modifier.size(48.dp),
                                             colors = IconButtonDefaults.filledTonalIconButtonColors(
                                                 containerColor = colors.surface.copy(alpha = 0.92f),
                                                 contentColor = colors.textPrimary,
@@ -351,7 +353,7 @@ fun ReceiptScannerScreen(
                                                 AppHaptics.selection(view)
                                                 viewModel.onRotateImage(90f)
                                             },
-                                            modifier = Modifier.size(40.dp),
+                                            modifier = Modifier.size(48.dp),
                                             colors = IconButtonDefaults.filledTonalIconButtonColors(
                                                 containerColor = colors.surface.copy(alpha = 0.92f),
                                                 contentColor = colors.textPrimary,
@@ -365,7 +367,7 @@ fun ReceiptScannerScreen(
                                         }
                                         FilledTonalIconButton(
                                             onClick = { viewModel.onReset() },
-                                            modifier = Modifier.size(40.dp),
+                                            modifier = Modifier.size(48.dp),
                                             colors = IconButtonDefaults.filledTonalIconButtonColors(
                                                 containerColor = colors.surface.copy(alpha = 0.92f),
                                                 contentColor = colors.textPrimary,
@@ -387,7 +389,7 @@ fun ReceiptScannerScreen(
                                         modifier = Modifier
                                             .align(Alignment.TopEnd)
                                             .padding(10.dp)
-                                            .size(40.dp),
+                                            .size(48.dp),
                                         colors = IconButtonDefaults.filledTonalIconButtonColors(
                                             containerColor = colors.surface.copy(alpha = 0.92f),
                                             contentColor = colors.textPrimary,
@@ -619,7 +621,7 @@ fun ReceiptScannerScreen(
                             },
                             modifier = Modifier
                                 .weight(1f)
-                                .height(50.dp),
+                                .heightIn(min = 50.dp),
                             shape = RoundedCornerShape(12.dp),
                         ) {
                             Text(
@@ -683,9 +685,31 @@ fun ReceiptScannerScreen(
                     }
                 } else if (BuildConfig.DENK_PRESENTATION) {
                     var showOptions by remember { mutableStateOf(false) }
-                    Box {
-                        TextButton(onClick = { showOptions = true }) {
-                            Text(stringResource(R.string.receipt_pilot_ocr_options))
+                    Box(modifier = Modifier.align(Alignment.CenterHorizontally)) {
+                        OutlinedButton(
+                            onClick = { showOptions = true },
+                            shape = RoundedCornerShape(12.dp),
+                            border = BorderStroke(1.dp, colors.border),
+                            modifier = Modifier.heightIn(min = 48.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Tune,
+                                contentDescription = null,
+                                tint = colorScheme.primary,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                text = stringResource(R.string.receipt_pilot_ocr_options),
+                                style = AppTypography.LabelMedium.copy(color = colors.textPrimary),
+                            )
+                            Spacer(Modifier.width(2.dp))
+                            Icon(
+                                imageVector = Icons.Rounded.ArrowDropDown,
+                                contentDescription = null,
+                                tint = colors.textSecondary,
+                                modifier = Modifier.size(18.dp),
+                            )
                         }
                         DropdownMenu(expanded = showOptions, onDismissRequest = { showOptions = false }) {
                             if (activeUri != null && uiState is ReceiptScannerUiState.Success) {
@@ -739,7 +763,7 @@ fun ReceiptScannerScreen(
                             onClick = ::launchGallery,
                             modifier = Modifier
                                 .weight(1f)
-                                .height(52.dp),
+                                .heightIn(min = 52.dp),
                             shape = RoundedCornerShape(14.dp),
                             border = BorderStroke(1.dp, colors.border),
                         ) {
@@ -760,7 +784,7 @@ fun ReceiptScannerScreen(
                             onClick = ::launchCamera,
                             modifier = Modifier
                                 .weight(1f)
-                                .height(48.dp),
+                                .heightIn(min = 48.dp),
                             shape = RoundedCornerShape(12.dp),
                             border = BorderStroke(1.dp, colors.border),
                         ) {
@@ -780,7 +804,7 @@ fun ReceiptScannerScreen(
                             onClick = ::launchGallery,
                             modifier = Modifier
                                 .weight(1f)
-                                .height(48.dp),
+                                .heightIn(min = 48.dp),
                             shape = RoundedCornerShape(12.dp),
                             border = BorderStroke(1.dp, colors.border),
                         ) {
@@ -806,7 +830,7 @@ fun ReceiptScannerScreen(
     if (showSummarySheet && currentParsed != null) {
         ReceiptSummarySheet(
             parsedReceipt = currentParsed,
-            aiAvailable = BuildConfig.GEMINI_API_KEY.isNotBlank(),
+            aiAvailable = !BuildConfig.DENK_PERSONAL_PILOT,
             onDismissRequest = { viewModel.onShowSummarySheet(false) },
             onRetake = {
                 viewModel.onShowSummarySheet(false)

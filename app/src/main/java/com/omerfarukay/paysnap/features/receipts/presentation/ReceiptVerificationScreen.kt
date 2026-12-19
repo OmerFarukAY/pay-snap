@@ -194,7 +194,7 @@ fun ReceiptVerificationScreen(
                             IconButton(onClick = { viewModel.revokeConsent() }) {
                                 Icon(
                                     imageVector = Icons.Rounded.CloudOff,
-                                    contentDescription = null,
+                                    contentDescription = stringResource(R.string.receipt_ai_revoke_consent),
                                     tint = colors.textSecondary,
                                 )
                             }
@@ -408,7 +408,7 @@ fun ReceiptVerificationScreen(
                                     )
                                     IconButton(
                                         onClick = { viewModel.clearAiFeedback() },
-                                        modifier = Modifier.size(28.dp),
+                                        modifier = Modifier.size(48.dp),
                                     ) {
                                         Icon(
                                             imageVector = Icons.Rounded.Close,

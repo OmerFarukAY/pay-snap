@@ -14,12 +14,15 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -135,7 +138,7 @@ import java.util.Date
 import java.util.Locale
 import kotlin.math.abs
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun GroupDashboardScreen(
     group: GroupModel,
@@ -355,7 +358,7 @@ fun GroupDashboardScreen(
                     }
                 },
                 title = {
-                    Column {
+                    Column(modifier = Modifier.padding(end = 4.dp)) {
                         Text(
                             text = effectiveGroup.name,
                             style = AppTypography.H3.copy(color = colors.textPrimary),
@@ -367,8 +370,10 @@ fun GroupDashboardScreen(
                             Text(
                                 text = "$activeCount ${stringResource(R.string.members_label)}",
                                 style = AppTypography.LabelSmall.copy(
-                                    color = colors.textPrimary.copy(alpha = 0.5f),
+                                    color = colors.textPrimary.copy(alpha = 0.6f),
                                 ),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
                         }
                     }
@@ -404,7 +409,7 @@ fun GroupDashboardScreen(
                                 AppHaptics.light(view)
                                 showQrInviteSheet = true
                             }
-                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                            .padding(horizontal = 8.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Icon(
@@ -413,7 +418,7 @@ fun GroupDashboardScreen(
                             tint = colorScheme.primary,
                             modifier = Modifier.size(15.dp),
                         )
-                        Spacer(modifier = Modifier.width(6.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
                         Text(
                             text = effectiveGroup.inviteCode,
                             style = AppTypography.monetary(
@@ -492,7 +497,7 @@ fun GroupDashboardScreen(
                     ) {
                         Row(
                             modifier = Modifier
-                                .height(52.dp)
+                                .heightIn(min = 52.dp)
                                 .background(
                                     Brush.linearGradient(
                                         listOf(
@@ -628,12 +633,15 @@ fun GroupDashboardScreen(
                         else -> colors.textPrimary.copy(alpha = 0.6f)
                     }
                     Column {
-                        Row(
+                        FlowRow(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
+                            Row(
+                                modifier = Modifier.padding(end = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
                                 Icon(
                                     imageVector = when {
                                         isCreditor -> Icons.Rounded.ArrowUpward
@@ -641,7 +649,7 @@ fun GroupDashboardScreen(
                                         else -> Icons.Rounded.CheckCircleOutline
                                     },
                                     contentDescription = null,
-                                    tint = if (!isCreditor && !isDebtor) AppColors.Settled else statusColor,
+                                    tint = if (!isCreditor && !isDebtor) colors.settledFg else statusColor,
                                     modifier = Modifier.size(16.dp),
                                 )
                                 Spacer(modifier = Modifier.width(6.dp))
@@ -662,7 +670,7 @@ fun GroupDashboardScreen(
                             Text(
                                 text = "${stringResource(R.string.total_spending)}: ${currency.formatMinor(activeSummary.totalGroupSpendingMinor)}",
                                 style = AppTypography.LabelSmall.copy(
-                                    color = colors.textPrimary.copy(alpha = 0.5f),
+                                    color = colors.textSecondary,
                                 ),
                             )
                         }
@@ -707,16 +715,18 @@ fun GroupDashboardScreen(
                         Box(
                             modifier = Modifier
                                 .weight(1f)
+                                .heightIn(min = 40.dp)
                                 .clip(RoundedCornerShape(8.dp))
                                 .background(if (selected) colors.surface else Color.Transparent)
                                 .clickable { selectedTab = idx }
-                                .padding(vertical = 10.dp, horizontal = 4.dp),
+                                .padding(vertical = 8.dp, horizontal = 4.dp),
                             contentAlignment = Alignment.Center,
                         ) {
                             Text(
                                 text = label,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
+                                textAlign = TextAlign.Center,
                                 style = AppTypography.LabelMedium.copy(
                                     color = if (selected) colorScheme.primary
                                     else colors.textPrimary.copy(alpha = 0.6f),
@@ -767,7 +777,7 @@ fun GroupDashboardScreen(
                                             IconButton(onClick = { searchQuery = "" }) {
                                                 Icon(
                                                     imageVector = Icons.Rounded.Clear,
-                                                    contentDescription = null,
+                                                    contentDescription = stringResource(R.string.clear_search),
                                                     modifier = Modifier.size(18.dp),
                                                 )
                                             }
@@ -884,7 +894,7 @@ fun GroupDashboardScreen(
                                 } else {
                                     LazyColumn(
                                         modifier = Modifier.fillMaxSize(),
-                                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 92.dp),
+                                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 120.dp),
                                         verticalArrangement = Arrangement.spacedBy(8.dp),
                                     ) {
                                         items(filteredExpenses, key = { it.id }) { expense ->
@@ -905,7 +915,7 @@ fun GroupDashboardScreen(
                         // TAB 2: BALANCES
                         LazyColumn(
                             modifier = Modifier.fillMaxSize(),
-                            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 92.dp),
+                            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 120.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             items(members, key = { it.uid }) { member ->
@@ -980,7 +990,7 @@ fun GroupDashboardScreen(
 
                         LazyColumn(
                             modifier = Modifier.fillMaxSize(),
-                            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 92.dp),
+                            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 120.dp),
                             verticalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
                             if (simplifiedTransactions.isEmpty() && currencySettlements.isEmpty()) {

@@ -157,7 +157,7 @@
     <string name="copy_action">Copy</string>
     <string name="uid_copied_snackbar">UID copied to clipboard</string>
     <string name="privacy_callout_title">Privacy-First, Data-Minimized Architecture</string>
-    <string name="privacy_callout_body">No email, phone, or passwords collected. Only group members can view group balances.</string>
+    <string name="privacy_callout_body">Email is optional (only stored if you link Google). Receipt AI scanning is opt-in. Only group members can view balances.</string>
     <string name="read_action">Read</string>
     <string name="expense_paid_by_multiple">Multiple people paid</string>
     <string name="expense_paid_by_multiple_advanced">Multiple people paid...</string>
@@ -165,9 +165,9 @@
     <string name="expense_switch_to_single_payer">Switch to Single Payer</string>
     <string name="expense_split">Split</string>
     <string name="expense_split_customize">Customize</string>
-    <string name="expense_split_summary_equally">Equally · %1$d people ›</string>
-    <string name="expense_split_summary_custom">Custom · %1$d people ›</string>
-    <string name="expense_split_summary_percentage">Percentage · %1$d people ›</string>
+    <string name="expense_split_summary_equally">Equally · %1$d people</string>
+    <string name="expense_split_summary_custom">Custom · %1$d people</string>
+    <string name="expense_split_summary_percentage">Percentage · %1$d people</string>
     <string name="expense_live_summary">%1$s paid %2$s · Split among %3$d people</string>
     <string name="expense_live_summary_multiple">Multiple paid %1$s · Split among %2$d people</string>
     <string name="expense_live_summary_remaining">%1$s remaining</string>
@@ -367,7 +367,7 @@
     <string name="receipt_detail_saved_locally">Saved offline on this device</string>
     <string name="receipt_detail_shared_by">Shared by %1$s</string>
     <string name="receipt_saved_toast">Receipt saved as group expense</string>
-    <string name="receipt_scan_from_expense">Scan Receipt (OCR)</string>
+    <string name="receipt_scan_from_expense">Scan Receipt</string>
     <string name="offline_banner_title">You\'re offline</string>
     <string name="offline_banner_subtitle">Changes will sync when you\'re back online</string>
     <string name="insights_spending_trend">Spending Trend</string>
@@ -472,6 +472,14 @@
     <string name="receipt_preview_missing_rows">Look for missing lines.</string>
     <string name="receipt_preview_alternate_price">Another reading of this price cell: %1$s</string>
     <string name="receipt_pilot_ocr_options">Reading options</string>
+    <string name="clear_search">Clear search</string>
+    <string name="member_options">Member options</string>
+    <string name="receipt_ai_revoke_consent">Revoke AI consent</string>
+    <string name="leave_group_action">Leave</string>
+    <string name="price_error_empty">Price cannot be empty.</string>
+    <string name="price_error_invalid_format">Invalid price format (e.g. 140.50 or 280).</string>
+    <string name="price_error_negative_not_allowed">Total amount cannot be negative.</string>
+    <string name="price_error_exceeds_max">Price exceeds the maximum allowed limit.</string>
     <string name="receipt_pilot_mlkit">Read again with ML Kit</string>
     <string name="receipt_pilot_fallback">Paddle was unavailable. The receipt was read with ML Kit.</string>
     <string name="receipt_pilot_total_block">Correct the printed total or the items before splitting.</string>
