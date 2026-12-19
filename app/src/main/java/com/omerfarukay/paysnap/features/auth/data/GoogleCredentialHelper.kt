@@ -8,6 +8,7 @@ import androidx.credentials.CustomCredential
 import androidx.credentials.GetCredentialRequest
 import androidx.credentials.GetCredentialResponse
 import androidx.credentials.exceptions.GetCredentialCancellationException
+import androidx.credentials.exceptions.GetCredentialUnsupportedException
 import androidx.credentials.exceptions.NoCredentialException
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
@@ -18,6 +19,7 @@ import com.google.firebase.auth.GoogleAuthProvider
 import com.omerfarukay.paysnap.core.errors.AppException
 import com.omerfarukay.paysnap.core.errors.AuthCancelledException
 import kotlinx.coroutines.CancellationException
+import java.util.Locale
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -60,35 +62,35 @@ class GoogleCredentialHelper @Inject constructor() {
         }
 
         val credentialManager = CredentialManager.create(resolvedContext)
-        val googleIdOption = GetGoogleIdOption.Builder()
-            .setFilterByAuthorizedAccounts(false)
-            .setServerClientId(webClientId)
-            .setAutoSelectEnabled(false)
-            .build()
 
+        // Explicit "Sign in with Google" button flow (immune to One Tap 24h cooldown)
+        val signInWithGoogleOption = GetSignInWithGoogleOption.Builder(webClientId).build()
         val primaryRequest = GetCredentialRequest.Builder()
-            .addCredentialOption(googleIdOption)
+            .addCredentialOption(signInWithGoogleOption)
             .build()
 
-        val result: GetCredentialResponse = try {
-            credentialManager.getCredential(
-                request = primaryRequest,
-                context = resolvedContext,
-            )
-        } catch (e: GetCredentialCancellationException) {
-            throw AuthCancelledException(originalError = e)
-        } catch (_: NoCredentialException) {
-            // Fallback to explicit Google Sign-In flow when no authorized credential is cached
-            val signInWithGoogleOption = GetSignInWithGoogleOption.Builder(webClientId).build()
-            val fallbackRequest = GetCredentialRequest.Builder()
-                .addCredentialOption(signInWithGoogleOption)
+        suspend fun runOneTapFallback(triggerError: Throwable? = null): GetCredentialResponse {
+            val googleIdOption = GetGoogleIdOption.Builder()
+                .setFilterByAuthorizedAccounts(false)
+                .setServerClientId(webClientId)
+                .setAutoSelectEnabled(false)
                 .build()
-            try {
+            val fallbackRequest = GetCredentialRequest.Builder()
+                .addCredentialOption(googleIdOption)
+                .build()
+            return try {
                 credentialManager.getCredential(
                     request = fallbackRequest,
                     context = resolvedContext,
                 )
             } catch (e: GetCredentialCancellationException) {
+                if (isNonUserCancellationError(e.message) || isNonUserCancellationError(triggerError?.message)) {
+                    throw AppException(
+                        message = "Google Sign-In configuration or service error.",
+                        code = "google-sign-in-failed",
+                        originalError = e,
+                    )
+                }
                 throw AuthCancelledException(originalError = e)
             } catch (e: CancellationException) {
                 throw e
@@ -101,6 +103,22 @@ class GoogleCredentialHelper @Inject constructor() {
             } catch (e: Throwable) {
                 throw AppException.fromFirebase(e)
             }
+        }
+
+        val result: GetCredentialResponse = try {
+            credentialManager.getCredential(
+                request = primaryRequest,
+                context = resolvedContext,
+            )
+        } catch (e: GetCredentialCancellationException) {
+            if (!isNonUserCancellationError(e.message)) {
+                throw AuthCancelledException(originalError = e)
+            }
+            runOneTapFallback(e)
+        } catch (e: NoCredentialException) {
+            runOneTapFallback(e)
+        } catch (e: GetCredentialUnsupportedException) {
+            runOneTapFallback(e)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Throwable) {
@@ -134,5 +152,18 @@ class GoogleCredentialHelper @Inject constructor() {
             message = "Unexpected credential type returned by Google Sign-In.",
             code = "google-sign-in-failed",
         )
+    }
+
+    companion object {
+        internal fun isNonUserCancellationError(message: String?): Boolean {
+            val lower = message.orEmpty().lowercase(Locale.ROOT)
+            return lower.contains("28444") ||
+                lower.contains("developer console") ||
+                lower.contains("not set up") ||
+                lower.contains("blocked") ||
+                lower.contains("misconfigured") ||
+                lower.contains("reauth") ||
+                lower.contains("caller")
+        }
     }
 }
