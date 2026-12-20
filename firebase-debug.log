@@ -193,3 +193,285 @@
 [debug] [2026-12-19T21:32:04.132Z] >>> [apiv2][query] POST https://firebasehosting.googleapis.com/v1beta1/projects/-/sites/paysnap-project/channels/live/releases versionName=projects%2F471914785050%2Fsites%2Fpaysnap-project%2Fversions%2F828d0db9d720aaea
 [debug] [2026-12-19T21:32:04.132Z] >>> [apiv2][body] POST https://firebasehosting.googleapis.com/v1beta1/projects/-/sites/paysnap-project/channels/live/releases {}
 [debug] [2026-12-19T21:32:06.536Z] <<< [apiv2][status] POST https://firebasehosting.googleapis.com/v1beta1/projects/-/sites/paysnap-project/channels/live/releases 200
+[debug] [2026-12-20T10:46:18.677Z] ----------------------------------------------------------------------
+[debug] [2026-12-20T10:46:18.679Z] Command:       /opt/homebrew/Cellar/node/26.8.1/bin/node /Users/omerfarukay/.npm/_npx/ba4f1959e38407b5/node_modules/.bin/firebase apps:android:sha:list 1:471914785050:android:0228087f9df91a1b3fa4a3 --project paysnap-project --non-interactive
+[debug] [2026-12-20T10:46:18.679Z] CLI Version:   16.0.1
+[debug] [2026-12-20T10:46:18.679Z] Platform:      darwin
+[debug] [2026-12-20T10:46:18.679Z] Node Version:  v26.8.1
+[debug] [2026-12-20T10:46:18.679Z] Detected Agent: antigravity
+[debug] [2026-12-20T10:46:18.679Z] Time:          Sun Dec 20 2026 13:46:18 GMT+0300 (Türkiye Standard Time)
+[debug] [2026-12-20T10:46:18.679Z] ----------------------------------------------------------------------
+[debug] 
+[debug] [2026-12-20T10:46:18.749Z] > command requires scopes: ["email","openid","https://www.googleapis.com/auth/cloudplatformprojects.readonly","https://www.googleapis.com/auth/firebase","https://www.googleapis.com/auth/cloud-platform"]
+[debug] [2026-12-20T10:46:18.749Z] > authorizing via signed-in user (ayfaruk.01@gmail.com)
+[debug] [2026-12-20T10:46:18.753Z] Checked if tokens are valid: true, expires at: 1797766190951
+[debug] [2026-12-20T10:46:18.753Z] Checked if tokens are valid: true, expires at: 1797766190951
+[debug] [2026-12-20T10:46:18.754Z] >>> [apiv2][query] GET https://firebase.googleapis.com/v1beta1/projects/paysnap-project/androidApps/1:471914785050:android:0228087f9df91a1b3fa4a3/sha [none]
+[debug] [2026-12-20T10:46:18.754Z] >>> [apiv2][(partial)header] GET https://firebase.googleapis.com/v1beta1/projects/paysnap-project/androidApps/1:471914785050:android:0228087f9df91a1b3fa4a3/sha  x-goog-user-project=paysnap-project
+[debug] [2026-12-20T10:46:19.267Z] <<< [apiv2][status] GET https://firebase.googleapis.com/v1beta1/projects/paysnap-project/androidApps/1:471914785050:android:0228087f9df91a1b3fa4a3/sha 200
+[debug] [2026-12-20T10:49:17.049Z] ----------------------------------------------------------------------
+[debug] [2026-12-20T10:49:17.050Z] Command:       /opt/homebrew/Cellar/node/26.8.1/bin/node /Users/omerfarukay/.npm/_npx/ba4f1959e38407b5/node_modules/.bin/firebase apps:android:sha:create 1:471914785050:android:0228087f9df91a1b3fa4a3 9773dd596af73e7701581265f4e6c03cd8ca5551 --project paysnap-project --non-interactive
+[debug] [2026-12-20T10:49:17.051Z] CLI Version:   16.0.1
+[debug] [2026-12-20T10:49:17.051Z] Platform:      darwin
+[debug] [2026-12-20T10:49:17.051Z] Node Version:  v26.8.1
+[debug] [2026-12-20T10:49:17.051Z] Detected Agent: antigravity
+[debug] [2026-12-20T10:49:17.051Z] Time:          Sun Dec 20 2026 13:49:17 GMT+0300 (Türkiye Standard Time)
+[debug] [2026-12-20T10:49:17.051Z] ----------------------------------------------------------------------
+[debug] 
+[debug] [2026-12-20T10:49:17.123Z] > command requires scopes: ["email","openid","https://www.googleapis.com/auth/cloudplatformprojects.readonly","https://www.googleapis.com/auth/firebase","https://www.googleapis.com/auth/cloud-platform"]
+[debug] [2026-12-20T10:49:17.124Z] > authorizing via signed-in user (ayfaruk.01@gmail.com)
+[debug] [2026-12-20T10:49:17.128Z] Checked if tokens are valid: true, expires at: 1797766190951
+[debug] [2026-12-20T10:49:17.128Z] Checked if tokens are valid: true, expires at: 1797766190951
+[debug] [2026-12-20T10:49:17.129Z] >>> [apiv2][query] POST https://firebase.googleapis.com/v1beta1/projects/paysnap-project/androidApps/1:471914785050:android:0228087f9df91a1b3fa4a3/sha [none]
+[debug] [2026-12-20T10:49:17.129Z] >>> [apiv2][(partial)header] POST https://firebase.googleapis.com/v1beta1/projects/paysnap-project/androidApps/1:471914785050:android:0228087f9df91a1b3fa4a3/sha  x-goog-user-project=paysnap-project
+[debug] [2026-12-20T10:49:17.129Z] >>> [apiv2][body] POST https://firebase.googleapis.com/v1beta1/projects/paysnap-project/androidApps/1:471914785050:android:0228087f9df91a1b3fa4a3/sha {"shaHash":"9773dd596af73e7701581265f4e6c03cd8ca5551","certType":"SHA_1"}
+[debug] [2026-12-20T10:49:19.183Z] <<< [apiv2][status] POST https://firebase.googleapis.com/v1beta1/projects/paysnap-project/androidApps/1:471914785050:android:0228087f9df91a1b3fa4a3/sha 200
+[debug] [2026-12-20T10:49:19.958Z] ----------------------------------------------------------------------
+[debug] [2026-12-20T10:49:19.959Z] Command:       /opt/homebrew/Cellar/node/26.8.1/bin/node /Users/omerfarukay/.npm/_npx/ba4f1959e38407b5/node_modules/.bin/firebase apps:android:sha:create 1:471914785050:android:0228087f9df91a1b3fa4a3 38885d5146835f4b13bb53afd2f69652cd03f9b22106e23a216376e48dd62660 --project paysnap-project --non-interactive
+[debug] [2026-12-20T10:49:19.959Z] CLI Version:   16.0.1
+[debug] [2026-12-20T10:49:19.959Z] Platform:      darwin
+[debug] [2026-12-20T10:49:19.959Z] Node Version:  v26.8.1
+[debug] [2026-12-20T10:49:19.959Z] Detected Agent: antigravity
+[debug] [2026-12-20T10:49:19.959Z] Time:          Sun Dec 20 2026 13:49:19 GMT+0300 (Türkiye Standard Time)
+[debug] [2026-12-20T10:49:19.959Z] ----------------------------------------------------------------------
+[debug] 
+[debug] [2026-12-20T10:49:20.019Z] > command requires scopes: ["email","openid","https://www.googleapis.com/auth/cloudplatformprojects.readonly","https://www.googleapis.com/auth/firebase","https://www.googleapis.com/auth/cloud-platform"]
+[debug] [2026-12-20T10:49:20.020Z] > authorizing via signed-in user (ayfaruk.01@gmail.com)
+[debug] [2026-12-20T10:49:20.024Z] Checked if tokens are valid: true, expires at: 1797766190951
+[debug] [2026-12-20T10:49:20.024Z] Checked if tokens are valid: true, expires at: 1797766190951
+[debug] [2026-12-20T10:49:20.024Z] >>> [apiv2][query] POST https://firebase.googleapis.com/v1beta1/projects/paysnap-project/androidApps/1:471914785050:android:0228087f9df91a1b3fa4a3/sha [none]
+[debug] [2026-12-20T10:49:20.024Z] >>> [apiv2][(partial)header] POST https://firebase.googleapis.com/v1beta1/projects/paysnap-project/androidApps/1:471914785050:android:0228087f9df91a1b3fa4a3/sha  x-goog-user-project=paysnap-project
+[debug] [2026-12-20T10:49:20.025Z] >>> [apiv2][body] POST https://firebase.googleapis.com/v1beta1/projects/paysnap-project/androidApps/1:471914785050:android:0228087f9df91a1b3fa4a3/sha {"shaHash":"38885d5146835f4b13bb53afd2f69652cd03f9b22106e23a216376e48dd62660","certType":"SHA_256"}
+[debug] [2026-12-20T10:49:20.876Z] <<< [apiv2][status] POST https://firebase.googleapis.com/v1beta1/projects/paysnap-project/androidApps/1:471914785050:android:0228087f9df91a1b3fa4a3/sha 200
+[debug] [2026-12-20T10:49:21.648Z] ----------------------------------------------------------------------
+[debug] [2026-12-20T10:49:21.650Z] Command:       /opt/homebrew/Cellar/node/26.8.1/bin/node /Users/omerfarukay/.npm/_npx/ba4f1959e38407b5/node_modules/.bin/firebase apps:android:sha:create 1:471914785050:android:0228087f9df91a1b3fa4a3 28f664c8d9ee7b6cd6c6cf8249b9e5ec1540c072 --project paysnap-project --non-interactive
+[debug] [2026-12-20T10:49:21.650Z] CLI Version:   16.0.1
+[debug] [2026-12-20T10:49:21.650Z] Platform:      darwin
+[debug] [2026-12-20T10:49:21.650Z] Node Version:  v26.8.1
+[debug] [2026-12-20T10:49:21.650Z] Detected Agent: antigravity
+[debug] [2026-12-20T10:49:21.650Z] Time:          Sun Dec 20 2026 13:49:21 GMT+0300 (Türkiye Standard Time)
+[debug] [2026-12-20T10:49:21.650Z] ----------------------------------------------------------------------
+[debug] 
+[debug] [2026-12-20T10:49:21.714Z] > command requires scopes: ["email","openid","https://www.googleapis.com/auth/cloudplatformprojects.readonly","https://www.googleapis.com/auth/firebase","https://www.googleapis.com/auth/cloud-platform"]
+[debug] [2026-12-20T10:49:21.714Z] > authorizing via signed-in user (ayfaruk.01@gmail.com)
+[debug] [2026-12-20T10:49:21.719Z] Checked if tokens are valid: true, expires at: 1797766190951
+[debug] [2026-12-20T10:49:21.719Z] Checked if tokens are valid: true, expires at: 1797766190951
+[debug] [2026-12-20T10:49:21.719Z] >>> [apiv2][query] POST https://firebase.googleapis.com/v1beta1/projects/paysnap-project/androidApps/1:471914785050:android:0228087f9df91a1b3fa4a3/sha [none]
+[debug] [2026-12-20T10:49:21.719Z] >>> [apiv2][(partial)header] POST https://firebase.googleapis.com/v1beta1/projects/paysnap-project/androidApps/1:471914785050:android:0228087f9df91a1b3fa4a3/sha  x-goog-user-project=paysnap-project
+[debug] [2026-12-20T10:49:21.719Z] >>> [apiv2][body] POST https://firebase.googleapis.com/v1beta1/projects/paysnap-project/androidApps/1:471914785050:android:0228087f9df91a1b3fa4a3/sha {"shaHash":"28f664c8d9ee7b6cd6c6cf8249b9e5ec1540c072","certType":"SHA_1"}
+[debug] [2026-12-20T10:49:23.769Z] <<< [apiv2][status] POST https://firebase.googleapis.com/v1beta1/projects/paysnap-project/androidApps/1:471914785050:android:0228087f9df91a1b3fa4a3/sha 200
+[debug] [2026-12-20T10:49:24.580Z] ----------------------------------------------------------------------
+[debug] [2026-12-20T10:49:24.581Z] Command:       /opt/homebrew/Cellar/node/26.8.1/bin/node /Users/omerfarukay/.npm/_npx/ba4f1959e38407b5/node_modules/.bin/firebase apps:android:sha:create 1:471914785050:android:0228087f9df91a1b3fa4a3 55db7f61e742b7bbaa7faef0f3a34363720a075817c87ee074d99c83d5c629ed --project paysnap-project --non-interactive
+[debug] [2026-12-20T10:49:24.582Z] CLI Version:   16.0.1
+[debug] [2026-12-20T10:49:24.582Z] Platform:      darwin
+[debug] [2026-12-20T10:49:24.582Z] Node Version:  v26.8.1
+[debug] [2026-12-20T10:49:24.582Z] Detected Agent: antigravity
+[debug] [2026-12-20T10:49:24.582Z] Time:          Sun Dec 20 2026 13:49:24 GMT+0300 (Türkiye Standard Time)
+[debug] [2026-12-20T10:49:24.582Z] ----------------------------------------------------------------------
+[debug] 
+[debug] [2026-12-20T10:49:24.641Z] > command requires scopes: ["email","openid","https://www.googleapis.com/auth/cloudplatformprojects.readonly","https://www.googleapis.com/auth/firebase","https://www.googleapis.com/auth/cloud-platform"]
+[debug] [2026-12-20T10:49:24.641Z] > authorizing via signed-in user (ayfaruk.01@gmail.com)
+[debug] [2026-12-20T10:49:24.646Z] Checked if tokens are valid: true, expires at: 1797766190951
+[debug] [2026-12-20T10:49:24.646Z] Checked if tokens are valid: true, expires at: 1797766190951
+[debug] [2026-12-20T10:49:24.646Z] >>> [apiv2][query] POST https://firebase.googleapis.com/v1beta1/projects/paysnap-project/androidApps/1:471914785050:android:0228087f9df91a1b3fa4a3/sha [none]
+[debug] [2026-12-20T10:49:24.646Z] >>> [apiv2][(partial)header] POST https://firebase.googleapis.com/v1beta1/projects/paysnap-project/androidApps/1:471914785050:android:0228087f9df91a1b3fa4a3/sha  x-goog-user-project=paysnap-project
+[debug] [2026-12-20T10:49:24.646Z] >>> [apiv2][body] POST https://firebase.googleapis.com/v1beta1/projects/paysnap-project/androidApps/1:471914785050:android:0228087f9df91a1b3fa4a3/sha {"shaHash":"55db7f61e742b7bbaa7faef0f3a34363720a075817c87ee074d99c83d5c629ed","certType":"SHA_256"}
+[debug] [2026-12-20T10:49:25.506Z] <<< [apiv2][status] POST https://firebase.googleapis.com/v1beta1/projects/paysnap-project/androidApps/1:471914785050:android:0228087f9df91a1b3fa4a3/sha 200
+[debug] [2026-12-20T10:49:26.297Z] ----------------------------------------------------------------------
+[debug] [2026-12-20T10:49:26.299Z] Command:       /opt/homebrew/Cellar/node/26.8.1/bin/node /Users/omerfarukay/.npm/_npx/ba4f1959e38407b5/node_modules/.bin/firebase apps:android:sha:list 1:471914785050:android:0228087f9df91a1b3fa4a3 --project paysnap-project --non-interactive
+[debug] [2026-12-20T10:49:26.299Z] CLI Version:   16.0.1
+[debug] [2026-12-20T10:49:26.299Z] Platform:      darwin
+[debug] [2026-12-20T10:49:26.299Z] Node Version:  v26.8.1
+[debug] [2026-12-20T10:49:26.299Z] Detected Agent: antigravity
+[debug] [2026-12-20T10:49:26.299Z] Time:          Sun Dec 20 2026 13:49:26 GMT+0300 (Türkiye Standard Time)
+[debug] [2026-12-20T10:49:26.299Z] ----------------------------------------------------------------------
+[debug] 
+[debug] [2026-12-20T10:49:26.360Z] > command requires scopes: ["email","openid","https://www.googleapis.com/auth/cloudplatformprojects.readonly","https://www.googleapis.com/auth/firebase","https://www.googleapis.com/auth/cloud-platform"]
+[debug] [2026-12-20T10:49:26.360Z] > authorizing via signed-in user (ayfaruk.01@gmail.com)
+[debug] [2026-12-20T10:49:26.365Z] Checked if tokens are valid: true, expires at: 1797766190951
+[debug] [2026-12-20T10:49:26.365Z] Checked if tokens are valid: true, expires at: 1797766190951
+[debug] [2026-12-20T10:49:26.365Z] >>> [apiv2][query] GET https://firebase.googleapis.com/v1beta1/projects/paysnap-project/androidApps/1:471914785050:android:0228087f9df91a1b3fa4a3/sha [none]
+[debug] [2026-12-20T10:49:26.365Z] >>> [apiv2][(partial)header] GET https://firebase.googleapis.com/v1beta1/projects/paysnap-project/androidApps/1:471914785050:android:0228087f9df91a1b3fa4a3/sha  x-goog-user-project=paysnap-project
+[debug] [2026-12-20T10:49:26.885Z] <<< [apiv2][status] GET https://firebase.googleapis.com/v1beta1/projects/paysnap-project/androidApps/1:471914785050:android:0228087f9df91a1b3fa4a3/sha 200
+[debug] [2026-12-20T10:49:39.105Z] ----------------------------------------------------------------------
+[debug] [2026-12-20T10:49:39.107Z] Command:       /opt/homebrew/Cellar/node/26.8.1/bin/node /Users/omerfarukay/.npm/_npx/ba4f1959e38407b5/node_modules/.bin/firebase apps:sdkconfig ANDROID 1:471914785050:android:0228087f9df91a1b3fa4a3 -o app/google-services.json --project paysnap-project --non-interactive
+[debug] [2026-12-20T10:49:39.107Z] CLI Version:   16.0.1
+[debug] [2026-12-20T10:49:39.107Z] Platform:      darwin
+[debug] [2026-12-20T10:49:39.107Z] Node Version:  v26.8.1
+[debug] [2026-12-20T10:49:39.107Z] Detected Agent: antigravity
+[debug] [2026-12-20T10:49:39.107Z] Time:          Sun Dec 20 2026 13:49:39 GMT+0300 (Türkiye Standard Time)
+[debug] [2026-12-20T10:49:39.107Z] ----------------------------------------------------------------------
+[debug] 
+[debug] [2026-12-20T10:49:39.172Z] > command requires scopes: ["email","openid","https://www.googleapis.com/auth/cloudplatformprojects.readonly","https://www.googleapis.com/auth/firebase","https://www.googleapis.com/auth/cloud-platform"]
+[debug] [2026-12-20T10:49:39.172Z] > authorizing via signed-in user (ayfaruk.01@gmail.com)
+[debug] [2026-12-20T10:49:39.177Z] Checked if tokens are valid: true, expires at: 1797766190951
+[debug] [2026-12-20T10:49:39.177Z] Checked if tokens are valid: true, expires at: 1797766190951
+[debug] [2026-12-20T10:49:39.178Z] >>> [apiv2][query] GET https://firebase.googleapis.com/v1beta1/projects/-/androidApps/1:471914785050:android:0228087f9df91a1b3fa4a3/config [none]
+[debug] [2026-12-20T10:49:39.178Z] >>> [apiv2][(partial)header] GET https://firebase.googleapis.com/v1beta1/projects/-/androidApps/1:471914785050:android:0228087f9df91a1b3fa4a3/config  x-goog-user-project=paysnap-project
+[debug] [2026-12-20T10:49:40.769Z] <<< [apiv2][status] GET https://firebase.googleapis.com/v1beta1/projects/-/androidApps/1:471914785050:android:0228087f9df91a1b3fa4a3/config 200
+[debug] [2026-12-20T10:49:40.769Z] <<< [apiv2][body] GET https://firebase.googleapis.com/v1beta1/projects/-/androidApps/1:471914785050:android:0228087f9df91a1b3fa4a3/config {"configFilename":"google-services.json","configFileContents":"ewogICJwcm9qZWN0X2luZm8iOiB7CiAgICAicHJvamVjdF9udW1iZXIiOiAiNDcxOTE0Nzg1MDUwIiwKICAgICJwcm9qZWN0X2lkIjogInBheXNuYXAtcHJvamVjdCIsCiAgICAic3RvcmFnZV9idWNrZXQiOiAicGF5c25hcC1wcm9qZWN0LmZpcmViYXNlc3RvcmFnZS5hcHAiCiAgfSwKICAiY2xpZW50IjogWwogICAgewogICAgICAiY2xpZW50X2luZm8iOiB7CiAgICAgICAgIm1vYmlsZXNka19hcHBfaWQiOiAiMTo0NzE5MTQ3ODUwNTA6YW5kcm9pZDowMjI4MDg3ZjlkZjkxYTFiM2ZhNGEzIiwKICAgICAgICAiYW5kcm9pZF9jbGllbnRfaW5mbyI6IHsKICAgICAgICAgICJwYWNrYWdlX25hbWUiOiAiY29tLm9tZXJmYXJ1a2F5LnBheXNuYXAiCiAgICAgICAgfQogICAgICB9LAogICAgICAib2F1dGhfY2xpZW50IjogWwogICAgICAgIHsKICAgICAgICAgICJjbGllbnRfaWQiOiAiNDcxOTE0Nzg1MDUwLTFuYnNvZGRzamhjdGJ1anZhbnNsOHA3bjJwZ2FyOXJ1LmFwcHMuZ29vZ2xldXNlcmNvbnRlbnQuY29tIiwKICAgICAgICAgICJjbGllbnRfdHlwZSI6IDEsCiAgICAgICAgICAiYW5kcm9pZF9pbmZvIjogewogICAgICAgICAgICAicGFja2FnZV9uYW1lIjogImNvbS5vbWVyZmFydWtheS5wYXlzbmFwIiwKICAgICAgICAgICAgImNlcnRpZmljYXRlX2hhc2giOiAiOTc3M2RkNTk2YWY3M2U3NzAxNTgxMjY1ZjRlNmMwM2NkOGNhNTU1MSIKICAgICAgICAgIH0KICAgICAgICB9LAogICAgICAgIHsKICAgICAgICAgICJjbGllbnRfaWQiOiAiNDcxOTE0Nzg1MDUwLTJvb3RmbGFxaGM0bXBmNmpxNTlnbjRyZjN1bzVlYnA3LmFwcHMuZ29vZ2xldXNlcmNvbnRlbnQuY29tIiwKICAgICAgICAgICJjbGllbnRfdHlwZSI6IDEsCiAgICAgICAgICAiYW5kcm9pZF9pbmZvIjogewogICAgICAgICAgICAicGFja2FnZV9uYW1lIjogImNvbS5vbWVyZmFydWtheS5wYXlzbmFwIiwKICAgICAgICAgICAgImNlcnRpZmljYXRlX2hhc2giOiAiMjhmNjY0YzhkOWVlN2I2Y2Q2YzZjZjgyNDliOWU1ZWMxNTQwYzA3MiIKICAgICAgICAgIH0KICAgICAgICB9LAogICAgICAgIHsKICAgICAgICAgICJjbGllbnRfaWQiOiAiNDcxOTE0Nzg1MDUwLWdsYXExZ3R0OG1rczRsbTE1OTk2ZTFxNG90azFmc21oLmFwcHMuZ29vZ2xldXNlcmNvbnRlbnQuY29tIiwKICAgICAgICAgICJjbGllbnRfdHlwZSI6IDEsCiAgICAgICAgICAiYW5kcm9pZF9pbmZvIjogewogICAgICAgICAgICAicGFja2FnZV9uYW1lIjogImNvbS5vbWVyZmFydWtheS5wYXlzbmFwIiwKICAgICAgICAgICAgImNlcnRpZmljYXRlX2hhc2giOiAiOWFkZTgwMDQzMjQ0YjlkNmY3Yzg3MWFhZGUwOTZhZTA3MGM3MzFkMiIKICAgICAgICAgIH0KICAgICAgICB9LAogICAgICAgIHsKICAgICAgICAgICJjbGllbnRfaWQiOiAiNDcxOTE0Nzg1MDUwLWllcXA0djg3aDVudTExcjVtYm1hMWk0djZ0Y2ZhbWoxLmFwcHMuZ29vZ2xldXNlcmNvbnRlbnQuY29tIiwKICAgICAgICAgICJjbGllbnRfdHlwZSI6IDEsCiAgICAgICAgICAiYW5kcm9pZF9pbmZvIjogewogICAgICAgICAgICAicGFja2FnZV9uYW1lIjogImNvbS5vbWVyZmFydWtheS5wYXlzbmFwIiwKICAgICAgICAgICAgImNlcnRpZmljYXRlX2hhc2giOiAiYmRhYTQ2ZjIxODM5YzExNmVkMTJmNzIxMWUzMWIzNzAyZTg1OTI3ZSIKICAgICAgICAgIH0KICAgICAgICB9LAogICAgICAgIHsKICAgICAgICAgICJjbGllbnRfaWQiOiAiNDcxOTE0Nzg1MDUwLWo4bXMwdDB2NmZxZmoxOXFzZ2tzdnJtcmJmYTVyNmVxLmFwcHMuZ29vZ2xldXNlcmNvbnRlbnQuY29tIiwKICAgICAgICAgICJjbGllbnRfdHlwZSI6IDEsCiAgICAgICAgICAiYW5kcm9pZF9pbmZvIjogewogICAgICAgICAgICAicGFja2FnZV9uYW1lIjogImNvbS5vbWVyZmFydWtheS5wYXlzbmFwIiwKICAgICAgICAgICAgImNlcnRpZmljYXRlX2hhc2giOiAiOGFkMTJjMTAxZjQxZmEyNWE4MjNkYTc5MGIwZGM1NWRlNzUyOWI4NCIKICAgICAgICAgIH0KICAgICAgICB9LAogICAgICAgIHsKICAgICAgICAgICJjbGllbnRfaWQiOiAiNDcxOTE0Nzg1MDUwLWtzb3VkaGc4cXJoMzgzcTM1cGtlcWVmNXFuczVycDlmLmFwcHMuZ29vZ2xldXNlcmNvbnRlbnQuY29tIiwKICAgICAgICAgICJjbGllbnRfdHlwZSI6IDMKICAgICAgICB9CiAgICAgIF0sCiAgICAgICJhcGlfa2V5IjogWwogICAgICAgIHsKICAgICAgICAgICJjdXJyZW50X2tleSI6ICJBSXphU3lEZ0pObHJUMzFCQk9Cam5uX2NuWVVJRmNTZWd6c3BSZ1UiCiAgICAgICAgfQogICAgICBdLAogICAgICAic2VydmljZXMiOiB7CiAgICAgICAgImFwcGludml0ZV9zZXJ2aWNlIjogewogICAgICAgICAgIm90aGVyX3BsYXRmb3JtX29hdXRoX2NsaWVudCI6IFsKICAgICAgICAgICAgewogICAgICAgICAgICAgICJjbGllbnRfaWQiOiAiNDcxOTE0Nzg1MDUwLWtzb3VkaGc4cXJoMzgzcTM1cGtlcWVmNXFuczVycDlmLmFwcHMuZ29vZ2xldXNlcmNvbnRlbnQuY29tIiwKICAgICAgICAgICAgICAiY2xpZW50X3R5cGUiOiAzCiAgICAgICAgICAgIH0KICAgICAgICAgIF0KICAgICAgICB9CiAgICAgIH0KICAgIH0KICBdLAogICJjb25maWd1cmF0aW9uX3ZlcnNpb24iOiAiMSIKfQ=="}
+[error] 
+[error] Error: app/google-services.json already exists
+[debug] [2026-12-20T10:49:49.008Z] ----------------------------------------------------------------------
+[debug] [2026-12-20T10:49:49.009Z] Command:       /opt/homebrew/Cellar/node/26.8.1/bin/node /Users/omerfarukay/.npm/_npx/ba4f1959e38407b5/node_modules/.bin/firebase apps:sdkconfig ANDROID 1:471914785050:android:0228087f9df91a1b3fa4a3 -o /tmp/gs.json --project paysnap-project --non-interactive
+[debug] [2026-12-20T10:49:49.010Z] CLI Version:   16.0.1
+[debug] [2026-12-20T10:49:49.010Z] Platform:      darwin
+[debug] [2026-12-20T10:49:49.010Z] Node Version:  v26.8.1
+[debug] [2026-12-20T10:49:49.010Z] Detected Agent: antigravity
+[debug] [2026-12-20T10:49:49.010Z] Time:          Sun Dec 20 2026 13:49:49 GMT+0300 (Türkiye Standard Time)
+[debug] [2026-12-20T10:49:49.010Z] ----------------------------------------------------------------------
+[debug] 
+[debug] [2026-12-20T10:49:49.077Z] > command requires scopes: ["email","openid","https://www.googleapis.com/auth/cloudplatformprojects.readonly","https://www.googleapis.com/auth/firebase","https://www.googleapis.com/auth/cloud-platform"]
+[debug] [2026-12-20T10:49:49.077Z] > authorizing via signed-in user (ayfaruk.01@gmail.com)
+[debug] [2026-12-20T10:49:49.082Z] Checked if tokens are valid: true, expires at: 1797766190951
+[debug] [2026-12-20T10:49:49.083Z] Checked if tokens are valid: true, expires at: 1797766190951
+[debug] [2026-12-20T10:49:49.083Z] >>> [apiv2][query] GET https://firebase.googleapis.com/v1beta1/projects/-/androidApps/1:471914785050:android:0228087f9df91a1b3fa4a3/config [none]
+[debug] [2026-12-20T10:49:49.083Z] >>> [apiv2][(partial)header] GET https://firebase.googleapis.com/v1beta1/projects/-/androidApps/1:471914785050:android:0228087f9df91a1b3fa4a3/config  x-goog-user-project=paysnap-project
+[debug] [2026-12-20T10:49:50.497Z] <<< [apiv2][status] GET https://firebase.googleapis.com/v1beta1/projects/-/androidApps/1:471914785050:android:0228087f9df91a1b3fa4a3/config 200
+[debug] [2026-12-20T10:49:51.209Z] ----------------------------------------------------------------------
+[debug] [2026-12-20T10:49:51.210Z] Command:       /opt/homebrew/Cellar/node/26.8.1/bin/node /Users/omerfarukay/.npm/_npx/ba4f1959e38407b5/node_modules/.bin/firebase deploy --only hosting --project paysnap-project --non-interactive
+[debug] [2026-12-20T10:49:51.210Z] CLI Version:   16.0.1
+[debug] [2026-12-20T10:49:51.210Z] Platform:      darwin
+[debug] [2026-12-20T10:49:51.210Z] Node Version:  v26.8.1
+[debug] [2026-12-20T10:49:51.211Z] Detected Agent: antigravity
+[debug] [2026-12-20T10:49:51.211Z] Time:          Sun Dec 20 2026 13:49:51 GMT+0300 (Türkiye Standard Time)
+[debug] [2026-12-20T10:49:51.211Z] ----------------------------------------------------------------------
+[debug] 
+[debug] [2026-12-20T10:49:51.610Z] > command requires scopes: ["email","openid","https://www.googleapis.com/auth/cloudplatformprojects.readonly","https://www.googleapis.com/auth/firebase","https://www.googleapis.com/auth/cloud-platform"]
+[debug] [2026-12-20T10:49:51.610Z] > authorizing via signed-in user (ayfaruk.01@gmail.com)
+[debug] [2026-12-20T10:49:51.610Z] [iam] checking project paysnap-project for permissions ["firebase.projects.get","firebasehosting.sites.update"]
+[debug] [2026-12-20T10:49:51.614Z] Checked if tokens are valid: true, expires at: 1797766190951
+[debug] [2026-12-20T10:49:51.614Z] Checked if tokens are valid: true, expires at: 1797766190951
+[debug] [2026-12-20T10:49:51.615Z] >>> [apiv2][query] POST https://cloudresourcemanager.googleapis.com/v1/projects/paysnap-project:testIamPermissions [none]
+[debug] [2026-12-20T10:49:51.615Z] >>> [apiv2][(partial)header] POST https://cloudresourcemanager.googleapis.com/v1/projects/paysnap-project:testIamPermissions  x-goog-user-project=paysnap-project
+[debug] [2026-12-20T10:49:51.615Z] >>> [apiv2][body] POST https://cloudresourcemanager.googleapis.com/v1/projects/paysnap-project:testIamPermissions {"permissions":["firebase.projects.get","firebasehosting.sites.update"]}
+[debug] [2026-12-20T10:49:52.595Z] <<< [apiv2][status] POST https://cloudresourcemanager.googleapis.com/v1/projects/paysnap-project:testIamPermissions 200
+[debug] [2026-12-20T10:49:52.595Z] <<< [apiv2][body] POST https://cloudresourcemanager.googleapis.com/v1/projects/paysnap-project:testIamPermissions {"permissions":["firebase.projects.get","firebasehosting.sites.update"]}
+[debug] [2026-12-20T10:49:52.596Z] Checked if tokens are valid: true, expires at: 1797766190951
+[debug] [2026-12-20T10:49:52.596Z] Checked if tokens are valid: true, expires at: 1797766190951
+[debug] [2026-12-20T10:49:52.596Z] >>> [apiv2][query] GET https://serviceusage.googleapis.com/v1/projects/paysnap-project/services/firebasehosting.googleapis.com [none]
+[debug] [2026-12-20T10:49:52.597Z] >>> [apiv2][(partial)header] GET https://serviceusage.googleapis.com/v1/projects/paysnap-project/services/firebasehosting.googleapis.com  x-goog-user-project=paysnap-project
+[debug] [2026-12-20T10:49:56.612Z] <<< [apiv2][status] GET https://serviceusage.googleapis.com/v1/projects/paysnap-project/services/firebasehosting.googleapis.com 200
+[debug] [2026-12-20T10:49:56.612Z] <<< [apiv2][body] GET https://serviceusage.googleapis.com/v1/projects/paysnap-project/services/firebasehosting.googleapis.com [omitted]
+[debug] [2026-12-20T10:49:56.621Z] Checked if tokens are valid: true, expires at: 1797766190951
+[debug] [2026-12-20T10:49:56.621Z] Checked if tokens are valid: true, expires at: 1797766190951
+[debug] [2026-12-20T10:49:56.621Z] >>> [apiv2][query] GET https://firebase.googleapis.com/v1beta1/projects/paysnap-project [none]
+[debug] [2026-12-20T10:49:56.621Z] >>> [apiv2][(partial)header] GET https://firebase.googleapis.com/v1beta1/projects/paysnap-project  x-goog-user-project=paysnap-project
+[debug] [2026-12-20T10:49:57.154Z] <<< [apiv2][status] GET https://firebase.googleapis.com/v1beta1/projects/paysnap-project 200
+[debug] [2026-12-20T10:49:57.154Z] <<< [apiv2][body] GET https://firebase.googleapis.com/v1beta1/projects/paysnap-project {"projectId":"paysnap-project","projectNumber":"471914785050","displayName":"paysnap-project","name":"projects/paysnap-project","resources":{"hostingSite":"paysnap-project"},"state":"ACTIVE","etag":"1_1e101ef1-e777-4f13-a674-65fe02bdf147"}
+[info] 
+[info] === Deploying to 'paysnap-project'...
+[info] 
+[info] i  deploying hosting 
+[debug] [2026-12-20T10:49:57.158Z] Checked if tokens are valid: true, expires at: 1797766190951
+[debug] [2026-12-20T10:49:57.158Z] Checked if tokens are valid: true, expires at: 1797766190951
+[debug] [2026-12-20T10:49:57.159Z] >>> [apiv2][query] GET https://firebasehosting.googleapis.com/v1beta1/projects/paysnap-project/sites/paysnap-project [none]
+[debug] [2026-12-20T10:49:57.159Z] >>> [apiv2][(partial)header] GET https://firebasehosting.googleapis.com/v1beta1/projects/paysnap-project/sites/paysnap-project  x-goog-user-project=paysnap-project
+[debug] [2026-12-20T10:49:58.413Z] <<< [apiv2][status] GET https://firebasehosting.googleapis.com/v1beta1/projects/paysnap-project/sites/paysnap-project 200
+[debug] [2026-12-20T10:49:58.413Z] <<< [apiv2][body] GET https://firebasehosting.googleapis.com/v1beta1/projects/paysnap-project/sites/paysnap-project {"name":"projects/paysnap-project/sites/paysnap-project","defaultUrl":"https://paysnap-project.web.app","type":"DEFAULT_SITE"}
+[debug] [2026-12-20T10:49:58.413Z] Checked if tokens are valid: true, expires at: 1797766190951
+[debug] [2026-12-20T10:49:58.414Z] Checked if tokens are valid: true, expires at: 1797766190951
+[debug] [2026-12-20T10:49:58.414Z] >>> [apiv2][query] POST https://firebasehosting.googleapis.com/v1beta1/projects/paysnap-project/sites/paysnap-project/versions [none]
+[debug] [2026-12-20T10:49:58.414Z] >>> [apiv2][(partial)header] POST https://firebasehosting.googleapis.com/v1beta1/projects/paysnap-project/sites/paysnap-project/versions  x-goog-user-project=paysnap-project
+[debug] [2026-12-20T10:49:58.414Z] >>> [apiv2][body] POST https://firebasehosting.googleapis.com/v1beta1/projects/paysnap-project/sites/paysnap-project/versions {"status":"CREATED","labels":{"deployment-tool":"cli-firebase"}}
+[debug] [2026-12-20T10:50:00.167Z] <<< [apiv2][status] POST https://firebasehosting.googleapis.com/v1beta1/projects/paysnap-project/sites/paysnap-project/versions 200
+[debug] [2026-12-20T10:50:00.168Z] <<< [apiv2][body] POST https://firebasehosting.googleapis.com/v1beta1/projects/paysnap-project/sites/paysnap-project/versions {"name":"projects/paysnap-project/sites/paysnap-project/versions/5de63b771212e5d1","status":"CREATED","config":{},"labels":{"deployment-tool":"cli-firebase"}}
+[info] i  hosting[paysnap-project]: beginning deploy... 
+[info] i  hosting[paysnap-project]: found 10 files in web 
+[debug] [2026-12-20T10:50:00.180Z] [hosting] uploading with 200 concurrency
+[debug] [2026-12-20T10:50:00.186Z] Checked if tokens are valid: true, expires at: 1797766190951
+[debug] [2026-12-20T10:50:00.186Z] Checked if tokens are valid: true, expires at: 1797766190951
+[debug] [2026-12-20T10:50:00.187Z] [hosting] hash cache [d2Vi] stored for 10 files
+[debug] [2026-12-20T10:50:00.187Z] [hosting][hash queue][FINAL] {"max":3,"min":1,"avg":1.2,"active":0,"complete":10,"success":10,"errored":0,"retried":0,"total":10,"elapsed":4}
+[debug] [2026-12-20T10:50:00.187Z] >>> [apiv2][query] POST https://firebasehosting.googleapis.com/v1beta1/projects/paysnap-project/sites/paysnap-project/versions/5de63b771212e5d1:populateFiles [none]
+[debug] [2026-12-20T10:50:00.187Z] >>> [apiv2][(partial)header] POST https://firebasehosting.googleapis.com/v1beta1/projects/paysnap-project/sites/paysnap-project/versions/5de63b771212e5d1:populateFiles  x-goog-user-project=paysnap-project
+[debug] [2026-12-20T10:50:00.187Z] >>> [apiv2][body] POST https://firebasehosting.googleapis.com/v1beta1/projects/paysnap-project/sites/paysnap-project/versions/5de63b771212e5d1:populateFiles {"files":{"/terms.html":"210d3a49c5d3df04da7916e9de5e390ebfbcc70090da9950f945d42b66bc2b56","/styles.css":"0cd0b39ff9b72c9aa668ef797ca3dbb3390e2f3d77601525a09400d42187d90d","/privacy.html":"a3900300b03f8b4928a98228a0650d3158141c0fbb61a0d522b844d1589d6548","/lang.js":"9542a0e8db5d525e856abe305a17b4ed7b3eccb3a15b546d69459ff3a591fb41","/index.html":"49d8d3fe95c246b317e901e6587ae8d2dd8544f27c4d6f2a0f6f5ebea773c34e","/delete-account.html":"a364568eeb5309c1d81bbcce56d2d090611f565eab62d6b45c3f5013d8f00c53","/join/index.html":"36ec79141ffb948e2d0ab8237c550e07ec3e7469958f968d2b7173bbafe55652","/assets/logo.svg":"8a718f1dc9ba273c71e76f4f6aeec36d8c6d6da345bc1727c0ee060663cab6fd","/assets/icon.png":"23a7fa1a91352a879391d5c2b2fc85eaf665730bec750ee3d9a1b96458eea71b","/.well-known/assetlinks.json":"2b05c023b4f2ddabb6c7903093666c4a8e6713c273cc69215b11fa5f7a2e675e"}}
+[debug] [2026-12-20T10:50:01.035Z] <<< [apiv2][status] POST https://firebasehosting.googleapis.com/v1beta1/projects/paysnap-project/sites/paysnap-project/versions/5de63b771212e5d1:populateFiles 200
+[debug] [2026-12-20T10:50:01.036Z] <<< [apiv2][body] POST https://firebasehosting.googleapis.com/v1beta1/projects/paysnap-project/sites/paysnap-project/versions/5de63b771212e5d1:populateFiles {"uploadRequiredHashes":["2b05c023b4f2ddabb6c7903093666c4a8e6713c273cc69215b11fa5f7a2e675e"],"uploadUrl":"https://upload-firebasehosting.googleapis.com/upload/sites/paysnap-project/versions/5de63b771212e5d1/files"}
+[debug] [2026-12-20T10:50:01.037Z] Checked if tokens are valid: true, expires at: 1797766190951
+[debug] [2026-12-20T10:50:01.038Z] Checked if tokens are valid: true, expires at: 1797766190951
+[debug] [2026-12-20T10:50:01.038Z] >>> [apiv2][query] POST https://upload-firebasehosting.googleapis.com/upload/sites/paysnap-project/versions/5de63b771212e5d1/files/2b05c023b4f2ddabb6c7903093666c4a8e6713c273cc69215b11fa5f7a2e675e [none]
+[debug] [2026-12-20T10:50:01.038Z] >>> [apiv2][(partial)header] POST https://upload-firebasehosting.googleapis.com/upload/sites/paysnap-project/versions/5de63b771212e5d1/files/2b05c023b4f2ddabb6c7903093666c4a8e6713c273cc69215b11fa5f7a2e675e  x-goog-user-project=paysnap-project
+[debug] [2026-12-20T10:50:01.038Z] >>> [apiv2][body] POST https://upload-firebasehosting.googleapis.com/upload/sites/paysnap-project/versions/5de63b771212e5d1/files/2b05c023b4f2ddabb6c7903093666c4a8e6713c273cc69215b11fa5f7a2e675e [stream]
+[debug] [2026-12-20T10:50:01.041Z] [hosting][populate queue][FINAL] {"max":852,"min":852,"avg":852,"active":0,"complete":1,"success":1,"errored":0,"retried":0,"total":1,"elapsed":855}
+[debug] [2026-12-20T10:50:01.041Z] [hosting] uploads queued: 1
+[debug] [2026-12-20T10:50:02.161Z] <<< [apiv2][status] POST https://upload-firebasehosting.googleapis.com/upload/sites/paysnap-project/versions/5de63b771212e5d1/files/2b05c023b4f2ddabb6c7903093666c4a8e6713c273cc69215b11fa5f7a2e675e 200
+[debug] [2026-12-20T10:50:02.162Z] <<< [apiv2][body] POST https://upload-firebasehosting.googleapis.com/upload/sites/paysnap-project/versions/5de63b771212e5d1/files/2b05c023b4f2ddabb6c7903093666c4a8e6713c273cc69215b11fa5f7a2e675e [stream]
+[debug] [2026-12-20T10:50:02.162Z] [hosting][upload queue][FINAL] {"max":1126,"min":1126,"avg":1126,"active":0,"complete":1,"success":1,"errored":0,"retried":0,"total":1,"elapsed":1126}
+[info] i  hosting: upload complete 
+[info] ✔  hosting[paysnap-project]: file upload complete 
+[debug] [2026-12-20T10:50:02.163Z] [hosting] deploy completed after 1992ms
+[debug] [2026-12-20T10:50:02.163Z] [
+  {
+    "config": {
+      "public": "web",
+      "cleanUrls": true,
+      "ignore": [
+        "firebase.json",
+        "**/node_modules/**",
+        "**/.DS_Store"
+      ],
+      "headers": [
+        {
+          "source": "/.well-known/assetlinks.json",
+          "headers": [
+            {
+              "key": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        {
+          "source": "/**",
+          "headers": [
+            {
+              "key": "X-Frame-Options",
+              "value": "DENY"
+            },
+            {
+              "key": "X-Content-Type-Options",
+              "value": "nosniff"
+            },
+            {
+              "key": "Referrer-Policy",
+              "value": "no-referrer"
+            },
+            {
+              "key": "Permissions-Policy",
+              "value": "camera=(), microphone=(), geolocation=()"
+            },
+            {
+              "key": "Content-Security-Policy",
+              "value": "default-src 'self'; script-src 'self' 'unsafe-inline' https://www.gstatic.com https://apis.google.com https://accounts.google.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self' https://*.googleapis.com https://*.firebaseio.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firestore.googleapis.com https://apis.google.com https://accounts.google.com https://*.firebaseapp.com; frame-src 'self' https://accounts.google.com https://*.firebaseapp.com https://apis.google.com; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+            }
+          ]
+        }
+      ],
+      "rewrites": [
+        {
+          "source": "/join/**",
+          "destination": "/join/index.html"
+        }
+      ],
+      "site": "paysnap-project"
+    },
+    "version": "projects/paysnap-project/sites/paysnap-project/versions/5de63b771212e5d1"
+  }
+]
+[info] i  hosting[paysnap-project]: finalizing version... 
+[debug] [2026-12-20T10:50:02.165Z] Checked if tokens are valid: true, expires at: 1797766190951
+[debug] [2026-12-20T10:50:02.165Z] Checked if tokens are valid: true, expires at: 1797766190951
+[debug] [2026-12-20T10:50:02.165Z] >>> [apiv2][query] PATCH https://firebasehosting.googleapis.com/v1beta1/projects/paysnap-project/sites/paysnap-project/versions/5de63b771212e5d1 updateMask=status%2Cconfig
+[debug] [2026-12-20T10:50:02.165Z] >>> [apiv2][(partial)header] PATCH https://firebasehosting.googleapis.com/v1beta1/projects/paysnap-project/sites/paysnap-project/versions/5de63b771212e5d1  x-goog-user-project=paysnap-project
+[debug] [2026-12-20T10:50:02.165Z] >>> [apiv2][body] PATCH https://firebasehosting.googleapis.com/v1beta1/projects/paysnap-project/sites/paysnap-project/versions/5de63b771212e5d1 {"status":"FINALIZED","config":{"rewrites":[{"glob":"/join/**","path":"/join/index.html"}],"headers":[{"glob":"/.well-known/assetlinks.json","headers":{"Content-Type":"application/json"}},{"glob":"/**","headers":{"X-Frame-Options":"DENY","X-Content-Type-Options":"nosniff","Referrer-Policy":"no-referrer","Permissions-Policy":"camera=(), microphone=(), geolocation=()","Content-Security-Policy":"default-src 'self'; script-src 'self' 'unsafe-inline' https://www.gstatic.com https://apis.google.com https://accounts.google.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self' https://*.googleapis.com https://*.firebaseio.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firestore.googleapis.com https://apis.google.com https://accounts.google.com https://*.firebaseapp.com; frame-src 'self' https://accounts.google.com https://*.firebaseapp.com https://apis.google.com; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"}}],"cleanUrls":true}}
+[debug] [2026-12-20T10:50:03.428Z] <<< [apiv2][status] PATCH https://firebasehosting.googleapis.com/v1beta1/projects/paysnap-project/sites/paysnap-project/versions/5de63b771212e5d1 200
+[debug] [2026-12-20T10:50:03.429Z] <<< [apiv2][body] PATCH https://firebasehosting.googleapis.com/v1beta1/projects/paysnap-project/sites/paysnap-project/versions/5de63b771212e5d1 {"name":"projects/paysnap-project/sites/paysnap-project/versions/5de63b771212e5d1","status":"FINALIZED","config":{"headers":[{"headers":{"Content-Type":"application/json"},"glob":"/.well-known/assetlinks.json"},{"headers":{"Referrer-Policy":"no-referrer","Permissions-Policy":"camera=(), microphone=(), geolocation=()","Content-Security-Policy":"default-src 'self'; script-src 'self' 'unsafe-inline' https://www.gstatic.com https://apis.google.com https://accounts.google.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self' https://*.googleapis.com https://*.firebaseio.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firestore.googleapis.com https://apis.google.com https://accounts.google.com https://*.firebaseapp.com; frame-src 'self' https://accounts.google.com https://*.firebaseapp.com https://apis.google.com; base-uri 'self'; form-action 'self'; frame-ancestors 'none'","X-Frame-Options":"DENY","X-Content-Type-Options":"nosniff"},"glob":"/**"}],"rewrites":[{"glob":"/join/**","path":"/join/index.html"}],"cleanUrls":true},"labels":{"deployment-tool":"cli-firebase"},"createTime":"2026-12-20T10:49:58.883796Z","createUser":{"email":"ayfaruk.01@gmail.com"},"finalizeTime":"2026-12-20T10:50:03.281736Z","finalizeUser":{"email":"ayfaruk.01@gmail.com"}}
+[debug] [2026-12-20T10:50:03.429Z] [hosting] finalized version for paysnap-project:[object Object]
+[info] ✔  hosting[paysnap-project]: version finalized 
+[info] i  hosting[paysnap-project]: releasing new version... 
+[debug] [2026-12-20T10:50:03.430Z] Checked if tokens are valid: true, expires at: 1797766190951
+[debug] [2026-12-20T10:50:03.430Z] Checked if tokens are valid: true, expires at: 1797766190951
+[debug] [2026-12-20T10:50:03.430Z] >>> [apiv2][query] POST https://firebasehosting.googleapis.com/v1beta1/projects/paysnap-project/sites/paysnap-project/channels/live/releases versionName=projects%2Fpaysnap-project%2Fsites%2Fpaysnap-project%2Fversions%2F5de63b771212e5d1
+[debug] [2026-12-20T10:50:03.430Z] >>> [apiv2][(partial)header] POST https://firebasehosting.googleapis.com/v1beta1/projects/paysnap-project/sites/paysnap-project/channels/live/releases  x-goog-user-project=paysnap-project
+[debug] [2026-12-20T10:50:03.430Z] >>> [apiv2][body] POST https://firebasehosting.googleapis.com/v1beta1/projects/paysnap-project/sites/paysnap-project/channels/live/releases {}
+[debug] [2026-12-20T10:50:05.563Z] <<< [apiv2][status] POST https://firebasehosting.googleapis.com/v1beta1/projects/paysnap-project/sites/paysnap-project/channels/live/releases 200
