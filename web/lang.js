@@ -90,12 +90,13 @@ function setLanguage(lang) {
 window.setLanguage = setLanguage;
 window.getSavedLanguage = getSavedLanguage;
 
-// Run immediately upon script load and on DOMContentLoaded
+// Run immediately upon script load, on DOMContentLoaded, and on pageshow (bfcache restore)
 (function init() {
-  const current = getSavedLanguage();
+  const apply = () => setLanguage(getSavedLanguage());
   if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", () => setLanguage(current));
+    document.addEventListener("DOMContentLoaded", apply);
   } else {
-    setLanguage(current);
+    apply();
   }
+  window.addEventListener("pageshow", apply);
 })();
