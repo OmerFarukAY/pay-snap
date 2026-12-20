@@ -841,17 +841,29 @@
         provider.setCustomParameters({ login_hint: enteredEmail });
         const result = await firebase.auth().signInWithPopup(provider);
         const user = result.user;
+        const isNewUser = Boolean(result.additionalUserInfo && result.additionalUserInfo.isNewUser);
+        const cleanupUnverifiedUser = async () => {
+          if (user && isNewUser) {
+            try {
+              await user.delete();
+              return;
+            } catch (deleteErr) {
+              console.warn("Cleanup of newly created Auth user failed:", deleteErr);
+            }
+          }
+          await firebase.auth().signOut();
+        };
         const signedInEmail = (user && user.email ? user.email : "").toLowerCase();
 
         if (!user || !signedInEmail || signedInEmail !== enteredEmail) {
-          await firebase.auth().signOut();
+          await cleanupUnverifiedUser();
           setVerificationStatus(vt.emailMismatch, true);
           return;
         }
 
         const userSnap = await firebase.firestore().collection("users").doc(user.uid).get();
         if (!userSnap.exists || (userSnap.data() && userSnap.data().status === "deleted")) {
-          await firebase.auth().signOut();
+          await cleanupUnverifiedUser();
           setVerificationStatus(vt.notFound, true);
           return;
         }
