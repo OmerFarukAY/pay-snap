@@ -711,6 +711,7 @@
         anonNotAllowed: "Guest / anonymous accounts cannot be verified or deleted via the web form. Please use Option 1 (in-app deletion).",
         configMissing: "Web verification is not configured yet (missing Firebase Web API key).",
         verifyError: "Verification failed. Please try again.",
+        alreadyRequested: "A pending deletion request already exists for this account.",
         submitError: "Could not submit deletion request. Please verify again and retry."
       },
       tr: {
@@ -723,6 +724,7 @@
         anonNotAllowed: "Misafir / anonim hesaplar web üzerinden doğrulanamaz ve silinemez. Lütfen Yöntem 1'i (uygulama içi silme) kullanın.",
         configMissing: "Web doğrulaması henüz yapılandırılmamış (Firebase Web API anahtarı eksik).",
         verifyError: "Doğrulama başarısız oldu. Lütfen tekrar deneyin.",
+        alreadyRequested: "Bu hesap için zaten bekleyen bir silme talebiniz bulunuyor.",
         submitError: "Silme talebi kaydedilemedi. Lütfen tekrar doğrulayıp deneyin."
       },
       es: {
@@ -735,6 +737,7 @@
         anonNotAllowed: "Las cuentas de invitado o anónimas no pueden eliminarse desde la web. Use la Opción 1 en la app.",
         configMissing: "La verificación web aún no está configurada.",
         verifyError: "Error de verificación. Inténtelo de nuevo.",
+        alreadyRequested: "Ya existe una solicitud de eliminación pendiente para esta cuenta.",
         submitError: "No se pudo enviar la solicitud. Verifique nuevamente."
       },
       fr: {
@@ -747,6 +750,7 @@
         anonNotAllowed: "Les comptes invités/anonymes ne peuvent pas être supprimés via le web. Utilisez l'Option 1 dans l'application.",
         configMissing: "La vérification web n'est pas encore configurée.",
         verifyError: "Échec de la vérification. Veuillez réessayer.",
+        alreadyRequested: "Une demande de suppression est déjà en attente pour ce compte.",
         submitError: "Impossible d'envoyer la demande. Veuillez vérifier à nouveau."
       },
       it: {
@@ -759,6 +763,7 @@
         anonNotAllowed: "Gli account ospiti/anonimi non possono essere eliminati dal web. Usa l'Opzione 1 nell'app.",
         configMissing: "La verifica web non è ancora configurata.",
         verifyError: "Verifica non riuscita. Riprova.",
+        alreadyRequested: "Esiste già una richiesta di eliminazione in sospeso per questo account.",
         submitError: "Impossibile inviare la richiesta. Verifica di nuovo."
       }
     };
@@ -918,6 +923,16 @@
         });
       } catch (err) {
         console.error("Deletion request write error:", err);
+        try {
+          const existingSnap = await firebase.firestore().collection("deletion_requests").doc(reqId).get();
+          if (existingSnap.exists) {
+            setVerificationStatus(vt.alreadyRequested, true);
+            document.getElementById("submit-btn").disabled = true;
+            return;
+          }
+        } catch (checkErr) {
+          console.warn("Existing deletion request check failed:", checkErr);
+        }
         setVerificationStatus(vt.submitError, true);
         return;
       }
