@@ -614,3 +614,311 @@
 [debug] [2026-12-20T13:34:37.421Z] >>> [apiv2][query] POST https://firebasehosting.googleapis.com/v1beta1/projects/-/sites/paysnap-project/channels/live/releases versionName=projects%2F471914785050%2Fsites%2Fpaysnap-project%2Fversions%2F591f034db2e65076
 [debug] [2026-12-20T13:34:37.421Z] >>> [apiv2][body] POST https://firebasehosting.googleapis.com/v1beta1/projects/-/sites/paysnap-project/channels/live/releases {}
 [debug] [2026-12-20T13:34:39.851Z] <<< [apiv2][status] POST https://firebasehosting.googleapis.com/v1beta1/projects/-/sites/paysnap-project/channels/live/releases 200
+[debug] [2026-12-20T16:53:46.916Z] ----------------------------------------------------------------------
+[debug] [2026-12-20T16:53:46.919Z] Command:       /opt/homebrew/Cellar/node/26.8.1/bin/node /opt/homebrew/bin/firebase deploy --only hosting --project paysnap-project --non-interactive
+[debug] [2026-12-20T16:53:46.919Z] CLI Version:   15.20.0
+[debug] [2026-12-20T16:53:46.919Z] Platform:      darwin
+[debug] [2026-12-20T16:53:46.919Z] Node Version:  v26.8.1
+[debug] [2026-12-20T16:53:46.919Z] Time:          Sun Dec 20 2026 19:53:46 GMT+0300 (Türkiye Standard Time)
+[debug] [2026-12-20T16:53:46.919Z] ----------------------------------------------------------------------
+[debug] 
+[debug] [2026-12-20T16:53:47.403Z] > command requires scopes: ["email","openid","https://www.googleapis.com/auth/cloudplatformprojects.readonly","https://www.googleapis.com/auth/firebase","https://www.googleapis.com/auth/cloud-platform"]
+[debug] [2026-12-20T16:53:47.403Z] > authorizing via signed-in user (ayfaruk.01@gmail.com)
+[debug] [2026-12-20T16:53:47.403Z] [iam] checking project paysnap-project for permissions ["firebase.projects.get","firebasehosting.sites.update"]
+[debug] [2026-12-20T16:53:47.404Z] Checked if tokens are valid: false, expires at: 1797777266896
+[debug] [2026-12-20T16:53:47.404Z] Checked if tokens are valid: false, expires at: 1797777266896
+[debug] [2026-12-20T16:53:47.404Z] > refreshing access token with scopes: []
+[debug] [2026-12-20T16:53:47.404Z] >>> [apiv2][query] POST https://www.googleapis.com/oauth2/v3/token [none]
+[debug] [2026-12-20T16:53:47.404Z] >>> [apiv2][body] POST https://www.googleapis.com/oauth2/v3/token [omitted]
+[debug] [2026-12-20T16:53:47.659Z] <<< [apiv2][status] POST https://www.googleapis.com/oauth2/v3/token 200
+[debug] [2026-12-20T16:53:47.660Z] <<< [apiv2][body] POST https://www.googleapis.com/oauth2/v3/token [omitted]
+[debug] [2026-12-20T16:53:47.672Z] >>> [apiv2][query] POST https://cloudresourcemanager.googleapis.com/v1/projects/paysnap-project:testIamPermissions [none]
+[debug] [2026-12-20T16:53:47.672Z] >>> [apiv2][(partial)header] POST https://cloudresourcemanager.googleapis.com/v1/projects/paysnap-project:testIamPermissions  x-goog-user-project=paysnap-project
+[debug] [2026-12-20T16:53:47.672Z] >>> [apiv2][body] POST https://cloudresourcemanager.googleapis.com/v1/projects/paysnap-project:testIamPermissions {"permissions":["firebase.projects.get","firebasehosting.sites.update"]}
+[debug] [2026-12-20T16:53:48.606Z] <<< [apiv2][status] POST https://cloudresourcemanager.googleapis.com/v1/projects/paysnap-project:testIamPermissions 200
+[debug] [2026-12-20T16:53:48.607Z] <<< [apiv2][body] POST https://cloudresourcemanager.googleapis.com/v1/projects/paysnap-project:testIamPermissions {"permissions":["firebase.projects.get","firebasehosting.sites.update"]}
+[debug] [2026-12-20T16:53:48.608Z] Checked if tokens are valid: true, expires at: 1797789226660
+[debug] [2026-12-20T16:53:48.608Z] Checked if tokens are valid: true, expires at: 1797789226660
+[debug] [2026-12-20T16:53:48.608Z] >>> [apiv2][query] GET https://firebase.googleapis.com/v1beta1/projects/paysnap-project [none]
+[debug] [2026-12-20T16:53:49.020Z] <<< [apiv2][status] GET https://firebase.googleapis.com/v1beta1/projects/paysnap-project 200
+[debug] [2026-12-20T16:53:49.020Z] <<< [apiv2][body] GET https://firebase.googleapis.com/v1beta1/projects/paysnap-project {"projectId":"paysnap-project","projectNumber":"471914785050","displayName":"paysnap-project","name":"projects/paysnap-project","resources":{"hostingSite":"paysnap-project"},"state":"ACTIVE","labels":{"firebase":"enabled"},"etag":"1_1e101ef1-e777-4f13-a674-65fe02bdf147"}
+[info] 
+[info] === Deploying to 'paysnap-project'...
+[info] 
+[info] i  deploying hosting 
+[debug] [2026-12-20T16:53:49.024Z] Checked if tokens are valid: true, expires at: 1797789226660
+[debug] [2026-12-20T16:53:49.024Z] Checked if tokens are valid: true, expires at: 1797789226660
+[debug] [2026-12-20T16:53:49.024Z] >>> [apiv2][query] GET https://firebasehosting.googleapis.com/v1beta1/projects/paysnap-project/sites/paysnap-project [none]
+[debug] [2026-12-20T16:53:50.182Z] <<< [apiv2][status] GET https://firebasehosting.googleapis.com/v1beta1/projects/paysnap-project/sites/paysnap-project 200
+[debug] [2026-12-20T16:53:50.183Z] <<< [apiv2][body] GET https://firebasehosting.googleapis.com/v1beta1/projects/paysnap-project/sites/paysnap-project {"name":"projects/paysnap-project/sites/paysnap-project","defaultUrl":"https://paysnap-project.web.app","type":"DEFAULT_SITE"}
+[debug] [2026-12-20T16:53:50.184Z] Checked if tokens are valid: true, expires at: 1797789226660
+[debug] [2026-12-20T16:53:50.184Z] Checked if tokens are valid: true, expires at: 1797789226660
+[debug] [2026-12-20T16:53:50.184Z] >>> [apiv2][query] POST https://firebasehosting.googleapis.com/v1beta1/projects/-/sites/paysnap-project/versions [none]
+[debug] [2026-12-20T16:53:50.184Z] >>> [apiv2][body] POST https://firebasehosting.googleapis.com/v1beta1/projects/-/sites/paysnap-project/versions {"status":"CREATED","labels":{"deployment-tool":"cli-firebase"}}
+[debug] [2026-12-20T16:53:51.780Z] <<< [apiv2][status] POST https://firebasehosting.googleapis.com/v1beta1/projects/-/sites/paysnap-project/versions 200
+[debug] [2026-12-20T16:53:51.780Z] <<< [apiv2][body] POST https://firebasehosting.googleapis.com/v1beta1/projects/-/sites/paysnap-project/versions {"name":"projects/471914785050/sites/paysnap-project/versions/b3aebdef7782355b","status":"CREATED","config":{},"labels":{"deployment-tool":"cli-firebase"}}
+[info] i  hosting[paysnap-project]: beginning deploy... 
+[info] i  hosting[paysnap-project]: found 10 files in web 
+[debug] [2026-12-20T16:53:51.794Z] [hosting] uploading with 200 concurrency
+[debug] [2026-12-20T16:53:51.804Z] Checked if tokens are valid: true, expires at: 1797789226660
+[debug] [2026-12-20T16:53:51.804Z] Checked if tokens are valid: true, expires at: 1797789226660
+[debug] [2026-12-20T16:53:51.804Z] [hosting] hash cache [d2Vi] stored for 10 files
+[debug] [2026-12-20T16:53:51.805Z] [hosting][hash queue][FINAL] {"max":7,"min":0,"avg":3,"active":0,"complete":10,"success":10,"errored":0,"retried":0,"total":10,"elapsed":10}
+[debug] [2026-12-20T16:53:51.805Z] >>> [apiv2][query] POST https://firebasehosting.googleapis.com/v1beta1/projects/471914785050/sites/paysnap-project/versions/b3aebdef7782355b:populateFiles [none]
+[debug] [2026-12-20T16:53:51.805Z] >>> [apiv2][body] POST https://firebasehosting.googleapis.com/v1beta1/projects/471914785050/sites/paysnap-project/versions/b3aebdef7782355b:populateFiles {"files":{"/assets/logo.svg":"8a718f1dc9ba273c71e76f4f6aeec36d8c6d6da345bc1727c0ee060663cab6fd","/assets/icon.png":"23a7fa1a91352a879391d5c2b2fc85eaf665730bec750ee3d9a1b96458eea71b","/.well-known/assetlinks.json":"2b05c023b4f2ddabb6c7903093666c4a8e6713c273cc69215b11fa5f7a2e675e","/index.html":"3ce54dcc04c8d530ae7b1b555b61619a90e08c5f7bbe24932b6be3c203219bd3","/styles.css":"09c77a8242748ab7aeebe527a115040b05d2c3dfb2e9a1b2de4ec9cb36ec4c8f","/terms.html":"7adbd24e0083d29df2c7c1f00bdecdfe727ff5ac0d8f01d57a1aff754c7cd425","/lang.js":"614fc324547cef869b4c322a08f95aeb19e2a6d9ba8f7ab22568a152829857dc","/join/index.html":"03f5d7ba1db1e4136bf6a206d425cb96b820acf3bf076f66ead366d56d03d4d6","/privacy.html":"53f652e7b16139c1a456a04ca42df212b9e6d3e1dd1cca156edff92eee5f91bb","/delete-account.html":"29835b2952bafe58ec9a58a1da75717f6b3a0e1929b13040506ef2e289a82c06"}}
+[debug] [2026-12-20T16:53:52.778Z] <<< [apiv2][status] POST https://firebasehosting.googleapis.com/v1beta1/projects/471914785050/sites/paysnap-project/versions/b3aebdef7782355b:populateFiles 200
+[debug] [2026-12-20T16:53:52.778Z] <<< [apiv2][body] POST https://firebasehosting.googleapis.com/v1beta1/projects/471914785050/sites/paysnap-project/versions/b3aebdef7782355b:populateFiles {"uploadRequiredHashes":["53f652e7b16139c1a456a04ca42df212b9e6d3e1dd1cca156edff92eee5f91bb","3ce54dcc04c8d530ae7b1b555b61619a90e08c5f7bbe24932b6be3c203219bd3","29835b2952bafe58ec9a58a1da75717f6b3a0e1929b13040506ef2e289a82c06","7adbd24e0083d29df2c7c1f00bdecdfe727ff5ac0d8f01d57a1aff754c7cd425","614fc324547cef869b4c322a08f95aeb19e2a6d9ba8f7ab22568a152829857dc","09c77a8242748ab7aeebe527a115040b05d2c3dfb2e9a1b2de4ec9cb36ec4c8f","03f5d7ba1db1e4136bf6a206d425cb96b820acf3bf076f66ead366d56d03d4d6"],"uploadUrl":"https://upload-firebasehosting.googleapis.com/upload/sites/paysnap-project/versions/b3aebdef7782355b/files"}
+[debug] [2026-12-20T16:53:52.779Z] Checked if tokens are valid: true, expires at: 1797789226660
+[debug] [2026-12-20T16:53:52.779Z] Checked if tokens are valid: true, expires at: 1797789226660
+[debug] [2026-12-20T16:53:52.779Z] Checked if tokens are valid: true, expires at: 1797789226660
+[debug] [2026-12-20T16:53:52.779Z] Checked if tokens are valid: true, expires at: 1797789226660
+[debug] [2026-12-20T16:53:52.780Z] Checked if tokens are valid: true, expires at: 1797789226660
+[debug] [2026-12-20T16:53:52.780Z] Checked if tokens are valid: true, expires at: 1797789226660
+[debug] [2026-12-20T16:53:52.780Z] Checked if tokens are valid: true, expires at: 1797789226660
+[debug] [2026-12-20T16:53:52.780Z] Checked if tokens are valid: true, expires at: 1797789226660
+[debug] [2026-12-20T16:53:52.780Z] Checked if tokens are valid: true, expires at: 1797789226660
+[debug] [2026-12-20T16:53:52.780Z] Checked if tokens are valid: true, expires at: 1797789226660
+[debug] [2026-12-20T16:53:52.780Z] Checked if tokens are valid: true, expires at: 1797789226660
+[debug] [2026-12-20T16:53:52.780Z] Checked if tokens are valid: true, expires at: 1797789226660
+[debug] [2026-12-20T16:53:52.780Z] Checked if tokens are valid: true, expires at: 1797789226660
+[debug] [2026-12-20T16:53:52.780Z] Checked if tokens are valid: true, expires at: 1797789226660
+[debug] [2026-12-20T16:53:52.781Z] >>> [apiv2][query] POST https://upload-firebasehosting.googleapis.com/upload/sites/paysnap-project/versions/b3aebdef7782355b/files/53f652e7b16139c1a456a04ca42df212b9e6d3e1dd1cca156edff92eee5f91bb [none]
+[debug] [2026-12-20T16:53:52.781Z] >>> [apiv2][body] POST https://upload-firebasehosting.googleapis.com/upload/sites/paysnap-project/versions/b3aebdef7782355b/files/53f652e7b16139c1a456a04ca42df212b9e6d3e1dd1cca156edff92eee5f91bb [stream]
+[debug] [2026-12-20T16:53:52.782Z] >>> [apiv2][query] POST https://upload-firebasehosting.googleapis.com/upload/sites/paysnap-project/versions/b3aebdef7782355b/files/3ce54dcc04c8d530ae7b1b555b61619a90e08c5f7bbe24932b6be3c203219bd3 [none]
+[debug] [2026-12-20T16:53:52.782Z] >>> [apiv2][body] POST https://upload-firebasehosting.googleapis.com/upload/sites/paysnap-project/versions/b3aebdef7782355b/files/3ce54dcc04c8d530ae7b1b555b61619a90e08c5f7bbe24932b6be3c203219bd3 [stream]
+[debug] [2026-12-20T16:53:52.783Z] >>> [apiv2][query] POST https://upload-firebasehosting.googleapis.com/upload/sites/paysnap-project/versions/b3aebdef7782355b/files/29835b2952bafe58ec9a58a1da75717f6b3a0e1929b13040506ef2e289a82c06 [none]
+[debug] [2026-12-20T16:53:52.783Z] >>> [apiv2][body] POST https://upload-firebasehosting.googleapis.com/upload/sites/paysnap-project/versions/b3aebdef7782355b/files/29835b2952bafe58ec9a58a1da75717f6b3a0e1929b13040506ef2e289a82c06 [stream]
+[debug] [2026-12-20T16:53:52.784Z] >>> [apiv2][query] POST https://upload-firebasehosting.googleapis.com/upload/sites/paysnap-project/versions/b3aebdef7782355b/files/7adbd24e0083d29df2c7c1f00bdecdfe727ff5ac0d8f01d57a1aff754c7cd425 [none]
+[debug] [2026-12-20T16:53:52.784Z] >>> [apiv2][body] POST https://upload-firebasehosting.googleapis.com/upload/sites/paysnap-project/versions/b3aebdef7782355b/files/7adbd24e0083d29df2c7c1f00bdecdfe727ff5ac0d8f01d57a1aff754c7cd425 [stream]
+[debug] [2026-12-20T16:53:52.785Z] >>> [apiv2][query] POST https://upload-firebasehosting.googleapis.com/upload/sites/paysnap-project/versions/b3aebdef7782355b/files/614fc324547cef869b4c322a08f95aeb19e2a6d9ba8f7ab22568a152829857dc [none]
+[debug] [2026-12-20T16:53:52.785Z] >>> [apiv2][body] POST https://upload-firebasehosting.googleapis.com/upload/sites/paysnap-project/versions/b3aebdef7782355b/files/614fc324547cef869b4c322a08f95aeb19e2a6d9ba8f7ab22568a152829857dc [stream]
+[debug] [2026-12-20T16:53:52.786Z] >>> [apiv2][query] POST https://upload-firebasehosting.googleapis.com/upload/sites/paysnap-project/versions/b3aebdef7782355b/files/09c77a8242748ab7aeebe527a115040b05d2c3dfb2e9a1b2de4ec9cb36ec4c8f [none]
+[debug] [2026-12-20T16:53:52.786Z] >>> [apiv2][body] POST https://upload-firebasehosting.googleapis.com/upload/sites/paysnap-project/versions/b3aebdef7782355b/files/09c77a8242748ab7aeebe527a115040b05d2c3dfb2e9a1b2de4ec9cb36ec4c8f [stream]
+[debug] [2026-12-20T16:53:52.787Z] >>> [apiv2][query] POST https://upload-firebasehosting.googleapis.com/upload/sites/paysnap-project/versions/b3aebdef7782355b/files/03f5d7ba1db1e4136bf6a206d425cb96b820acf3bf076f66ead366d56d03d4d6 [none]
+[debug] [2026-12-20T16:53:52.787Z] >>> [apiv2][body] POST https://upload-firebasehosting.googleapis.com/upload/sites/paysnap-project/versions/b3aebdef7782355b/files/03f5d7ba1db1e4136bf6a206d425cb96b820acf3bf076f66ead366d56d03d4d6 [stream]
+[debug] [2026-12-20T16:53:52.787Z] [hosting][populate queue][FINAL] {"max":978,"min":978,"avg":978,"active":0,"complete":1,"success":1,"errored":0,"retried":0,"total":1,"elapsed":984}
+[debug] [2026-12-20T16:53:52.787Z] [hosting] uploads queued: 7
+[debug] [2026-12-20T16:53:53.727Z] <<< [apiv2][status] POST https://upload-firebasehosting.googleapis.com/upload/sites/paysnap-project/versions/b3aebdef7782355b/files/29835b2952bafe58ec9a58a1da75717f6b3a0e1929b13040506ef2e289a82c06 200
+[debug] [2026-12-20T16:53:53.727Z] <<< [apiv2][body] POST https://upload-firebasehosting.googleapis.com/upload/sites/paysnap-project/versions/b3aebdef7782355b/files/29835b2952bafe58ec9a58a1da75717f6b3a0e1929b13040506ef2e289a82c06 [stream]
+[debug] [2026-12-20T16:53:53.728Z] <<< [apiv2][status] POST https://upload-firebasehosting.googleapis.com/upload/sites/paysnap-project/versions/b3aebdef7782355b/files/7adbd24e0083d29df2c7c1f00bdecdfe727ff5ac0d8f01d57a1aff754c7cd425 200
+[debug] [2026-12-20T16:53:53.729Z] <<< [apiv2][body] POST https://upload-firebasehosting.googleapis.com/upload/sites/paysnap-project/versions/b3aebdef7782355b/files/7adbd24e0083d29df2c7c1f00bdecdfe727ff5ac0d8f01d57a1aff754c7cd425 [stream]
+[info] i  hosting: uploading new files [2/7] (28%) 
+[debug] [2026-12-20T16:53:53.902Z] <<< [apiv2][status] POST https://upload-firebasehosting.googleapis.com/upload/sites/paysnap-project/versions/b3aebdef7782355b/files/53f652e7b16139c1a456a04ca42df212b9e6d3e1dd1cca156edff92eee5f91bb 200
+[debug] [2026-12-20T16:53:53.902Z] <<< [apiv2][body] POST https://upload-firebasehosting.googleapis.com/upload/sites/paysnap-project/versions/b3aebdef7782355b/files/53f652e7b16139c1a456a04ca42df212b9e6d3e1dd1cca156edff92eee5f91bb [stream]
+[debug] [2026-12-20T16:53:53.904Z] <<< [apiv2][status] POST https://upload-firebasehosting.googleapis.com/upload/sites/paysnap-project/versions/b3aebdef7782355b/files/614fc324547cef869b4c322a08f95aeb19e2a6d9ba8f7ab22568a152829857dc 200
+[debug] [2026-12-20T16:53:53.904Z] <<< [apiv2][body] POST https://upload-firebasehosting.googleapis.com/upload/sites/paysnap-project/versions/b3aebdef7782355b/files/614fc324547cef869b4c322a08f95aeb19e2a6d9ba8f7ab22568a152829857dc [stream]
+[debug] [2026-12-20T16:53:53.926Z] <<< [apiv2][status] POST https://upload-firebasehosting.googleapis.com/upload/sites/paysnap-project/versions/b3aebdef7782355b/files/09c77a8242748ab7aeebe527a115040b05d2c3dfb2e9a1b2de4ec9cb36ec4c8f 200
+[debug] [2026-12-20T16:53:53.926Z] <<< [apiv2][body] POST https://upload-firebasehosting.googleapis.com/upload/sites/paysnap-project/versions/b3aebdef7782355b/files/09c77a8242748ab7aeebe527a115040b05d2c3dfb2e9a1b2de4ec9cb36ec4c8f [stream]
+[debug] [2026-12-20T16:53:53.939Z] <<< [apiv2][status] POST https://upload-firebasehosting.googleapis.com/upload/sites/paysnap-project/versions/b3aebdef7782355b/files/3ce54dcc04c8d530ae7b1b555b61619a90e08c5f7bbe24932b6be3c203219bd3 200
+[debug] [2026-12-20T16:53:53.939Z] <<< [apiv2][body] POST https://upload-firebasehosting.googleapis.com/upload/sites/paysnap-project/versions/b3aebdef7782355b/files/3ce54dcc04c8d530ae7b1b555b61619a90e08c5f7bbe24932b6be3c203219bd3 [stream]
+[debug] [2026-12-20T16:53:54.003Z] <<< [apiv2][status] POST https://upload-firebasehosting.googleapis.com/upload/sites/paysnap-project/versions/b3aebdef7782355b/files/03f5d7ba1db1e4136bf6a206d425cb96b820acf3bf076f66ead366d56d03d4d6 200
+[debug] [2026-12-20T16:53:54.003Z] <<< [apiv2][body] POST https://upload-firebasehosting.googleapis.com/upload/sites/paysnap-project/versions/b3aebdef7782355b/files/03f5d7ba1db1e4136bf6a206d425cb96b820acf3bf076f66ead366d56d03d4d6 [stream]
+[debug] [2026-12-20T16:53:54.003Z] [hosting][upload queue][FINAL] {"max":1223,"min":947,"avg":1096,"active":0,"complete":7,"success":7,"errored":0,"retried":0,"total":7,"elapsed":1224}
+[info] i  hosting: upload complete 
+[info] ✔  hosting[paysnap-project]: file upload complete 
+[debug] [2026-12-20T16:53:54.003Z] [hosting] deploy completed after 2219ms
+[debug] [2026-12-20T16:53:54.003Z] [
+  {
+    "config": {
+      "public": "web",
+      "cleanUrls": true,
+      "ignore": [
+        "firebase.json",
+        "**/node_modules/**",
+        "**/.DS_Store"
+      ],
+      "headers": [
+        {
+          "source": "/.well-known/assetlinks.json",
+          "headers": [
+            {
+              "key": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        {
+          "source": "/**",
+          "headers": [
+            {
+              "key": "X-Frame-Options",
+              "value": "DENY"
+            },
+            {
+              "key": "X-Content-Type-Options",
+              "value": "nosniff"
+            },
+            {
+              "key": "Referrer-Policy",
+              "value": "no-referrer"
+            },
+            {
+              "key": "Permissions-Policy",
+              "value": "camera=(), microphone=(), geolocation=()"
+            },
+            {
+              "key": "Content-Security-Policy",
+              "value": "default-src 'self'; script-src 'self' 'unsafe-inline' https://www.gstatic.com https://apis.google.com https://accounts.google.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self' https://*.googleapis.com https://*.firebaseio.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firestore.googleapis.com https://apis.google.com https://accounts.google.com https://*.firebaseapp.com; frame-src 'self' https://accounts.google.com https://*.firebaseapp.com https://apis.google.com; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+            }
+          ]
+        }
+      ],
+      "rewrites": [
+        {
+          "source": "/join/**",
+          "destination": "/join/index.html"
+        }
+      ],
+      "site": "paysnap-project"
+    },
+    "version": "projects/471914785050/sites/paysnap-project/versions/b3aebdef7782355b"
+  }
+]
+[info] i  hosting[paysnap-project]: finalizing version... 
+[debug] [2026-12-20T16:53:54.004Z] Checked if tokens are valid: true, expires at: 1797789226660
+[debug] [2026-12-20T16:53:54.004Z] Checked if tokens are valid: true, expires at: 1797789226660
+[debug] [2026-12-20T16:53:54.004Z] >>> [apiv2][query] PATCH https://firebasehosting.googleapis.com/v1beta1/projects/-/sites/paysnap-project/versions/b3aebdef7782355b updateMask=status%2Cconfig
+[debug] [2026-12-20T16:53:54.004Z] >>> [apiv2][body] PATCH https://firebasehosting.googleapis.com/v1beta1/projects/-/sites/paysnap-project/versions/b3aebdef7782355b {"status":"FINALIZED","config":{"rewrites":[{"glob":"/join/**","path":"/join/index.html"}],"headers":[{"glob":"/.well-known/assetlinks.json","headers":{"Content-Type":"application/json"}},{"glob":"/**","headers":{"X-Frame-Options":"DENY","X-Content-Type-Options":"nosniff","Referrer-Policy":"no-referrer","Permissions-Policy":"camera=(), microphone=(), geolocation=()","Content-Security-Policy":"default-src 'self'; script-src 'self' 'unsafe-inline' https://www.gstatic.com https://apis.google.com https://accounts.google.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self' https://*.googleapis.com https://*.firebaseio.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firestore.googleapis.com https://apis.google.com https://accounts.google.com https://*.firebaseapp.com; frame-src 'self' https://accounts.google.com https://*.firebaseapp.com https://apis.google.com; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"}}],"cleanUrls":true}}
+[debug] [2026-12-20T16:53:55.365Z] <<< [apiv2][status] PATCH https://firebasehosting.googleapis.com/v1beta1/projects/-/sites/paysnap-project/versions/b3aebdef7782355b 200
+[debug] [2026-12-20T16:53:55.365Z] <<< [apiv2][body] PATCH https://firebasehosting.googleapis.com/v1beta1/projects/-/sites/paysnap-project/versions/b3aebdef7782355b {"name":"projects/471914785050/sites/paysnap-project/versions/b3aebdef7782355b","status":"FINALIZED","config":{"headers":[{"headers":{"Content-Type":"application/json"},"glob":"/.well-known/assetlinks.json"},{"headers":{"Content-Security-Policy":"default-src 'self'; script-src 'self' 'unsafe-inline' https://www.gstatic.com https://apis.google.com https://accounts.google.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self' https://*.googleapis.com https://*.firebaseio.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firestore.googleapis.com https://apis.google.com https://accounts.google.com https://*.firebaseapp.com; frame-src 'self' https://accounts.google.com https://*.firebaseapp.com https://apis.google.com; base-uri 'self'; form-action 'self'; frame-ancestors 'none'","X-Frame-Options":"DENY","X-Content-Type-Options":"nosniff","Referrer-Policy":"no-referrer","Permissions-Policy":"camera=(), microphone=(), geolocation=()"},"glob":"/**"}],"rewrites":[{"glob":"/join/**","path":"/join/index.html"}],"cleanUrls":true},"labels":{"deployment-tool":"cli-firebase"},"createTime":"2026-12-20T16:53:50.670030Z","createUser":{"email":"ayfaruk.01@gmail.com"},"finalizeTime":"2026-12-20T16:53:55.176228Z","finalizeUser":{"email":"ayfaruk.01@gmail.com"}}
+[debug] [2026-12-20T16:53:55.365Z] [hosting] finalized version for paysnap-project:[object Object]
+[info] ✔  hosting[paysnap-project]: version finalized 
+[info] i  hosting[paysnap-project]: releasing new version... 
+[debug] [2026-12-20T16:53:55.366Z] Checked if tokens are valid: true, expires at: 1797789226660
+[debug] [2026-12-20T16:53:55.366Z] Checked if tokens are valid: true, expires at: 1797789226660
+[debug] [2026-12-20T16:53:55.366Z] >>> [apiv2][query] POST https://firebasehosting.googleapis.com/v1beta1/projects/-/sites/paysnap-project/channels/live/releases versionName=projects%2F471914785050%2Fsites%2Fpaysnap-project%2Fversions%2Fb3aebdef7782355b
+[debug] [2026-12-20T16:53:55.366Z] >>> [apiv2][body] POST https://firebasehosting.googleapis.com/v1beta1/projects/-/sites/paysnap-project/channels/live/releases {}
+[debug] [2026-12-20T16:53:57.459Z] <<< [apiv2][status] POST https://firebasehosting.googleapis.com/v1beta1/projects/-/sites/paysnap-project/channels/live/releases 200
+[debug] [2026-12-20T17:01:47.179Z] ----------------------------------------------------------------------
+[debug] [2026-12-20T17:01:47.180Z] Command:       /opt/homebrew/Cellar/node/26.8.1/bin/node /opt/homebrew/bin/firebase deploy --only hosting --project paysnap-project --non-interactive
+[debug] [2026-12-20T17:01:47.180Z] CLI Version:   15.20.0
+[debug] [2026-12-20T17:01:47.180Z] Platform:      darwin
+[debug] [2026-12-20T17:01:47.180Z] Node Version:  v26.8.1
+[debug] [2026-12-20T17:01:47.180Z] Time:          Sun Dec 20 2026 20:01:47 GMT+0300 (Türkiye Standard Time)
+[debug] [2026-12-20T17:01:47.180Z] ----------------------------------------------------------------------
+[debug] 
+[debug] [2026-12-20T17:01:47.605Z] > command requires scopes: ["email","openid","https://www.googleapis.com/auth/cloudplatformprojects.readonly","https://www.googleapis.com/auth/firebase","https://www.googleapis.com/auth/cloud-platform"]
+[debug] [2026-12-20T17:01:47.606Z] > authorizing via signed-in user (ayfaruk.01@gmail.com)
+[debug] [2026-12-20T17:01:47.606Z] [iam] checking project paysnap-project for permissions ["firebase.projects.get","firebasehosting.sites.update"]
+[debug] [2026-12-20T17:01:47.606Z] Checked if tokens are valid: true, expires at: 1797789226660
+[debug] [2026-12-20T17:01:47.606Z] Checked if tokens are valid: true, expires at: 1797789226660
+[debug] [2026-12-20T17:01:47.606Z] >>> [apiv2][query] POST https://cloudresourcemanager.googleapis.com/v1/projects/paysnap-project:testIamPermissions [none]
+[debug] [2026-12-20T17:01:47.606Z] >>> [apiv2][(partial)header] POST https://cloudresourcemanager.googleapis.com/v1/projects/paysnap-project:testIamPermissions  x-goog-user-project=paysnap-project
+[debug] [2026-12-20T17:01:47.606Z] >>> [apiv2][body] POST https://cloudresourcemanager.googleapis.com/v1/projects/paysnap-project:testIamPermissions {"permissions":["firebase.projects.get","firebasehosting.sites.update"]}
+[debug] [2026-12-20T17:01:48.732Z] <<< [apiv2][status] POST https://cloudresourcemanager.googleapis.com/v1/projects/paysnap-project:testIamPermissions 200
+[debug] [2026-12-20T17:01:48.732Z] <<< [apiv2][body] POST https://cloudresourcemanager.googleapis.com/v1/projects/paysnap-project:testIamPermissions {"permissions":["firebase.projects.get","firebasehosting.sites.update"]}
+[debug] [2026-12-20T17:01:48.734Z] Checked if tokens are valid: true, expires at: 1797789226660
+[debug] [2026-12-20T17:01:48.734Z] Checked if tokens are valid: true, expires at: 1797789226660
+[debug] [2026-12-20T17:01:48.734Z] >>> [apiv2][query] GET https://firebase.googleapis.com/v1beta1/projects/paysnap-project [none]
+[debug] [2026-12-20T17:01:49.685Z] <<< [apiv2][status] GET https://firebase.googleapis.com/v1beta1/projects/paysnap-project 200
+[debug] [2026-12-20T17:01:49.685Z] <<< [apiv2][body] GET https://firebase.googleapis.com/v1beta1/projects/paysnap-project {"projectId":"paysnap-project","projectNumber":"471914785050","displayName":"paysnap-project","name":"projects/paysnap-project","resources":{"hostingSite":"paysnap-project"},"state":"ACTIVE","labels":{"firebase":"enabled"},"etag":"1_1e101ef1-e777-4f13-a674-65fe02bdf147"}
+[info] 
+[info] === Deploying to 'paysnap-project'...
+[info] 
+[info] i  deploying hosting 
+[debug] [2026-12-20T17:01:49.688Z] Checked if tokens are valid: true, expires at: 1797789226660
+[debug] [2026-12-20T17:01:49.688Z] Checked if tokens are valid: true, expires at: 1797789226660
+[debug] [2026-12-20T17:01:49.688Z] >>> [apiv2][query] GET https://firebasehosting.googleapis.com/v1beta1/projects/paysnap-project/sites/paysnap-project [none]
+[debug] [2026-12-20T17:01:51.120Z] <<< [apiv2][status] GET https://firebasehosting.googleapis.com/v1beta1/projects/paysnap-project/sites/paysnap-project 200
+[debug] [2026-12-20T17:01:51.120Z] <<< [apiv2][body] GET https://firebasehosting.googleapis.com/v1beta1/projects/paysnap-project/sites/paysnap-project {"name":"projects/paysnap-project/sites/paysnap-project","defaultUrl":"https://paysnap-project.web.app","type":"DEFAULT_SITE"}
+[debug] [2026-12-20T17:01:51.121Z] Checked if tokens are valid: true, expires at: 1797789226660
+[debug] [2026-12-20T17:01:51.122Z] Checked if tokens are valid: true, expires at: 1797789226660
+[debug] [2026-12-20T17:01:51.122Z] >>> [apiv2][query] POST https://firebasehosting.googleapis.com/v1beta1/projects/-/sites/paysnap-project/versions [none]
+[debug] [2026-12-20T17:01:51.122Z] >>> [apiv2][body] POST https://firebasehosting.googleapis.com/v1beta1/projects/-/sites/paysnap-project/versions {"status":"CREATED","labels":{"deployment-tool":"cli-firebase"}}
+[debug] [2026-12-20T17:01:52.669Z] <<< [apiv2][status] POST https://firebasehosting.googleapis.com/v1beta1/projects/-/sites/paysnap-project/versions 200
+[debug] [2026-12-20T17:01:52.669Z] <<< [apiv2][body] POST https://firebasehosting.googleapis.com/v1beta1/projects/-/sites/paysnap-project/versions {"name":"projects/471914785050/sites/paysnap-project/versions/702619152b146744","status":"CREATED","config":{},"labels":{"deployment-tool":"cli-firebase"}}
+[info] i  hosting[paysnap-project]: beginning deploy... 
+[info] i  hosting[paysnap-project]: found 10 files in web 
+[debug] [2026-12-20T17:01:52.681Z] [hosting] uploading with 200 concurrency
+[debug] [2026-12-20T17:01:52.690Z] Checked if tokens are valid: true, expires at: 1797789226660
+[debug] [2026-12-20T17:01:52.690Z] Checked if tokens are valid: true, expires at: 1797789226660
+[debug] [2026-12-20T17:01:52.691Z] [hosting] hash cache [d2Vi] stored for 10 files
+[debug] [2026-12-20T17:01:52.691Z] [hosting][hash queue][FINAL] {"max":5,"min":0,"avg":0.5,"active":0,"complete":10,"success":10,"errored":0,"retried":0,"total":10,"elapsed":6}
+[debug] [2026-12-20T17:01:52.691Z] >>> [apiv2][query] POST https://firebasehosting.googleapis.com/v1beta1/projects/471914785050/sites/paysnap-project/versions/702619152b146744:populateFiles [none]
+[debug] [2026-12-20T17:01:52.691Z] >>> [apiv2][body] POST https://firebasehosting.googleapis.com/v1beta1/projects/471914785050/sites/paysnap-project/versions/702619152b146744:populateFiles {"files":{"/terms.html":"7adbd24e0083d29df2c7c1f00bdecdfe727ff5ac0d8f01d57a1aff754c7cd425","/styles.css":"09c77a8242748ab7aeebe527a115040b05d2c3dfb2e9a1b2de4ec9cb36ec4c8f","/privacy.html":"53f652e7b16139c1a456a04ca42df212b9e6d3e1dd1cca156edff92eee5f91bb","/lang.js":"614fc324547cef869b4c322a08f95aeb19e2a6d9ba8f7ab22568a152829857dc","/index.html":"3ce54dcc04c8d530ae7b1b555b61619a90e08c5f7bbe24932b6be3c203219bd3","/join/index.html":"03f5d7ba1db1e4136bf6a206d425cb96b820acf3bf076f66ead366d56d03d4d6","/assets/logo.svg":"8a718f1dc9ba273c71e76f4f6aeec36d8c6d6da345bc1727c0ee060663cab6fd","/assets/icon.png":"23a7fa1a91352a879391d5c2b2fc85eaf665730bec750ee3d9a1b96458eea71b","/.well-known/assetlinks.json":"2b05c023b4f2ddabb6c7903093666c4a8e6713c273cc69215b11fa5f7a2e675e","/delete-account.html":"54f103a19b6e1c5cd23e4feef4a34f689f0557e5f9c02f890f4a127ee829128b"}}
+[debug] [2026-12-20T17:01:53.575Z] <<< [apiv2][status] POST https://firebasehosting.googleapis.com/v1beta1/projects/471914785050/sites/paysnap-project/versions/702619152b146744:populateFiles 200
+[debug] [2026-12-20T17:01:53.575Z] <<< [apiv2][body] POST https://firebasehosting.googleapis.com/v1beta1/projects/471914785050/sites/paysnap-project/versions/702619152b146744:populateFiles {"uploadRequiredHashes":["54f103a19b6e1c5cd23e4feef4a34f689f0557e5f9c02f890f4a127ee829128b"],"uploadUrl":"https://upload-firebasehosting.googleapis.com/upload/sites/paysnap-project/versions/702619152b146744/files"}
+[debug] [2026-12-20T17:01:53.576Z] Checked if tokens are valid: true, expires at: 1797789226660
+[debug] [2026-12-20T17:01:53.576Z] Checked if tokens are valid: true, expires at: 1797789226660
+[debug] [2026-12-20T17:01:53.576Z] >>> [apiv2][query] POST https://upload-firebasehosting.googleapis.com/upload/sites/paysnap-project/versions/702619152b146744/files/54f103a19b6e1c5cd23e4feef4a34f689f0557e5f9c02f890f4a127ee829128b [none]
+[debug] [2026-12-20T17:01:53.576Z] >>> [apiv2][body] POST https://upload-firebasehosting.googleapis.com/upload/sites/paysnap-project/versions/702619152b146744/files/54f103a19b6e1c5cd23e4feef4a34f689f0557e5f9c02f890f4a127ee829128b [stream]
+[debug] [2026-12-20T17:01:53.578Z] [hosting][populate queue][FINAL] {"max":886,"min":886,"avg":886,"active":0,"complete":1,"success":1,"errored":0,"retried":0,"total":1,"elapsed":888}
+[debug] [2026-12-20T17:01:53.578Z] [hosting] uploads queued: 1
+[debug] [2026-12-20T17:01:54.632Z] <<< [apiv2][status] POST https://upload-firebasehosting.googleapis.com/upload/sites/paysnap-project/versions/702619152b146744/files/54f103a19b6e1c5cd23e4feef4a34f689f0557e5f9c02f890f4a127ee829128b 200
+[debug] [2026-12-20T17:01:54.633Z] <<< [apiv2][body] POST https://upload-firebasehosting.googleapis.com/upload/sites/paysnap-project/versions/702619152b146744/files/54f103a19b6e1c5cd23e4feef4a34f689f0557e5f9c02f890f4a127ee829128b [stream]
+[debug] [2026-12-20T17:01:54.633Z] [hosting][upload queue][FINAL] {"max":1057,"min":1057,"avg":1057,"active":0,"complete":1,"success":1,"errored":0,"retried":0,"total":1,"elapsed":1057}
+[info] i  hosting: upload complete 
+[info] ✔  hosting[paysnap-project]: file upload complete 
+[debug] [2026-12-20T17:01:54.634Z] [hosting] deploy completed after 1962ms
+[debug] [2026-12-20T17:01:54.634Z] [
+  {
+    "config": {
+      "public": "web",
+      "cleanUrls": true,
+      "ignore": [
+        "firebase.json",
+        "**/node_modules/**",
+        "**/.DS_Store"
+      ],
+      "headers": [
+        {
+          "source": "/.well-known/assetlinks.json",
+          "headers": [
+            {
+              "key": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        {
+          "source": "/**",
+          "headers": [
+            {
+              "key": "X-Frame-Options",
+              "value": "DENY"
+            },
+            {
+              "key": "X-Content-Type-Options",
+              "value": "nosniff"
+            },
+            {
+              "key": "Referrer-Policy",
+              "value": "no-referrer"
+            },
+            {
+              "key": "Permissions-Policy",
+              "value": "camera=(), microphone=(), geolocation=()"
+            },
+            {
+              "key": "Content-Security-Policy",
+              "value": "default-src 'self'; script-src 'self' 'unsafe-inline' https://www.gstatic.com https://apis.google.com https://accounts.google.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self' https://*.googleapis.com https://*.firebaseio.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firestore.googleapis.com https://apis.google.com https://accounts.google.com https://*.firebaseapp.com; frame-src 'self' https://accounts.google.com https://*.firebaseapp.com https://apis.google.com; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+            }
+          ]
+        }
+      ],
+      "rewrites": [
+        {
+          "source": "/join/**",
+          "destination": "/join/index.html"
+        }
+      ],
+      "site": "paysnap-project"
+    },
+    "version": "projects/471914785050/sites/paysnap-project/versions/702619152b146744"
+  }
+]
+[info] i  hosting[paysnap-project]: finalizing version... 
+[debug] [2026-12-20T17:01:54.636Z] Checked if tokens are valid: true, expires at: 1797789226660
+[debug] [2026-12-20T17:01:54.637Z] Checked if tokens are valid: true, expires at: 1797789226660
+[debug] [2026-12-20T17:01:54.637Z] >>> [apiv2][query] PATCH https://firebasehosting.googleapis.com/v1beta1/projects/-/sites/paysnap-project/versions/702619152b146744 updateMask=status%2Cconfig
+[debug] [2026-12-20T17:01:54.637Z] >>> [apiv2][body] PATCH https://firebasehosting.googleapis.com/v1beta1/projects/-/sites/paysnap-project/versions/702619152b146744 {"status":"FINALIZED","config":{"rewrites":[{"glob":"/join/**","path":"/join/index.html"}],"headers":[{"glob":"/.well-known/assetlinks.json","headers":{"Content-Type":"application/json"}},{"glob":"/**","headers":{"X-Frame-Options":"DENY","X-Content-Type-Options":"nosniff","Referrer-Policy":"no-referrer","Permissions-Policy":"camera=(), microphone=(), geolocation=()","Content-Security-Policy":"default-src 'self'; script-src 'self' 'unsafe-inline' https://www.gstatic.com https://apis.google.com https://accounts.google.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self' https://*.googleapis.com https://*.firebaseio.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firestore.googleapis.com https://apis.google.com https://accounts.google.com https://*.firebaseapp.com; frame-src 'self' https://accounts.google.com https://*.firebaseapp.com https://apis.google.com; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"}}],"cleanUrls":true}}
+[debug] [2026-12-20T17:01:56.058Z] <<< [apiv2][status] PATCH https://firebasehosting.googleapis.com/v1beta1/projects/-/sites/paysnap-project/versions/702619152b146744 200
+[debug] [2026-12-20T17:01:56.058Z] <<< [apiv2][body] PATCH https://firebasehosting.googleapis.com/v1beta1/projects/-/sites/paysnap-project/versions/702619152b146744 {"name":"projects/471914785050/sites/paysnap-project/versions/702619152b146744","status":"FINALIZED","config":{"headers":[{"headers":{"Content-Type":"application/json"},"glob":"/.well-known/assetlinks.json"},{"headers":{"X-Frame-Options":"DENY","X-Content-Type-Options":"nosniff","Referrer-Policy":"no-referrer","Permissions-Policy":"camera=(), microphone=(), geolocation=()","Content-Security-Policy":"default-src 'self'; script-src 'self' 'unsafe-inline' https://www.gstatic.com https://apis.google.com https://accounts.google.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self' https://*.googleapis.com https://*.firebaseio.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firestore.googleapis.com https://apis.google.com https://accounts.google.com https://*.firebaseapp.com; frame-src 'self' https://accounts.google.com https://*.firebaseapp.com https://apis.google.com; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"},"glob":"/**"}],"rewrites":[{"glob":"/join/**","path":"/join/index.html"}],"cleanUrls":true},"labels":{"deployment-tool":"cli-firebase"},"createTime":"2026-12-20T17:01:51.529044Z","createUser":{"email":"ayfaruk.01@gmail.com"},"finalizeTime":"2026-12-20T17:01:55.815061Z","finalizeUser":{"email":"ayfaruk.01@gmail.com"}}
+[debug] [2026-12-20T17:01:56.058Z] [hosting] finalized version for paysnap-project:[object Object]
+[info] ✔  hosting[paysnap-project]: version finalized 
+[info] i  hosting[paysnap-project]: releasing new version... 
+[debug] [2026-12-20T17:01:56.059Z] Checked if tokens are valid: true, expires at: 1797789226660
+[debug] [2026-12-20T17:01:56.059Z] Checked if tokens are valid: true, expires at: 1797789226660
+[debug] [2026-12-20T17:01:56.059Z] >>> [apiv2][query] POST https://firebasehosting.googleapis.com/v1beta1/projects/-/sites/paysnap-project/channels/live/releases versionName=projects%2F471914785050%2Fsites%2Fpaysnap-project%2Fversions%2F702619152b146744
+[debug] [2026-12-20T17:01:56.059Z] >>> [apiv2][body] POST https://firebasehosting.googleapis.com/v1beta1/projects/-/sites/paysnap-project/channels/live/releases {}
+[debug] [2026-12-20T17:01:58.067Z] <<< [apiv2][status] POST https://firebasehosting.googleapis.com/v1beta1/projects/-/sites/paysnap-project/channels/live/releases 200
