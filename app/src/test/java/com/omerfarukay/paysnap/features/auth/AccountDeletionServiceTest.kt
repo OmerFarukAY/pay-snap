@@ -207,6 +207,7 @@ class AccountDeletionServiceTest {
         override fun watchGuests(groupId: String) = error("Unused in account deletion")
         override suspend fun saveGuest(groupId: String, guestId: String?, name: String) = error("Unused in account deletion")
         override suspend fun archiveGuest(groupId: String, guestId: String) = error("Unused in account deletion")
+        override suspend fun restoreGuest(groupId: String, guestId: String) = error("Unused in account deletion")
         override suspend fun renameGroup(groupId: String, name: String) = error("Unused in account deletion")
         override suspend fun getOwnedGroups(uid: String): List<GroupModel> = ownedGroups
         override suspend fun getMemberOnlyGroupIds(uid: String): List<String> = memberOnlyGroupIds

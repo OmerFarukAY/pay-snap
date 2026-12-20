@@ -40,6 +40,7 @@
     <string name="guest_add">Misafir ekle</string>
     <string name="guest_edit">Misafir adını düzenle</string>
     <string name="guest_archive">Misafiri arşivle</string>
+    <string name="guest_restore">Misafiri arşivden çıkar</string>
     <string name="guest_name">Misafir adı</string>
     <string name="guest_invalid_name">1–60 karakterlik bir misafir adı girin.</string>
     <string name="guest_open_balance">Misafirin açık bakiyesi var veya bakiyesi doğrulanamadı.</string>

@@ -40,6 +40,7 @@
     <string name="guest_add">Add guest</string>
     <string name="guest_edit">Edit guest name</string>
     <string name="guest_archive">Archive guest</string>
+    <string name="guest_restore">Restore guest</string>
     <string name="guest_name">Guest name</string>
     <string name="guest_invalid_name">Enter a guest name with 1–60 characters.</string>
     <string name="guest_open_balance">This guest still has a balance or the balance could not be verified.</string>

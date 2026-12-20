@@ -50,6 +50,7 @@ interface GroupRepository {
     fun watchGuests(groupId: String): Flow<List<GuestParticipant>>
     suspend fun saveGuest(groupId: String, guestId: String?, name: String)
     suspend fun archiveGuest(groupId: String, guestId: String)
+    suspend fun restoreGuest(groupId: String, guestId: String)
     suspend fun renameGroup(groupId: String, name: String)
     suspend fun deleteGroup(groupId: String)
     fun watchUserGroups(uid: String): Flow<List<GroupModel>>
@@ -331,19 +332,26 @@ class FirestoreGroupRepository @Inject constructor(
     override suspend fun saveGuest(groupId: String, guestId: String?, name: String) {
         val validatedName = GuestRoster.validName(name)
             ?: throw AppException("Invalid guest name.", "invalid-guest-name")
-        updateGuestRoster(groupId, guestId ?: GuestParticipant.newId(), validatedName, create = guestId == null)
+        val id = guestId ?: GuestParticipant.newId()
+        updateGuestRoster(groupId, id) { it.update(id, validatedName, create = guestId == null) }
     }
 
     override suspend fun archiveGuest(groupId: String, guestId: String) {
         PresentationSafety.requireDestructiveActionAllowed()
-        updateGuestRoster(groupId, guestId, name = null)
+        updateGuestRoster(groupId, guestId, checkArchiveBalance = true) {
+            it.update(guestId, name = null, create = false)
+        }
+    }
+
+    override suspend fun restoreGuest(groupId: String, guestId: String) {
+        updateGuestRoster(groupId, guestId) { it.restore(guestId) }
     }
 
     private suspend fun updateGuestRoster(
         groupId: String,
         guestId: String,
-        name: String?,
-        create: Boolean = false,
+        checkArchiveBalance: Boolean = false,
+        update: (GuestRoster) -> GuestRoster,
     ) {
         if (!GuestParticipant.isGuestId(guestId)) throw AppException("Guest not found.", "not-found")
         val auth = firebaseProvider.requireAuth()
@@ -353,7 +361,7 @@ class FirestoreGroupRepository @Inject constructor(
         val memberRef = groupRef.collection("members").document(uid)
         val rosterRef = groupRef.collection("guests").document("roster")
         try {
-            if (name == null) {
+            if (checkArchiveBalance) {
                 // Use server ledger data. Even if a later ledger edit creates a balance,
                 // archived guests remain in the ledger and can still settle it.
                 val group = groupRef.get(Source.SERVER).await()
@@ -387,7 +395,7 @@ class FirestoreGroupRepository @Inject constructor(
                     )
                 ) throw AppException("Access restricted.", "permission-denied")
                 val roster = GuestRoster.fromMap(transaction.get(rosterRef).data)
-                val updated = roster.update(guestId, name, create)
+                val updated = update(roster)
                 if (updated != roster) transaction.set(rosterRef, updated.toMap(guestId))
             }.await()
         } catch (e: CancellationException) {

@@ -223,6 +223,7 @@ class UserProfileAndAuthEdgeCasesTest {
         override fun watchGuests(groupId: String): Flow<List<GuestParticipant>> = emptyFlow()
         override suspend fun saveGuest(groupId: String, guestId: String?, name: String) = Unit
         override suspend fun archiveGuest(groupId: String, guestId: String) = Unit
+        override suspend fun restoreGuest(groupId: String, guestId: String) = Unit
         override suspend fun renameGroup(groupId: String, name: String) = Unit
         override fun watchUserGroups(uid: String): Flow<List<GroupModel>> = emptyFlow()
         override fun watchGroup(groupId: String): Flow<GroupModel?> = emptyFlow()

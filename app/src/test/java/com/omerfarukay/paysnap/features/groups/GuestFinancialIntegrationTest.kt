@@ -138,6 +138,41 @@ class GuestFinancialIntegrationTest {
         assertTrue(ada.id in expense.participants)
     }
 
+    @Test fun restoredGuestReloadsAsActiveWithTheSameIdAndFinancialHistory() {
+        val archived = GuestRoster.fromMap(null)
+            .update(ada.id, ada.name, create = true)
+            .update(ece.id, ece.name, create = true)
+            .update(ada.id, null, create = false)
+            .update(ece.id, null, create = false)
+        val reloadedArchive = GuestRoster.fromMap(archived.toMap(ece.id))
+        val updated = reloadedArchive.restore(ada.id)
+        val reloaded = GuestRoster.fromMap(updated.toMap(ada.id))
+
+        assertEquals(listOf(ada, ece.copy(archived = true)), reloaded.participants)
+        assertEquals(archived.toMap(ada.id)["names"], updated.toMap(ada.id)["names"])
+        assertFalse(reloaded.participants.first().asFinancialMember().hasLeft)
+        assertSame(reloaded, reloaded.restore(ada.id))
+
+        val historicalExpense = expense(payers = mapOf(ada.id to 10000L))
+        val historicalSettlement = settlement().copy(amountMinor = 3000L)
+        fun net(roster: GuestRoster): Long = GroupBalanceCalculator.calculateByCurrency(
+            listOf(historicalExpense), listOf(owner) + roster.participants.map { it.asFinancialMember() },
+            "TRY", listOf(historicalSettlement),
+        ).getValue("TRY").getOrThrow().getUserNetMinor(ada.id)
+
+        assertEquals(2000L, net(reloadedArchive))
+        assertEquals(net(reloadedArchive), net(reloaded))
+        assertEquals(ada.id, historicalExpense.payers.keys.single())
+        assertEquals(ada.id, historicalSettlement.toUid)
+    }
+
+    @Test fun restoringAnUnknownGuestFailsWithoutAddingAnId() {
+        val roster = GuestRoster.fromMap(null).update(ada.id, ada.name, create = true)
+        val error = assertThrows(AppException::class.java) { roster.restore(ece.id) }
+        assertEquals("not-found", error.code)
+        assertEquals(listOf(ada), roster.participants)
+    }
+
     private fun equal(total: Long, vararg ids: String) = ExpenseSplitEngine.calculateEqualSplits(total, ids.toList())
 
     private fun expense(currency: String = "TRY", payers: Map<String, Long>) = ExpenseModel(

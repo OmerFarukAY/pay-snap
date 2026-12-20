@@ -553,6 +553,7 @@ class GroupsViewModelTest {
 
         override suspend fun saveGuest(groupId: String, guestId: String?, name: String) = Unit
         override suspend fun archiveGuest(groupId: String, guestId: String) = Unit
+        override suspend fun restoreGuest(groupId: String, guestId: String) = Unit
         override suspend fun renameGroup(groupId: String, name: String) = Unit
         override suspend fun deleteGroup(groupId: String) = Unit
         override suspend fun createGroup(name: String, description: String?, defaultCurrency: String, creator: UserProfile): GroupModel =

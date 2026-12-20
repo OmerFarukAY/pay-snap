@@ -217,6 +217,8 @@ class GroupsViewModel @Inject constructor(
 
     suspend fun archiveGuest(groupId: String, id: String) = groupRepository.archiveGuest(groupId, id)
 
+    suspend fun restoreGuest(groupId: String, id: String) = groupRepository.restoreGuest(groupId, id)
+
     suspend fun renameGroup(groupId: String, name: String) = groupRepository.renameGroup(groupId, name)
 
     suspend fun createGroup(

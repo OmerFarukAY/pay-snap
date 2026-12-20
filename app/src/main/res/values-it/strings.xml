@@ -40,6 +40,7 @@
     <string name="guest_add">Aggiungi ospite</string>
     <string name="guest_edit">Modifica nome dell’ospite</string>
     <string name="guest_archive">Archivia ospite</string>
+    <string name="guest_restore">Ripristina ospite</string>
     <string name="guest_name">Nome dell’ospite</string>
     <string name="guest_invalid_name">Inserisci un nome da 1 a 60 caratteri.</string>
     <string name="guest_open_balance">L’ospite ha un saldo aperto o non è stato possibile verificarlo.</string>

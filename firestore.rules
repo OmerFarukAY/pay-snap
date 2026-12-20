@@ -816,8 +816,11 @@ service cloud.firestore {
 
         function isSingleGuestChange(old, next) {
           let id = next.changedId;
-          return !(id in old.archived) &&
-            (
+          return id in old.archived
+            ? (next.names == old.names &&
+               next.archived.size() == old.archived.size() - 1 &&
+               next.archived.toSet() == old.archived.toSet().difference([id].toSet()))
+            : (
               (next.archived.size() == old.archived.size() &&
                next.archived.toSet() == old.archived.toSet() &&
                next.names.diff(old.names).affectedKeys().hasOnly([id]) &&

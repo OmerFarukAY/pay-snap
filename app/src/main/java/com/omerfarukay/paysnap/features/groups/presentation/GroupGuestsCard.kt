@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Archive
+import androidx.compose.material.icons.rounded.Unarchive
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -41,6 +42,7 @@ internal fun GroupGuestsCard(
     canManage: Boolean,
     onSave: suspend (String?, String) -> Unit,
     onArchive: suspend (String) -> Unit,
+    onRestore: suspend (String) -> Unit,
 ) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
@@ -49,7 +51,7 @@ internal fun GroupGuestsCard(
     var archiveTarget by remember { mutableStateOf<GuestParticipant?>(null) }
     var busy by remember { mutableStateOf(false) }
 
-    fun runChange(onSuccess: () -> Unit, action: suspend () -> Unit) {
+    fun runChange(onSuccess: () -> Unit = {}, action: suspend () -> Unit) {
         if (busy) return
         busy = true
         scope.launch {
@@ -86,7 +88,13 @@ internal fun GroupGuestsCard(
                             style = AppTypography.BodySmall,
                         )
                     }
-                    if (canManage && !guest.archived) {
+                    if (canManage && guest.archived) {
+                        IconButton(enabled = !busy, onClick = {
+                            runChange { onRestore(guest.id) }
+                        }) {
+                            Icon(Icons.Rounded.Unarchive, stringResource(R.string.guest_restore))
+                        }
+                    } else if (canManage) {
                         IconButton(enabled = !busy, onClick = {
                             editingId = guest.id
                             editDraft = guest.name

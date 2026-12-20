@@ -4,7 +4,7 @@ const { after, before, test } = require('node:test');
 const assert = require('node:assert/strict');
 const { isDeepStrictEqual } = require('node:util');
 const { initializeTestEnvironment, assertFails, assertSucceeds } = require('@firebase/rules-unit-testing');
-const { deleteDoc, doc, getDoc, runTransaction, setDoc, updateDoc, writeBatch, Timestamp } = require('firebase/firestore');
+const { deleteDoc, doc, getDoc, getDocFromServer, runTransaction, setDoc, updateDoc, writeBatch, Timestamp } = require('firebase/firestore');
 
 const projectId = 'demo-denk-guest';
 const host = process.env.FIRESTORE_EMULATOR_HOST;
@@ -51,7 +51,7 @@ before(async () => {
     for (const uid of [owner, admin, member, outsider, guest]) {
       await setDoc(doc(firestore, 'users', uid), { uid });
     }
-    for (const groupId of ['group-a', 'legacy', 'forged-membership', 'race', 'capacity', 'withdrawal', 'old-client', 'cleanup']) {
+    for (const groupId of ['group-a', 'legacy', 'forged-membership', 'race', 'restore', 'capacity', 'withdrawal', 'old-client', 'cleanup']) {
       await setDoc(doc(firestore, 'groups', groupId), {
         id: groupId, name: 'Denk', createdBy: owner,
         memberUids: groupId === 'forged-membership' ? [owner, admin, member, guest] : [owner, admin, member],
@@ -138,11 +138,94 @@ test('20 guest participants and five guest payers fit one financial write', asyn
 test('archive keeps history and settlement eligibility but prevents new expenses', async () => {
   await assertFails(setDoc(ref(member, rosterPath), roster({ [guest]: 'Ada Yılmaz', [second]: 'Ece' }, guest, [guest])));
   await assertSucceeds(setDoc(ref(admin, rosterPath), roster({ [guest]: 'Ada Yılmaz', [second]: 'Ece' }, guest, [guest])));
-  await assertFails(setDoc(ref(admin, rosterPath), roster({ [guest]: 'Ada Yılmaz', [second]: 'Ece' })));
+  await assertFails(setDoc(ref(admin, rosterPath), roster({ [guest]: 'Ada Yılmaz', [second]: 'Ece' }, second)));
+  await assertFails(setDoc(ref(admin, rosterPath), roster({ [guest]: 'Renamed', [second]: 'Ece' }, guest, [guest])));
   await assertFails(setDoc(ref(member, 'groups/group-a/expenses/new'), expense('new')));
   await assertSucceeds(updateDoc(ref(member, 'groups/group-a/expenses/with-guest'), { title: 'Reviewed' }));
   await assertSucceeds(setDoc(ref(member, 'groups/group-a/settlements/settled'), settlement('settled')));
   await assertFails(setDoc(ref(member, 'groups/group-a/settlements/unknown'), settlement('unknown', member, member, guest.replace(/1$/, '9'))));
+});
+
+test('restore removes exactly one archived ID and preserves persisted names and ledger records', async () => {
+  const group = 'groups/restore';
+  const path = group + '/guests/roster';
+  const active = 'guest:12345678-0000-4000-8000-000000000003';
+  const names = { [guest]: 'Ada', [second]: 'Ece', [active]: 'Deniz' };
+  const archived = roster(names, second, [guest, second]);
+  const restored = roster(names, guest, [second]);
+  const historyPath = group + '/expenses/restore-history';
+  const settlementPath = group + '/settlements/restore-settlement';
+  const formerAdmin = 'former-restore-admin';
+
+  await assertSucceeds(setDoc(ref(owner, path), roster({ [guest]: 'Ada' })));
+  await assertSucceeds(setDoc(ref(admin, path), roster({ [guest]: 'Ada', [second]: 'Ece' }, second)));
+  await assertSucceeds(setDoc(ref(member, historyPath), expense('restore-history', guest, member, 'restore')));
+  await assertSucceeds(setDoc(ref(member, settlementPath), { ...settlement('restore-settlement'), groupId: 'restore' }));
+  await assertSucceeds(setDoc(ref(admin, path), roster(names, active)));
+  await assertSucceeds(setDoc(ref(owner, path), roster(names, guest, [guest])));
+  await assertSucceeds(setDoc(ref(owner, path), archived));
+
+  await env.withSecurityRulesDisabled(async (context) => {
+    const db = context.firestore();
+    await updateDoc(doc(db, group), { memberUids: [owner, admin, member, formerAdmin], memberCount: 4 });
+    await setDoc(doc(db, group + '/members/' + formerAdmin), { uid: formerAdmin, role: 'admin', leftAt: now });
+    await setDoc(doc(db, 'groups/restore-private'), {
+      id: 'restore-private', name: 'Private', createdBy: outsider, memberUids: [outsider], memberCount: 1,
+      createdAt: now, updatedAt: now, defaultCurrency: 'TRY',
+    });
+    await setDoc(doc(db, 'groups/restore-private/members/' + outsider), { uid: outsider, role: 'owner', joinedAt: now });
+    await setDoc(doc(db, 'groups/restore-private/guests/roster'), archived);
+  });
+
+  const expenseBefore = (await getDocFromServer(ref(member, historyPath))).data();
+  const settlementBefore = (await getDocFromServer(ref(member, settlementPath))).data();
+  for (const uid of [member, outsider, formerAdmin, guest]) {
+    await assertFails(setDoc(ref(uid, path), restored));
+  }
+  await assertFails(setDoc(doc(env.unauthenticatedContext().firestore(), path), restored));
+  await assertFails(setDoc(ref(admin, 'groups/restore-private/guests/roster'), restored));
+  for (const invalid of [
+    roster(names, second, [second]),
+    roster(names, active, [second]),
+    roster(names, guest, []),
+    roster(names, guest, [active]),
+    roster(names, guest, [second, second]),
+    roster({ ...names, [guest]: 'Renamed at restore' }, guest, [second]),
+    roster({ ...names, [second]: 'Other guest renamed' }, guest, [second]),
+    roster({ [guest]: 'Ada', [active]: 'Deniz' }, guest, [second]),
+    { ...restored, role: 'admin' },
+    { ...restored, archived: { [second]: true } },
+  ]) {
+    await assertFails(setDoc(ref(admin, path), invalid));
+  }
+  for (const [target, update] of [
+    [group + '/members/' + admin, { role: 'owner' }],
+    [historyPath, { totalMinor: -1 }],
+    [settlementPath, { amountMinor: -1 }],
+  ]) {
+    const db = env.authenticatedContext(admin).firestore();
+    const mixed = writeBatch(db);
+    mixed.set(doc(db, path), restored);
+    mixed.update(doc(db, target), update);
+    await assertFails(mixed.commit());
+  }
+  assert.deepEqual((await getDocFromServer(ref(member, path))).data(), archived);
+  await assertFails(setDoc(ref(member, group + '/expenses/pre-restore'), expense('pre-restore', guest, member, 'restore')));
+
+  const adminDb = env.authenticatedContext(admin).firestore();
+  await assertSucceeds(runTransaction(adminDb, async (transaction) => {
+    const rosterRef = doc(adminDb, path);
+    const current = (await transaction.get(rosterRef)).data();
+    transaction.set(rosterRef, { ...current, archived: current.archived.filter(id => id !== guest), changedId: guest });
+  }));
+  assert.deepEqual((await getDocFromServer(ref(member, path))).data(), restored);
+  assert.deepEqual((await getDocFromServer(ref(member, historyPath))).data(), expenseBefore);
+  assert.deepEqual((await getDocFromServer(ref(member, settlementPath))).data(), settlementBefore);
+  await assertSucceeds(setDoc(ref(member, group + '/expenses/post-restore'), expense('post-restore', guest, member, 'restore')));
+  await assertFails(setDoc(ref(member, group + '/expenses/still-archived'), expense('still-archived', second, member, 'restore')));
+
+  await assertSucceeds(setDoc(ref(owner, path), roster(names, second)));
+  assert.deepEqual((await getDocFromServer(ref(member, path))).data(), roster(names, second));
 });
 
 test('archive races retain allowed history and prevent adding an archived guest in a new role', async () => {

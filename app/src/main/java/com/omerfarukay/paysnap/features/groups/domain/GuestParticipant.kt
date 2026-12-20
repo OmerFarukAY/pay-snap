@@ -43,6 +43,12 @@ internal data class GuestRoster(private val names: Map<String, String>, private 
         return copy(names = names + (id to name))
     }
 
+    fun restore(id: String): GuestRoster {
+        if (id !in names) throw AppException("Guest not found.", "not-found")
+        if (id !in archived) return this
+        return copy(archived = archived - id)
+    }
+
     fun toMap(changedId: String): Map<String, Any> = mapOf(
         "names" to names, "archived" to archived.sorted(), "changedId" to changedId,
     )

@@ -40,6 +40,7 @@
     <string name="guest_add">Ajouter un invité</string>
     <string name="guest_edit">Modifier le nom de l’invité</string>
     <string name="guest_archive">Archiver l’invité</string>
+    <string name="guest_restore">Restaurer l’invité</string>
     <string name="guest_name">Nom de l’invité</string>
     <string name="guest_invalid_name">Saisissez un nom de 1 à 60 caractères.</string>
     <string name="guest_open_balance">Le solde de cet invité est ouvert ou n’a pas pu être vérifié.</string>

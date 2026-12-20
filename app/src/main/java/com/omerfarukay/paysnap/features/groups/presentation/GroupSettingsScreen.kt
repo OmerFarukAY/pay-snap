@@ -507,6 +507,7 @@ fun GroupSettingsScreen(
                             canManage = canRename,
                             onSave = { id, name -> groupsViewModel.saveGuest(effectiveGroup.id, id, name) },
                             onArchive = { id -> groupsViewModel.archiveGuest(effectiveGroup.id, id) },
+                            onRestore = { id -> groupsViewModel.restoreGuest(effectiveGroup.id, id) },
                         )
                     }
                 }
