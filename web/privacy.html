@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Privacy Policy — Denk</title>
-  <meta name="description" content="Privacy Policy for Denk shared expenses application. Truthful disclosure of anonymous authentication, Firestore data, account deletion, and zero tracking.">
+  <meta name="description" content="Privacy Policy for Denk shared expenses application. How Denk processes account data, shared expenses, receipts and deletion requests.">
   <link rel="stylesheet" href="styles.css?v=3">
   <link rel="icon" type="image/png" href="assets/icon.png">
   <script src="lang.js"></script>
@@ -46,7 +46,7 @@
       <section class="hero">
         <span class="badge">Legal &amp; Privacy</span>
         <h1 class="hero-title">Privacy Policy</h1>
-        <p class="hero-meta">Effective Date: October 2, 2026 &bull; Application: Denk (Android) &bull; Developer: Ömer Faruk Ay</p>
+        <p class="hero-meta">Updated December 20, 2026 &bull; Application: Denk (Android) &bull; Developer: Ömer Faruk Ay</p>
       </section>
 
       <article class="content-card prose">
@@ -56,10 +56,9 @@
 
         <h2>1. Overview and Core Philosophy</h2>
         <p>Denk ("we", "us", "our", or "the Application") is an expense-sharing and balance calculation utility developed and operated by independent developer Ömer Faruk Ay ("Developer"). This Privacy Policy transparently explains how Denk collects, uses, stores, and protects information when you use our mobile application and related web services.</p>
-        <p>Our guiding principle is strict data minimization: <strong>we collect only the bare minimum technical data necessary to calculate shared group balances accurately and securely.</strong></p>
 
         <h2>2. Information We Process and Store</h2>
-        <p>Denk stores data in Google Cloud Firestore using server-enforced security rules. The specific data categories processed are:</p>
+        <p>We use Google Firebase Authentication for sign-in and Cloud Firestore for profiles and group records. Firestore rules restrict access. Profile data can include language, currency, account status and timestamps.</p>
 
         <div class="table-wrapper">
           <table>
@@ -73,40 +72,40 @@
             <tbody>
               <tr>
                 <td><strong>User Identifier (UID)</strong></td>
-                <td>Random anonymous string or linked provider UID</td>
+                <td>Firebase account ID, including for guest sessions</td>
                 <td>Authenticates requests and attributes expense contributions without requiring your real identity.</td>
               </tr>
               <tr>
                 <td><strong>Display Name</strong></td>
-                <td>User-chosen nickname (e.g., "Alex", "Ömer")</td>
+                <td>Nickname or suggested profile name</td>
                 <td>Displayed to fellow group members so peers can identify who paid for or participated in an expense. Editable anytime.</td>
               </tr>
               <tr>
                 <td><strong>Account Linking (Optional)</strong></td>
-                <td>Google authentication token</td>
-                <td>Allows optional backup and recovery across devices. External passwords are never seen or stored by Denk.</td>
+                <td>Google ID token, email address and profile name if available</td>
+                <td>Denk passes the token to Firebase Authentication to access the account across devices. A profile name or email prefix may become your visible name. Check it before joining a group.</td>
               </tr>
               <tr>
                 <td><strong>Group Information</strong></td>
-                <td>Title, description, default currency, invite code</td>
-                <td>Enables organizing shared expenses. Invite codes (e.g., <code>DNK-XXXXXX</code>) allow voluntary member joining.</td>
+                <td>Group name, description, currency, invite code, members, guests, roles and join requests</td>
+                <td>Members see group records. Administrators review join requests. Signed-in users with the code can look up invite details.</td>
               </tr>
               <tr>
                 <td><strong>Expense Records</strong></td>
-                <td>Integer minor currency amounts, category, notes, payers, split allocations, date</td>
-                <td>Calculates exact balances. All monetary figures are stored as integers (e.g. cents) to prevent rounding inaccuracies.</td>
+                <td>Title, creator, currency, amounts in minor units, category, notes, payers, participants, splits and dates</td>
+                <td>Members use these records to calculate balances. When you share an exported report, the recipient receives a separate copy.</td>
               </tr>
               <tr>
                 <td><strong>Settlement Records</strong></td>
-                <td>Payer UID, recipient UID, amount, completion timestamp</td>
-                <td>Immutable transaction records confirming debt settlement between two members.</td>
+                <td>Payer and recipient IDs and names, amount, currency, date, recorder and notes</td>
+                <td>Members can record or reverse a settlement to update balances. Denk does not transfer funds.</td>
               </tr>
             </tbody>
           </table>
         </div>
 
         <h2>3. Authentication: Anonymous by Default &amp; Optional Linking</h2>
-        <p>When you first launch Denk, an account is created using <strong>Firebase Anonymous Authentication</strong>. This assigns your installation a unique, random User ID (UID) without requiring:</p>
+        <p>With Firebase Anonymous Authentication, a guest account has a persistent UID. You can start without providing any of the following.</p>
         <ul>
           <li>No email address or telephone number.</li>
           <li>No passwords.</li>
@@ -114,51 +113,51 @@
         </ul>
         <p><strong>Optional Account Linking:</strong> To safeguard your groups and balances against device loss or replacement, you may optionally link your account via <em>Google Sign-In</em> from the Settings screen. When linked:</p>
         <ul>
-          <li>Your existing anonymous UID is preserved—requiring zero data migrations.</li>
+          <li>Linking Google to the current guest account keeps its UID. Signing in to another account can change the UID.</li>
           <li>Firebase Authentication securely manages the authentication token.</li>
-          <li>Denk never receives, processes, or stores your Google credentials.</li>
+          <li>Denk does not receive your Google password.</li>
         </ul>
 
         <h2>4. What We Do NOT Collect</h2>
-        <p>To ensure full compliance with Google Play Data Safety policies, we explicitly declare:</p>
         <ul>
           <li><strong>No Advertising:</strong> Denk contains zero advertisements, zero advertising SDKs, and does not collect or transmit Google Advertising ID (GAID).</li>
-          <li><strong>No Third-Party Analytics / Trackers:</strong> We do not integrate third-party marketing or tracking SDKs (no Facebook Pixel, no cross-app behavioral tracking).</li>
-          <li><strong>No Contact Book Access:</strong> We never request access to your device contacts or phonebook. Group members join exclusively through voluntary invite codes.</li>
+          <li><strong>No Marketing Trackers:</strong> We do not integrate third-party marketing or tracking SDKs (no Facebook Pixel, no cross-app behavioral tracking).</li>
+          <li>Denk does not request access to your contacts.</li>
           <li><strong>No Location Data:</strong> We never access fine or coarse GPS device location.</li>
-          <li><strong>No Camera Permission in Background / No Microphone:</strong> Denk requests no microphone permission and does not access your camera directly in the background. Optional receipt scanning and QR code joining delegate to Android's system camera/document scanner and photo picker.</li>
+          <li><strong>No Camera Permission in Background / No Microphone:</strong> Denk requests no microphone permission and does not access your camera directly in the background. Denk uses Google Code Scanner for QR codes and the document scanner, camera app or photo picker for receipts.</li>
         </ul>
 
         <h2>5. Supported Currencies and Languages</h2>
         <p>Denk is built for international groups and travelers:</p>
         <ul>
-          <li><strong>Currencies:</strong> Turkish Lira (TRY &lrm;₺), US Dollar (USD $), Euro (EUR €), British Pound (GBP £), Japanese Yen (JPY ¥), Canadian Dollar (CAD), Australian Dollar (AUD), Swiss Franc (CHF), and other global currencies.</li>
+          <li><strong>Currencies:</strong> Turkish Lira (TRY &lrm;₺), US Dollar (USD $), Euro (EUR €), British Pound (GBP £), Japanese Yen (JPY ¥), Canadian Dollar (CAD), Australian Dollar (AUD), and Swiss Franc (CHF).</li>
           <li><strong>Locales:</strong> Native localization in English (EN), Turkish (TR), Spanish (ES), French (FR), and Italian (IT).</li>
         </ul>
 
         <h2>6. Security, Processing and Infrastructure</h2>
-        <p>Denk relies on enterprise-grade cloud security provided by Google Cloud Platform / Firebase:</p>
+        <p>Google processes data for Denk through the following services. Network requests also expose your IP address to the service receiving them.</p>
         <ul>
           <li><strong>Encryption in Transit:</strong> All communications between the app and our database use industry-standard transport encryption.</li>
           <li><strong>Encryption at Rest:</strong> Cloud Firestore documents are encrypted at rest using secure, industry-standard protocols.</li>
-          <li><strong>App Check Protection:</strong> API traffic is attested using Firebase App Check (Google Play Integrity on Android) to protect against unauthorized bots and scrapers.</li>
-          <li><strong>Receipt Scanning &amp; Optional Cloud AI:</strong> Optional receipt scanning and QR joining use Android's system camera/document scanner and photo picker. Saved receipt photos are stored locally on-device and processed on-device via Google ML Kit OCR. Optional cloud receipt repair (Google Gemini via Firebase AI Logic) runs only after your explicit per-photo confirmation, and receipt images are never stored on Denk servers.</li>
-          <li><strong>Crash Diagnostics (Firebase Crashlytics):</strong> In release builds, anonymous crash logs, device/OS metadata, and an installation UUID are collected via Firebase Crashlytics strictly for app stability and crash diagnosis—never for advertising or behavioral tracking.</li>
+          <li>Release builds use Firebase App Check with Play Integrity to assess app and device integrity. Google ML Kit processes scans locally and sends usage and performance metrics to Google. The website saves language in browser storage and loads Google Fonts, exposing IP and browser details to Google.</li>
+          <li>Receipt images, merchant and item details, preferences and widget balances can be stored locally until cleared. Saving a group expense shares its fields with members. Only if you confirm cloud correction for that photo does Denk send the image and instructions to Google Gemini via Firebase AI Logic. Avoid personal or sensitive details. Depending on billing and region, Google may retain requests for abuse prevention or use inputs and outputs for product improvement with human review. <a href="https://ai.google.dev/gemini-api/terms">Gemini API</a></li>
+          <li>In release builds Firebase Crashlytics collects crashes and reported nonfatal errors, stack traces, device, OS and app details and installation identifiers to diagnose faults. Google begins deleting traces and associated identifiers after 90 days. Firebase Auth keeps logged IP addresses for a few weeks. <a href="https://firebase.google.com/support/privacy">Firebase</a></li>
         </ul>
 
-        <h2>7. Account Deletion, Ownership Transfer &amp; Anonymization</h2>
-        <p>You have control over your data and can delete your account at any time:</p>
-        <h3>In-App Deletion (Immediate)</h3>
-        <p>Go to <strong>Settings &rarr; Privacy &amp; Data &rarr; Delete Account</strong>. When you confirm deletion:</p>
+        <h2>7. Retention and account deletion</h2>
+        <p>We keep active profiles while the account exists and group records until removed or the group is deleted. Deleting the app alone does not delete these records.</p>
+        <h3>In the app</h3>
+        <p>Open <strong>Settings</strong>, scroll down to <strong>Delete Account</strong> and confirm. You may need to sign in again. Check for confirmation that deletion succeeded.</p>
         <ol>
-          <li><strong>Sole-Owned Groups:</strong> If you are the creator and sole member of a group, the group, its expenses, settlements, and invite codes are permanently deleted.</li>
+          <li>Denk requests deletion of groups you own as their only remaining member, including their expenses and settlements.</li>
           <li><strong>Multi-Member Groups &amp; Ownership Transfer:</strong> If you own a group with other active members, you are guided to transfer ownership to another member before deletion.</li>
-          <li><strong>Anonymization of Financial History:</strong> In shared groups where you participated, your member profile is anonymized: your display name is replaced with <code>"Deleted User"</code> and a departure timestamp is recorded. Financial totals in shared groups remain anonymized so group math and ledgers stay intact.</li>
-          <li><strong>User Profile Anonymization &amp; Data Purge:</strong> Your <code>users/{uid}</code> profile PII (display name) is stripped and replaced with an anonymized tombstone (<code>"Deleted User"</code>, <code>status: "deleted"</code>), while your <code>user_groups</code> and <code>join_requests</code> subcollections, locally stored receipt photos, and Firebase Authentication credentials are permanently deleted.</li>
+          <li>In shared groups you leave, your membership name changes to “Deleted User”. Shared balances, expenses and settlements can still contain IDs, amounts and identifying text such as notes. These records are not fully anonymous.</li>
+          <li>Denk removes personal group indexes and join requests, marks the existing profile as deleted under your UID (Deleted User, status and timestamps), and deletes the Firebase Auth account. Language and currency preferences may remain. The marker can persist to identify deleted profiles. This does not delete your Google account.</li>
         </ol>
 
         <h3>Web Deletion Request (External)</h3>
-        <p>If you uninstalled Denk or no longer have access to your mobile device, you can submit an account deletion request via our public <a href="delete-account.html">Web Account Deletion Portal</a> or by emailing <a href="mailto:denk@omerfarukay.com">denk@omerfarukay.com</a>. We process verified web deletion requests within 30 days pursuant to Google Play Data Safety policies and GDPR regulations.</p>
+        <p>Use the <a href="/delete-account">deletion form</a> with your linked Google account and follow the email verification instructions. Firestore stores the UID, email, account type, optional reason, date and status for manual review. We aim to process verified requests within 30 days. Request records have no automatic expiry in Denk. For guest accounts, delete in the app or contact us below. Without access we may be unable to verify ownership.</p>
+        <p>The app tries to clear its own receipt archive, widget summary and caches on this device during in-app deletion. A web request cannot erase local files. Clear app storage on each device and remove original photos or exports separately.</p>
 
         <h2>8. Legal Disclaimer &amp; Developer Protection</h2>
         <p>Denk is provided by the Developer on an "AS IS" and "AS AVAILABLE" basis without warranty of any kind. Denk is an informational ledger calculation utility and is not a financial, accounting, or tax advisory service. The Developer assumes no liability for disputes arising from erroneous user-entered figures or peer settlements.</p>
@@ -181,20 +180,19 @@
       <section class="hero">
         <span class="badge">Yasal &amp; Gizlilik</span>
         <h1 class="hero-title">Gizlilik Politikası</h1>
-        <p class="hero-meta">Yürürlük Tarihi: 2 Ekim 2026 &bull; Uygulama: Denk (Android) &bull; Geliştirici: Ömer Faruk Ay</p>
+        <p class="hero-meta">Son güncelleme 20 Aralık 2026 &bull; Uygulama: Denk (Android) &bull; Geliştirici: Ömer Faruk Ay</p>
       </section>
 
       <article class="content-card prose">
         <div class="callout callout-success">
-          <strong>Tasarım İtibarıyla Gizlilik:</strong> Denk, veri minimizasyonu ilkesiyle inşa edilmiştir. Uygulamayı kullanmak için e-posta, telefon numarası veya gerçek isim gerekmez. Reklam yayınlamaz, kişisel verileri satmaz veya GPS konumunuzu takip etmeyiz.
+          <strong>Tasarım İtibarıyla Gizlilik:</strong> Denk, işlediği verileri en aza indirmeyi amaçlar. Uygulamayı kullanmak için e-posta, telefon numarası veya gerçek isim gerekmez. Reklam göstermeyiz, kişisel verilerinizi satmayız ve GPS konumunuzu izlemeyiz.
         </div>
 
         <h2>1. Genel Bakış ve Temel Felsefe</h2>
         <p>Denk ("biz", "uygulama"), bağımsız geliştirici Ömer Faruk Ay ("Geliştirici") tarafından geliştirilen ve işletilen bir harcama paylaşımı ve bakiye hesaplama aracıdır. Bu Gizlilik Politikası, Denk mobil uygulamasını ve ilişkili web hizmetlerini kullandığınızda verilerinizin nasıl işlendiğini, saklandığını ve korunduğunu açıklar.</p>
-        <p>Temel ilkemiz veri minimizasyonudur: <strong>Yalnızca ortak grup bakiyelerini hatasız ve güvenli bir şekilde hesaplamak için gereken en asgari teknik veriyi işleriz.</strong></p>
 
         <h2>2. İşlenen ve Saklanan Veriler</h2>
-        <p>Denk verileri Google Cloud Firestore üzerinde güvenli sunucu güvenlik kurallarıyla saklar:</p>
+        <p>Oturum açmak için Google Firebase Authentication, profil ve grup kayıtları için Cloud Firestore kullanırız. Firestore kuralları erişimi sınırlar. Profilde dil, para birimi, hesap durumu ve işlem tarihleri de saklanabilir.</p>
 
         <div class="table-wrapper">
           <table>
@@ -208,92 +206,92 @@
             <tbody>
               <tr>
                 <td><strong>Kullanıcı Kimliği (UID)</strong></td>
-                <td>Rastgele anonim metin veya bağlı sağlayıcı UID'si</td>
+                <td>Misafir hesapları dahil her hesaba atanan Firebase kimliği</td>
                 <td>Gerçek kimliğinizi talep etmeksizin istekleri doğrulamak ve harcamaları ilişkilendirmek için kullanılır.</td>
               </tr>
               <tr>
                 <td><strong>Görünen İsim</strong></td>
-                <td>Kullanıcının seçtiği takma ad (örn. "Alex", "Ömer")</td>
+                <td>Takma ad veya önerilen profil adı</td>
                 <td>Harcamayı kimin yaptığını veya kimlerin dahil olduğunu grup üyelerinin görebilmesi için kullanılır. İstenildiği an değiştirilebilir.</td>
               </tr>
               <tr>
                 <td><strong>Hesap Bağlama (İsteğe Bağlı)</strong></td>
-                <td>Google kimlik doğrulama belirteci</td>
-                <td>Cihaz değiştiğinde grupları geri yükleyebilmek için isteğe bağlı sunulur. Şifreler asla Denk tarafından görülmez veya tutulmaz.</td>
+                <td>Google kimlik belirteci, varsa e-posta adresi ve profil adı</td>
+                <td>Denk, farklı cihazlardan giriş için belirteci Firebase Authentication’a iletir. Profil adınız veya e-posta adresinizin @ öncesindeki kısmı görünen adınız olabilir. Bir gruba katılmadan önce bu adı kontrol edin.</td>
               </tr>
               <tr>
                 <td><strong>Grup Bilgileri</strong></td>
-                <td>Grup başlığı, açıklama, varsayılan para birimi, davet kodu</td>
-                <td>Ortak harcamaları organize etmek için kullanılır. Davet kodları (örn. <code>DNK-XXXXXX</code>) gönüllü katılım sağlar.</td>
+                <td>Grup adı, açıklama, para birimi, davet kodu, üyeler, misafir adları, roller ve katılım talepleri</td>
+                <td>Üyeler grup kayıtlarını görür. Yöneticiler katılım taleplerini inceler. Kodu bilen ve oturum açmış kullanıcılar davet bilgilerini görebilir.</td>
               </tr>
               <tr>
                 <td><strong>Harcama Kayıtları</strong></td>
-                <td>Tamsayı alt birim tutarlar, kategori, notlar, ödeyenler, bölüşüm oranları, tarih</td>
-                <td>Net bakiyeleri hesaplamak için kullanılır. Yuvarlama hatası olmaması için tutarlar kuruş/sent cinsinden tamsayı olarak tutulur.</td>
+                <td>Başlık, kaydı oluşturan kişi, para birimi, alt birim cinsinden tutarlar, kategori, notlar, ödeyenler, katılımcılar, paylar ve tarihler</td>
+                <td>Üyeler bu kayıtları görür ve bakiyeler bu bilgilerle hesaplanır. Dışa aktardığınız raporu paylaşırsanız alıcı ayrı bir kopya edinir.</td>
               </tr>
               <tr>
-                <td><strong>Borç Takas Kayıtları (Settlement)</strong></td>
-                <td>Ödeyen UID, alan UID, tutar, tamamlanma zamanı</td>
-                <td>İki üye arasındaki borç kapatma mutabakatını doğrulayan değiştirilemez muhasebe kayıtlarıdır.</td>
+                <td><strong>Borç kapatma kayıtları</strong></td>
+                <td>Ödeyen ve alıcının kimlikleri ve adları, tutar, para birimi, tarih, kaydı oluşturan kişi ve notlar</td>
+                <td>Üyeler bakiyeleri güncellemek için borç kapatma kaydı ekleyebilir veya işlemi geri alabilir. Denk para transferi yapmaz.</td>
               </tr>
             </tbody>
           </table>
         </div>
 
         <h2>3. Kimlik Doğrulama: Anonim Başlangıç &amp; İsteğe Bağlı Hesap Bağlama</h2>
-        <p>Denk'i ilk açtığınızda hesabınız <strong>Firebase Anonim Kimlik Doğrulama</strong> ile oluşturulur. Bu işlem cihazınıza rastgele bir Kullanıcı Kimliği (UID) atar ve sizden şunları ASLA istemez:</p>
+        <p>Firebase Anonim Kimlik Doğrulama, misafir hesabınıza kalıcı bir kullanıcı kimliği (UID) atar. Misafir olarak başlamak için aşağıdaki bilgiler gerekmez.</p>
         <ul>
-          <li>E-posta adresi veya telefon numarası yok.</li>
-          <li>Şifre yok.</li>
-          <li>Sosyal medya profil erişim izinleri yok.</li>
+          <li>E-posta adresi veya telefon numarası</li>
+          <li>Şifre</li>
+          <li>Sosyal medya profiline erişim izni</li>
         </ul>
         <p><strong>İsteğe Bağlı Hesap Kurtarma:</strong> Telefonunuzu değiştirmeniz veya kaybetmeniz durumunda gruplarınızı kaybetmemek için Ayarlar ekranından <em>Google ile Bağla</em> seçeneğini kullanabilirsiniz. Bu yapıldığında:</p>
         <ul>
-          <li>Mevcut anonim UID'niz korunur; hiçbir veri taşıma gerekmez.</li>
-          <li>Oturum belirteci doğrudan Firebase Auth güvencesindedir.</li>
+          <li>Mevcut misafir hesabınıza Google hesabınızı bağladığınızda UID korunur. Başka bir hesapla oturum açarsanız UID değişebilir.</li>
+          <li>Oturum belirtecini Firebase Authentication yönetir.</li>
           <li>Denk, Google şifrelerinizi asla görmez veya kaydetmez.</li>
         </ul>
 
         <h2>4. Asla Toplamadığımız Veriler</h2>
-        <p>Google Play Veri Güvenliği kuralları uyarınca açıkça beyan ederiz:</p>
         <ul>
           <li><strong>Reklam Yok:</strong> Denk içinde reklam veya reklam SDK'sı bulunmaz; Google Reklam Kimliği (GAID) toplanmaz ve iletilmez.</li>
-          <li><strong>Üçüncü Taraf İzleyici Yok:</strong> Pazarlama veya davranış takip SDK'ları (Facebook Pixel, analitik izleyiciler vb.) entegre edilmemiştir.</li>
-          <li><strong>Rehber Erişimi Yok:</strong> Telefon rehberinize asla erişilmez. Grup üyeleri yalnızca gönüllü davet kodlarıyla katılır.</li>
+          <li><strong>Pazarlama Amaçlı Takip Yok:</strong> Pazarlama veya davranış takip SDK'ları (Facebook Pixel, analitik izleyiciler vb.) entegre edilmemiştir.</li>
+          <li>Denk telefon rehberinize erişim izni istemez.</li>
           <li><strong>Konum / GPS Erişimi Yok:</strong> Hassas veya yaklaşık GPS konumu asla istenmez.</li>
-          <li><strong>Arka Planda Kamera / Mikrofon Erişimi Yok:</strong> Denk mikrofon izni talep etmez ve kameranıza arka planda doğrudan erişmez. İsteğe bağlı fiş tarama ve QR kod ile katılım işlemleri Android'in sistem kamerası/belge tarayıcısı ve fotoğraf seçicisine devredilir.</li>
+          <li><strong>Arka Planda Kamera / Mikrofon Erişimi Yok:</strong> Denk mikrofon izni talep etmez ve kameranıza arka planda doğrudan erişmez. QR kodlar için Google Kod Tarayıcı, fişler için belge tarayıcı, kamera uygulaması veya fotoğraf seçici kullanılır.</li>
         </ul>
 
         <h2>5. Desteklenen Para Birimleri ve Diller</h2>
         <p>Denk uluslararası gruplar ve seyahatler için tasarlanmıştır:</p>
         <ul>
-          <li><strong>Para Birimleri:</strong> Türk Lirası (TRY &lrm;₺), ABD Doları (USD $), Euro (EUR €), İngiliz Sterlini (GBP £), Japon Yeni (JPY ¥), Kanada Doları (CAD), Avustralya Doları (AUD), İsviçre Frangı (CHF) ve diğer birimler.</li>
+          <li><strong>Para Birimleri:</strong> Türk Lirası (TRY &lrm;₺), ABD Doları (USD $), Euro (EUR €), İngiliz Sterlini (GBP £), Japon Yeni (JPY ¥), Kanada Doları (CAD), Avustralya Doları (AUD) ve İsviçre Frangı (CHF).</li>
           <li><strong>Diller:</strong> İngilizce (EN), Türkçe (TR), İspanyolca (ES), Fransızca (FR) ve İtalyanca (IT) dillerinde tam arayüz desteği.</li>
         </ul>
 
         <h2>6. Güvenlik, İşleme ve Altyapı</h2>
-        <p>Denk, Google Cloud Platform / Firebase kurumsal bulut güvenliğini kullanır:</p>
+        <p>Google, aşağıdaki hizmetler aracılığıyla Denk için veri işler. Ağ bağlantısı kurduğunuz hizmet IP adresinizi de görür.</p>
         <ul>
-          <li><strong>Aktarımda Şifreleme:</strong> Tüm ağ trafiği endüstri standardı aktarım şifrelemesi ile korunur.</li>
+          <li><strong>Aktarım sırasında şifreleme</strong> — Uygulama ile Firestore arasındaki veriler şifreli bağlantı üzerinden iletilir.</li>
           <li><strong>Durağan Veri Şifreleme:</strong> Cloud Firestore belgeleri güvenli, endüstri standardı protokollerle şifrelenir.</li>
-          <li><strong>App Check Koruması:</strong> API trafiği Firebase App Check (Android'de Play Integrity) ile kötü amaçlı botlara karşı korunur.</li>
-          <li><strong>Fiş Tarama ve İsteğe Bağlı Bulut Yapay Zekâ:</strong> İsteğe bağlı fiş tarama ve QR katılım işlemleri Android'in sistem kamerası/belge tarayıcısı ve fotoğraf seçicisi aracılığıyla yapılır. Kaydedilen fiş fotoğrafları cihaz içinde yerel olarak saklanır ve Google ML Kit OCR ile işlenir. İsteğe bağlı bulut fiş onarımı (Firebase AI Logic üzerinden Google Gemini) yalnızca fotoğraf bazında açık onayınızla çalışır ve fiş görselleri Denk sunucularında saklanmaz.</li>
-          <li><strong>Çökme Teşhisi (Firebase Crashlytics):</strong> Yayın (release) sürümlerinde yalnızca uygulama kararlılığı ve çökme teşhisi amacıyla Firebase Crashlytics üzerinden anonim çökme günlükleri, cihaz/işletim sistemi meta verileri ve bir kurulum UUID'si toplanır; asla reklam veya davranışsal takip için kullanılmaz.</li>
+          <li>Yayın sürümünde Firebase App Check ve Play Integrity, uygulama ve cihaz bütünlüğünü denetlemeye yardımcı olur. Google ML Kit taramaları cihazda işler, kullanım ve performans ölçümlerini Google’a gönderir. Web sitesi dil tercihini tarayıcıda saklar. Google Fonts yüklenirken Google IP adresini ve tarayıcı bilgilerini alır.</li>
+          <li>Fiş görselleri, mağaza ve ürün bilgileri, tercihler ve widget bakiyeleri temizlenene kadar cihazda saklanabilir. Grup harcaması kaydedildiğinde harcama alanlarını üyeler görür. Yalnızca o fotoğraf için bulutta düzeltmeyi onaylarsanız Denk görseli ve işlem talimatını Firebase AI Logic üzerinden Google Gemini’ye gönderir. Kişisel veya hassas bilgi içeren fişleri göndermeyin. Google, hizmet planına ve bölgeye göre istekleri kötüye kullanımı önlemek için saklayabilir veya girdileri ve yanıtları insan incelemesiyle ürünlerini geliştirmek için kullanabilir. <a href="https://ai.google.dev/gemini-api/terms">Gemini API</a></li>
+          <li>Yayın sürümünde Firebase Crashlytics, sorunları teşhis etmek için çökmeleri, bildirilen diğer hataları, hata izlerini, cihaz, işletim sistemi ve uygulama bilgilerini ve kurulum kimliklerini toplar. Google hata izlerini ve ilişkili kimlikleri 90 gün sonra silmeye başlar. Firebase Auth kaydettiği IP adreslerini birkaç hafta saklar. <a href="https://firebase.google.com/support/privacy">Firebase</a></li>
         </ul>
 
-        <h2>7. Hesap Silme, Sahiplik Devri ve Anonimleştirme</h2>
-        <p>Verileriniz üzerinde kontrol sahibisiniz ve hesabınızı dilediğiniz an silebilirsiniz:</p>
-        <h3>Uygulama İçi Silme (Anında)</h3>
-        <p><strong>Ayarlar &rarr; Gizlilik ve Veri &rarr; Hesabı Sil</strong> adımlarını takip edin. Onayladığınızda:</p>
+        <h2>7. Verilerin saklanması ve hesap silme</h2>
+        <p>Aktif profili hesap açık kaldığı sürece, grup kayıtlarını ise ilgili kayıt veya grup silinene kadar saklarız. Uygulamayı kaldırmak bu kayıtları silmez.</p>
+        <h3>Uygulama içinden silme</h3>
+        <p><strong>Ayarlar</strong> ekranının altındaki <strong>Hesabı Sil</strong> seçeneğine dokunun ve işlemi onaylayın. Yeniden oturum açmanız gerekebilir. İşlemin başarıyla tamamlandığını kontrol edin.</p>
         <ol>
-          <li><strong>Tek Üyeli Gruplar:</strong> Tek üyesi olduğunuz gruplar, tüm harcamaları, mutabakatları ve davet kodlarıyla birlikte kalıcı olarak silinir.</li>
+          <li>Denk, sahibi ve kalan tek üyesi olduğunuz grupları harcama ve borç kapatma kayıtlarıyla birlikte silmeye çalışır.</li>
           <li><strong>Çok Üyeli Gruplarda Sahiplik Devri:</strong> Başka üyeleri olan bir grubun sahibiyseniz, silme işleminden önce sahipliği bir arkadaşınıza devretmeniz istenir.</li>
-          <li><strong>Finansal Geçmişin Anonimleştirilmesi:</strong> Bulunduğunuz ortak gruplarda üye kaydınız anonimleştirilir; görünen adınız <code>"Deleted User"</code> (Silinmiş Kullanıcı) olarak değiştirilir ve ayrılma tarihi işlenir. Grup hesaplarının matematiksel doğruluğunun korunması için ortak gruplardaki finansal toplamlar anonim olarak saklanır.</li>
-          <li><strong>Kullanıcı Profilinin Anonimleştirilmesi ve Veri Temizliği:</strong> <code>users/{uid}</code> profilinizdeki kişisel veriler (görünen ad) temizlenerek anonim bir kayıt (<code>"Deleted User"</code>, <code>status: "deleted"</code>) ile değiştirilir; <code>user_groups</code>, <code>join_requests</code> alt koleksiyonları, cihazdaki yerel fiş fotoğrafları ve Firebase Auth kimliğiniz kalıcı olarak silinir.</li>
+          <li>Ayrıldığınız ortak gruplarda üye adınız “Deleted User” olarak değiştirilir. Bakiyelerin korunması için ortak harcamalar ve borç kapatma kayıtları kalabilir. Kullanıcı kimlikleri, tutarlar ve notlar sizi tanımaya imkân verebilir.</li>
+          <li>Denk kişisel grup dizinlerinizi ve katılım taleplerinizi kaldırır. Mevcut profilinizde UID altında “Deleted User”, silinme durumu ve tarih bilgilerini içeren bir kayıt bırakır. Dil ve para birimi tercihleriniz de kalabilir. Bu kayıt silinmiş hesapları ayırt etmek için kalabilir. Firebase Auth hesabınız silinir. Google hesabınız etkilenmez.</li>
         </ol>
 
-        <h3>Web Üzerinden Silme Talebi (Harici)</h3>
-        <p>Uygulamayı sildiyseniz veya cihazınıza erişiminiz yoksa, genel <a href="delete-account.html">Web Hesap Silme Portalı</a> üzerinden veya <a href="mailto:denk@omerfarukay.com">denk@omerfarukay.com</a> adresine e-posta göndererek hesap silme talebi iletebilirsiniz. Doğrulanan talepler en geç 30 gün içinde tamamlanır.</p>
+        <h3>Web üzerinden silme talebi</h3>
+        <p>Bağlı Google hesabınızla <a href="/delete-account">silme formunu</a> doldurun ve e-posta doğrulama adımlarını izleyin. Manuel inceleme için UID, e-posta, hesap türü, isteğe bağlı gerekçe, tarih ve durum Firestore’a kaydedilir. Doğrulanmış talepleri 30 gün içinde sonuçlandırmayı hedefliyoruz. Denk bu kayıtları belirli bir süre sonunda otomatik olarak silmez. Misafir hesabınızı uygulamadan silin veya aşağıdaki adresten bize ulaşın. Hesaba erişiminiz yoksa sahipliğinizi doğrulayamayabiliriz.</p>
+        <p>Uygulama içinden silme sırasında Denk bu cihazdaki kendi fiş arşivini, widget özetini ve önbellekleri temizlemeye çalışır. Web talebi yerel dosyaları silemez. Her cihazda uygulama verilerini temizleyin. Orijinal fotoğrafları ve dışa aktarılan dosyaları ayrıca silin.</p>
 
         <h2>8. Hukuki Sorumluluk Sınırı &amp; Geliştirici Güvencesi</h2>
         <p>Denk, Geliştirici tarafından "olduğu gibi" (AS IS) ve "mevcut olduğu şekilde" (AS AVAILABLE) sağlanmaktadır. Denk bir finans, muhasebe veya vergi danışmanlığı hizmeti değildir. Kullanıcıların girdiği hatalı tutarlardan veya aralarındaki harcama anlaşmazlıklarından Geliştirici sorumlu tutulamaz.</p>
@@ -316,7 +314,7 @@
       <section class="hero">
         <span class="badge">Legal y Privacidad</span>
         <h1 class="hero-title">Política de Privacidad</h1>
-        <p class="hero-meta">Fecha de entrada en vigor: 2 de octubre de 2026 &bull; Aplicación: Denk (Android) &bull; Desarrollador: Ömer Faruk Ay</p>
+        <p class="hero-meta">Actualizada el 20 de diciembre de 2026 &bull; Aplicación: Denk (Android) &bull; Desarrollador: Ömer Faruk Ay</p>
       </section>
 
       <article class="content-card prose">
@@ -328,14 +326,15 @@
         <p>Denk ("nosotros", "la Aplicación") es una herramienta de registro de gastos compartidos y cálculo de saldos desarrollada por el desarrollador independiente Ömer Faruk Ay ("Desarrollador"). Solo recopilamos los datos técnicos mínimos necesarios para calcular balances con precisión y seguridad.</p>
 
         <h2>2. Datos que Procesamos y Seguridad</h2>
-        <p>Almacenamos datos en Cloud Firestore de Google con reglas estrictas:</p>
+        <p>Usamos Firebase Authentication y Cloud Firestore de Google con cifrado en tránsito y reglas de acceso.</p>
         <ul>
-          <li><strong>Identificador de Usuario (UID):</strong> Cadena anónima generada por Firebase Auth.</li>
+          <li>El UID identifica la cuenta, incluso como invitado. El perfil incluye apodo, idioma, moneda y fechas.</li>
           <li><strong>Nombre visible:</strong> Apodo elegido por el usuario (editable en cualquier momento).</li>
-          <li><strong>Vinculación opcional:</strong> Respaldo voluntario mediante cuenta de Google.</li>
-          <li><strong>Grupos y Gastos:</strong> Títulos, importes monetarios enteros (céntimos), categorías y repartos entre miembros.</li>
-          <li><strong>Escaneo de recibos e IA opcional:</strong> El escaneo opcional de recibos y códigos QR delega en la cámara/escáner de documentos y el selector de fotos del sistema Android. Las fotos guardadas se almacenan localmente en el dispositivo y se procesan con Google ML Kit OCR. La reparación opcional en la nube (Google Gemini mediante Firebase AI Logic) solo se ejecuta tras su confirmación explícita por foto y las imágenes nunca se almacenan en nuestros servidores.</li>
-          <li><strong>Diagnóstico de fallos (Firebase Crashlytics):</strong> En las compilaciones de producción (release), se recopilan registros de fallos anónimos, metadatos del dispositivo/SO y un UUID de instalación mediante Firebase Crashlytics estrictamente para estabilidad de la app y diagnóstico de errores; nunca para publicidad ni seguimiento conductual.</li>
+          <li>Para acceder desde otros dispositivos, Denk puede pasar el token de Google a Firebase Auth y leer su correo y nombre. El nombre o prefijo del correo puede ser visible en el grupo. No recibimos su contraseña.</li>
+          <li>Los miembros ven nombres, invitados, gastos, notas, importes, fechas, pagadores, repartos y liquidaciones para calcular saldos. Los administradores revisan solicitudes. El código permite consultar la invitación con sesión iniciada. Los informes compartidos generan copias externas.</li>
+          <li>Firebase App Check y Play Integrity ayudan a verificar la app y el dispositivo. ML Kit procesa los escaneos localmente y envía métricas de uso y rendimiento a Google. La web guarda el idioma en el navegador y al cargar Google Fonts transmite a Google datos del navegador y la IP.</li>
+          <li>Fotos de recibos, comercios, artículos, preferencias y saldos del widget pueden permanecer en el dispositivo hasta su borrado. El grupo ve el gasto guardado. Solo al confirmar la corrección de esa foto enviamos imagen e instrucciones a Google Gemini mediante Firebase AI Logic. Evite datos personales o sensibles. Según el plan y la región, Google puede conservar solicitudes para prevenir abusos o utilizar entradas y respuestas para mejorar productos con revisión humana. <a href="https://ai.google.dev/gemini-api/terms">Gemini API</a></li>
+          <li>Para diagnosticar fallos en producción, Firebase Crashlytics recopila cierres inesperados, errores no fatales notificados, trazas, datos del dispositivo, sistema y app e identificadores de instalación. Google empieza a borrar trazas e identificadores asociados tras 90 días. Firebase Auth guarda las IP registradas unas semanas. <a href="https://firebase.google.com/support/privacy">Firebase</a></li>
         </ul>
 
         <h2>3. Lo que NO Recopilamos</h2>
@@ -344,11 +343,13 @@
           <li>Sin rastreadores ni SDK de marketing de terceros.</li>
           <li>Sin acceso a la agenda de contactos del dispositivo.</li>
           <li>Sin acceso a la ubicación GPS.</li>
-          <li><strong>Sin permiso de micrófono ni cámara en segundo plano:</strong> Denk no solicita permiso de micrófono ni accede directamente a la cámara en segundo plano. El escaneo opcional de recibos y códigos QR usa la cámara/escáner del sistema Android y el selector de fotos.</li>
+          <li><strong>Sin permiso de micrófono ni cámara en segundo plano:</strong> Denk no solicita permiso de micrófono ni accede directamente a la cámara en segundo plano. Denk utiliza Google Code Scanner para los QR y el escáner de documentos, la cámara o el selector de fotos para recibos.</li>
         </ul>
 
-        <h2>4. Eliminación de Cuenta y Anonimización</h2>
-        <p>Puede eliminar su cuenta en cualquier momento desde <strong>Ajustes &rarr; Privacidad y Datos &rarr; Eliminar Cuenta</strong> o a través del <a href="delete-account.html">Portal Web de Eliminación</a>. Al eliminarla, los datos personales de su perfil <code>users/{uid}</code> (nombre visible) se eliminan y se reemplazan por un registro anonimizado (<code>"Deleted User"</code>, <code>status: "deleted"</code>), mientras que <code>user_groups</code>, <code>join_requests</code>, los recibos locales y sus credenciales de Firebase Auth se eliminan definitivamente. Los totales financieros en grupos compartidos permanecen anonimizados para mantener exactos los balances del grupo.</p>
+        <h2>4. Conservación y eliminación</h2>
+        <p>En Ajustes, seleccione Eliminar Cuenta. Puede necesitar autenticarse de nuevo y transferir grupos compartidos. Se eliminan los grupos propios sin otros miembros, índices personales, solicitudes de acceso y cuenta Firebase Auth. Conservamos el perfil mientras la cuenta esté activa. Al eliminarla, el nombre cambia a “Deleted User” y pueden quedar UID, estado, fechas y preferencias. Los registros compartidos, incluidos identificadores y notas que podrían identificarle, permanecen para mantener saldos hasta borrar el registro o grupo.</p>
+        <p>Abra el <a href="/delete-account">formulario</a> con la cuenta de Google vinculada y siga los pasos de verificación por correo. Para revisar la solicitud guardamos en Firestore el UID, correo, tipo de cuenta, motivo opcional, fecha y estado, sin caducidad automática en Denk. Nuestro objetivo es tramitar las solicitudes verificadas en 30 días. Para cuentas de invitado use la app o contáctenos. Sin acceso quizá no podamos verificar la titularidad.</p>
+        <p>Al eliminar la cuenta en la app, Denk intenta borrar su archivo de recibos, el resumen del widget y la caché de ese dispositivo. La web no borra archivos locales. Borre los datos de la app en cada dispositivo y elimine las fotos originales y los archivos exportados por separado.</p>
 
         <h2>5. Contacto</h2>
         <p>
@@ -363,7 +364,7 @@
       <section class="hero">
         <span class="badge">Mentions Légales &amp; Confidentialité</span>
         <h1 class="hero-title">Politique de Confidentialité</h1>
-        <p class="hero-meta">Date d'effet : 2 octobre 2026 &bull; Application : Denk (Android) &bull; Développeur : Ömer Faruk Ay</p>
+        <p class="hero-meta">Mise à jour le 20 décembre 2026 &bull; Application : Denk (Android) &bull; Développeur : Ömer Faruk Ay</p>
       </section>
 
       <article class="content-card prose">
@@ -376,12 +377,13 @@
 
         <h2>2. Données traitées et sécurité</h2>
         <ul>
-          <li><strong>Identifiant utilisateur (UID) :</strong> Clé anonyme Firebase sans identité réelle requise.</li>
+          <li>Firebase Authentication identifie chaque compte, même invité, par UID. Cloud Firestore conserve pseudo, langue, devise, dates et groupes avec chiffrement en transit et règles d’accès.</li>
           <li><strong>Nom affiché :</strong> Pseudo librement choisi par l'utilisateur.</li>
-          <li><strong>Liaison optionnelle :</strong> Connexion avec Google pour sauvegarder vos groupes sur un nouvel appareil.</li>
-          <li><strong>Numérisation de reçus et IA optionnelle :</strong> La numérisation optionnelle de reçus et de codes QR délègue à l'appareil photo/scanner de documents système d'Android et au sélecteur de photos. Les photos enregistrées sont stockées localement sur l'appareil et traitées via Google ML Kit OCR. La correction optionnelle par IA (Google Gemini via Firebase AI Logic) ne s'exécute qu'après votre confirmation explicite par photo et aucune image n'est conservée sur nos serveurs.</li>
-          <li><strong>Diagnostic de plantage (Firebase Crashlytics) :</strong> Dans les versions de production (release), des journaux de plantage anonymes, des métadonnées d'appareil/OS et un UUID d'installation sont collectés via Firebase Crashlytics strictement pour la stabilité de l'application et le diagnostic des erreurs — jamais pour la publicité ni le suivi comportemental.</li>
-          <li><strong>Dépenses et Soldes :</strong> Montants entiers (centimes), catégories, payeurs et répartitions.</li>
+          <li>Pour retrouver votre compte, Denk peut transmettre le jeton Google à Firebase Auth et lire votre e-mail et votre nom. Le nom ou le début de l’adresse peut être visible dans le groupe. Nous ne recevons pas votre mot de passe.</li>
+          <li>Firebase App Check et Play Integrity vérifient l’intégrité de l’application et de l’appareil. ML Kit traite les scans localement et transmet des mesures d’utilisation et de performance à Google. Le site mémorise la langue dans le navigateur. Google Fonts reçoit l’IP et des informations sur le navigateur.</li>
+          <li>Photos de reçus, commerces, articles, préférences et soldes du widget peuvent rester sur l’appareil jusqu’à effacement. Le groupe voit la dépense enregistrée. Seule votre confirmation pour cette photo déclenche l’envoi de l’image et des instructions à Google Gemini via Firebase AI Logic. Évitez les données personnelles ou sensibles. Selon le forfait et la région, Google peut conserver les requêtes pour prévenir les abus ou utiliser les entrées et réponses pour améliorer ses produits avec examen humain. <a href="https://ai.google.dev/gemini-api/terms">Gemini API</a></li>
+          <li>En production, Firebase Crashlytics collecte les plantages, erreurs non fatales signalées, traces, informations sur l’appareil, le système et l’application et identifiants d’installation à des fins de diagnostic. Google commence à supprimer les traces et identifiants associés après 90 jours. Firebase Auth garde les IP enregistrées quelques semaines. <a href="https://firebase.google.com/support/privacy">Firebase</a></li>
+          <li>Pour calculer les soldes, les membres voient noms, invités, dépenses, notes, montants, dates, payeurs, répartitions et remboursements. Les administrateurs examinent les demandes. Le code permet aux utilisateurs connectés de consulter l’invitation. Les rapports partagés créent des copies externes.</li>
         </ul>
 
         <h2>3. Ce que nous ne collectons PAS</h2>
@@ -390,11 +392,13 @@
           <li>Aucun traceur tiers ni pixel marketing.</li>
           <li>Aucun accès au carnet de contacts.</li>
           <li>Aucune géolocalisation GPS.</li>
-          <li><strong>Aucun accès au micro ni à la caméra en arrière-plan :</strong> Denk ne demande pas l'autorisation du micro et n'accède pas directement à votre caméra en arrière-plan. La numérisation optionnelle de reçus et de codes QR utilise l'appareil photo/scanner système d'Android et le sélecteur de photos.</li>
+          <li><strong>Aucun accès au micro ni à la caméra en arrière-plan :</strong> Denk ne demande pas l'autorisation du micro et n'accède pas directement à votre caméra en arrière-plan. Denk utilise Google Code Scanner pour les codes QR et le scanner de documents, l’appareil photo ou le sélecteur de photos pour les reçus.</li>
         </ul>
 
-        <h2>4. Suppression de compte et anonymisation</h2>
-        <p>Supprimez votre compte à tout moment depuis <strong>Paramètres &rarr; Confidentialité &amp; Données &rarr; Supprimer le compte</strong> ou via le <a href="delete-account.html">portail web</a>. Les données personnelles de votre profil <code>users/{uid}</code> (nom affiché) sont supprimées et remplacées par un enregistrement anonymisé (<code>"Deleted User"</code>, <code>status: "deleted"</code>), tandis que <code>user_groups</code>, <code>join_requests</code>, les reçus locaux et vos identifiants Firebase Auth sont supprimés définitivement. Les totaux financiers dans les groupes partagés restent anonymisés afin de préserver l'exactitude des calculs.</p>
+        <h2>4. Conservation et suppression</h2>
+        <p>Dans Paramètres, choisissez Supprimer le Compte. Une nouvelle authentification et le transfert des groupes partagés peuvent être nécessaires. Les groupes dont vous êtes propriétaire et seul membre, index personnels, demandes d’adhésion et compte Firebase Auth sont supprimés. Le profil actif est conservé pendant la vie du compte. Le nom devient « Deleted User », mais UID, statut, dates et préférences peuvent subsister. Les écritures communes, y compris les identifiants et notes susceptibles de vous identifier, restent pour préserver les soldes jusqu’à suppression de l’écriture ou du groupe.</p>
+        <p>Utilisez le <a href="/delete-account">formulaire</a> avec le compte Google associé et suivez les instructions de vérification par e-mail. Firestore conserve l’UID, l’e-mail, le type de compte, le motif facultatif, la date et le statut pour examen manuel, sans expiration automatique dans Denk. Nous visons un délai de 30 jours après vérification. Pour un compte invité, utilisez l’application ou contactez-nous. Sans accès, la vérification peut être impossible.</p>
+        <p>Lors de la suppression dans l’application, Denk tente d’effacer ses reçus, le résumé du widget et les caches de cet appareil. Le site ne peut pas effacer les fichiers locaux. Effacez les données de l’application sur chaque appareil et supprimez séparément les photos originales et les fichiers exportés.</p>
 
         <h2>5. Contact</h2>
         <p>
@@ -409,12 +413,12 @@
       <section class="hero">
         <span class="badge">Note Legali &amp; Privacy</span>
         <h1 class="hero-title">Informativa sulla Privacy</h1>
-        <p class="hero-meta">Data di efficacia: 2 ottobre 2026 &bull; Applicazione: Denk (Android) &bull; Sviluppatore: Ömer Faruk Ay</p>
+        <p class="hero-meta">Aggiornata il 20 dicembre 2026 &bull; Applicazione: Denk (Android) &bull; Sviluppatore: Ömer Faruk Ay</p>
       </section>
 
       <article class="content-card prose">
         <div class="callout callout-success">
-          <strong>Privacy fin dalla progettazione:</strong> Denk applica una rigorosa minimizzazione dei dati. Non sono richiesti e-mail, telefono o password. Nessuna pubblicità, nessun tracciamento GPS e nessuna cessione di dati.
+          <strong>Privacy fin dalla progettazione:</strong> Denk applica una rigorosa minimizzazione dei dati. Non sono richiesti e-mail, telefono o password. Nessuna pubblicità, nessun tracciamento GPS e nessuna vendita di dati.
         </div>
 
         <h2>1. Panoramica</h2>
@@ -422,12 +426,13 @@
 
         <h2>2. Dati trattati e sicurezza</h2>
         <ul>
-          <li><strong>Identificatore Utente (UID):</strong> Stringa anonima generata da Firebase Auth.</li>
+          <li>Firebase Authentication identifica ogni account, anche ospite, tramite UID. Cloud Firestore conserva soprannome, lingua, valuta, date e gruppi con cifratura in transito e regole di accesso.</li>
           <li><strong>Nome visualizzato:</strong> Pseudonimo scelto dall'utente, modificabile in qualsiasi momento.</li>
-          <li><strong>Collegamento facoltativo:</strong> Backup tramite account Google.</li>
-          <li><strong>Scansione scontrini e IA opzionale:</strong> La scansione opzionale degli scontrini e dei codici QR delega alla fotocamera/scanner documenti di sistema Android e al selettore foto. Le foto salvate restano in locale sul dispositivo e sono elaborate tramite Google ML Kit OCR. La riparazione opzionale nel cloud (Google Gemini tramite Firebase AI Logic) avviene solo dopo conferma esplicita per foto e le immagini non vengono salvate sui nostri server.</li>
-          <li><strong>Diagnostica arresti anomali (Firebase Crashlytics):</strong> Nelle build di rilascio (release), log di crash anonimi, metadati del dispositivo/SO e un UUID di installazione vengono raccolti tramite Firebase Crashlytics esclusivamente per stabilità dell'app e diagnosi degli errori — mai per pubblicità o tracciamento comportamentale.</li>
-          <li><strong>Spese e Saldi:</strong> Importi monetari interi (centesimi), pagatori, quote e date.</li>
+          <li>Per recuperare l’account Denk può inviare il token Google a Firebase Auth e leggere email e nome. Il nome o il prefisso dell’email può essere visibile nel gruppo. Non riceviamo la password.</li>
+          <li>Firebase App Check e Play Integrity aiutano a verificare app e dispositivo. ML Kit elabora le scansioni in locale e invia a Google metriche di utilizzo e prestazioni. Il sito salva la lingua nel browser e invia a Google IP e dati del browser quando carica Google Fonts.</li>
+          <li>Foto degli scontrini, negozi, articoli, preferenze e saldi del widget possono restare sul dispositivo fino alla rimozione. Il gruppo vede la spesa salvata. Solo dopo la conferma per quella foto inviamo immagine e istruzioni a Google Gemini tramite Firebase AI Logic. Evita dati personali o sensibili. In base al piano e alla regione, Google può conservare richieste per prevenire abusi o usare dati inviati e risposte per migliorare i prodotti con revisione umana. <a href="https://ai.google.dev/gemini-api/terms">Gemini API</a></li>
+          <li>In produzione Firebase Crashlytics raccoglie arresti anomali, errori non fatali segnalati, tracce, dati su dispositivo, sistema e app e identificativi di installazione per la diagnosi. Google inizia a eliminare tracce e identificativi associati dopo 90 giorni. Firebase Auth conserva gli IP registrati per alcune settimane. <a href="https://firebase.google.com/support/privacy">Firebase</a></li>
+          <li>Per calcolare i saldi i membri vedono nomi, ospiti, spese, note, importi, date, pagatori, quote e rimborsi. Gli amministratori esaminano le richieste. Chi ha effettuato l’accesso può consultare l’invito con il codice. I report condivisi creano copie esterne.</li>
         </ul>
 
         <h2>3. Cosa NON raccogliamo</h2>
@@ -436,11 +441,13 @@
           <li>Nessun tracker di terze parti o SDK di marketing.</li>
           <li>Nessun accesso alla rubrica dei contatti.</li>
           <li>Nessuna localizzazione GPS.</li>
-          <li><strong>Nessun accesso al microfono o alla fotocamera in background:</strong> Denk non richiede l'autorizzazione al microfono e non accede direttamente alla fotocamera in background. La scansione opzionale di scontrini e codici QR usa la fotocamera/scanner di sistema Android e il selettore foto.</li>
+          <li><strong>Nessun accesso al microfono o alla fotocamera in background:</strong> Denk non richiede l'autorizzazione al microfono e non accede direttamente alla fotocamera in background. Denk usa Google Code Scanner per i codici QR e lo scanner di documenti, la fotocamera o il selettore di foto per gli scontrini.</li>
         </ul>
 
-        <h2>4. Cancellazione dell'Account e Anonimizzazione</h2>
-        <p>Puoi cancellare il tuo account da <strong>Impostazioni &rarr; Privacy e Dati &rarr; Elimina Account</strong> o tramite il <a href="delete-account.html">portale web</a>. I dati personali del profilo <code>users/{uid}</code> (nome visualizzato) vengono rimossi e sostituiti con un record anonimizzato (<code>"Deleted User"</code>, <code>status: "deleted"</code>), mentre <code>user_groups</code>, <code>join_requests</code>, gli scontrini locali e le credenziali Firebase Auth vengono eliminati definitivamente. I totali finanziari nei gruppi condivisi restano anonimizzati per mantenere esatti i calcoli del gruppo.</p>
+        <h2>4. Conservazione ed eliminazione</h2>
+        <p>In Impostazioni scegli Elimina Account. Potresti dover accedere di nuovo e trasferire i gruppi condivisi. Vengono rimossi i gruppi di cui sei proprietario e unico membro, gli indici personali, le richieste di adesione e l’account Firebase Auth. Conserviamo il profilo finché l’account è attivo. Il nome diventa “Deleted User”, ma UID, stato, date e preferenze possono restare. Per mantenere i saldi, le registrazioni condivise, inclusi identificativi e note che potrebbero identificarti, restano fino alla rimozione del record o del gruppo.</p>
+        <p>Apri il <a href="/delete-account">modulo</a> con l’account Google collegato e segui le istruzioni di verifica via email. Per la verifica manuale salviamo in Firestore UID, email, tipo di account, motivo facoltativo, data e stato, senza scadenza automatica in Denk. Puntiamo a gestire le richieste verificate entro 30 giorni. Per gli ospiti, usa l’app o contattaci. Senza accesso potremmo non riuscire a verificare la titolarità.</p>
+        <p>Quando elimini l’account nell’app, Denk prova a cancellare il proprio archivio di scontrini, il riepilogo del widget e le cache su quel dispositivo. Il sito non può rimuovere file locali. Cancella i dati dell’app su ogni dispositivo ed elimina a parte le foto originali e i file esportati.</p>
 
         <h2>5. Contatti</h2>
         <p>
