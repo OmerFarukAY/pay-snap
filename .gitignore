@@ -16,5 +16,8 @@ key.properties
 firestore-tests/node_modules/
 graphify-out/
 .firebase/
+firebase-debug.log
+firebase-debug.*.log
+firestore-debug.log
 
 
