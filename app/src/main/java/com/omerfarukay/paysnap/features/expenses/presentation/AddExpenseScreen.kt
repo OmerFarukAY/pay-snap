@@ -4,6 +4,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -23,6 +24,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -59,10 +61,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -108,8 +114,15 @@ fun AddExpenseScreen(
     val colors = DenkThemeTokens.colors
     val colorScheme = MaterialTheme.colorScheme
     val context = LocalContext.current
+    val focusManager = LocalFocusManager.current
+    val keyboardController = LocalSoftwareKeyboardController.current
     val view = LocalView.current
     val scope = rememberCoroutineScope()
+
+    fun dismissKeyboard() {
+        focusManager.clearFocus()
+        keyboardController?.hide()
+    }
 
     val activeMembers = remember(members, initialExpense) {
         if (initialExpense != null) {
@@ -493,6 +506,9 @@ fun AddExpenseScreen(
                 .fillMaxSize()
                 .padding(innerPadding)
                 .imePadding()
+                .pointerInput(Unit) {
+                    detectTapGestures(onTap = { dismissKeyboard() })
+                }
                 .verticalScroll(rememberScrollState())
                 .padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 32.dp),
         ) {
@@ -605,7 +621,13 @@ fun AddExpenseScreen(
                                 amountText = DecimalInputFilter.filter(amountText, it, currency.minorUnitDigits)
                             },
                             singleLine = true,
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                            keyboardOptions = KeyboardOptions(
+                                keyboardType = KeyboardType.Decimal,
+                                imeAction = ImeAction.Done,
+                            ),
+                            keyboardActions = KeyboardActions(
+                                onDone = { dismissKeyboard() },
+                            ),
                             textStyle = AppTypography.monetary(
                                 fontSize = 32.sp,
                                 fontWeight = FontWeight.Bold,
@@ -626,6 +648,8 @@ fun AddExpenseScreen(
                 onValueChange = { titleText = it },
                 label = stringResource(R.string.expense_title),
                 hintText = stringResource(R.string.expense_title_hint),
+                imeAction = ImeAction.Done,
+                onImeAction = { dismissKeyboard() },
             )
 
             Spacer(modifier = Modifier.height(16.dp))
@@ -774,7 +798,13 @@ fun AddExpenseScreen(
                                     },
                                     singleLine = true,
                                     prefix = { Text(currency.symbol) },
-                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                    keyboardOptions = KeyboardOptions(
+                                        keyboardType = KeyboardType.Decimal,
+                                        imeAction = ImeAction.Done,
+                                    ),
+                                    keyboardActions = KeyboardActions(
+                                        onDone = { dismissKeyboard() },
+                                    ),
                                     textStyle = AppTypography.monetary(fontSize = 15.sp, color = colors.textPrimary).copy(
                                         textAlign = TextAlign.End,
                                     ),
@@ -956,7 +986,13 @@ fun AddExpenseScreen(
                                             },
                                             singleLine = true,
                                             suffix = { Text("%") },
-                                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                            keyboardOptions = KeyboardOptions(
+                                                keyboardType = KeyboardType.Decimal,
+                                                imeAction = ImeAction.Done,
+                                            ),
+                                            keyboardActions = KeyboardActions(
+                                                onDone = { dismissKeyboard() },
+                                            ),
                                             textStyle = AppTypography.monetary(fontSize = 15.sp, color = colors.textPrimary).copy(
                                                 textAlign = TextAlign.End,
                                             ),

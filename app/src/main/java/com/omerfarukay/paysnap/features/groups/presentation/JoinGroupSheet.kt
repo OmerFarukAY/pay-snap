@@ -48,7 +48,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.google.android.gms.common.moduleinstall.InstallStatusListener
+import com.google.android.gms.common.moduleinstall.ModuleInstall
+import com.google.android.gms.common.moduleinstall.ModuleInstallClient
+import com.google.android.gms.common.moduleinstall.ModuleInstallRequest
+import com.google.android.gms.common.moduleinstall.ModuleInstallStatusUpdate
 import com.google.mlkit.vision.barcode.common.Barcode
+import com.google.mlkit.vision.codescanner.GmsBarcodeScanner
 import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
 import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
 import com.omerfarukay.paysnap.R
@@ -72,6 +78,10 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.coroutines.resume
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -95,6 +105,7 @@ fun JoinGroupSheet(
     var errorText by remember { mutableStateOf<String?>(null) }
     var isSearching by remember { mutableStateOf(false) }
     var isRequesting by remember { mutableStateOf(false) }
+    var isPreparingScanner by remember { mutableStateOf(false) }
     var requestSubmitted by remember { mutableStateOf(false) }
     var searchJob by remember { mutableStateOf<Job?>(null) }
 
@@ -274,26 +285,53 @@ fun JoinGroupSheet(
                     label = stringResource(R.string.qr_scan_button),
                     icon = Icons.Rounded.QrCodeScanner,
                     variant = DenkButtonVariant.SECONDARY,
+                    isLoading = isPreparingScanner,
                     fullWidth = true,
                     height = 44.dp,
                     onClick = {
-                        val options = GmsBarcodeScannerOptions.Builder()
-                            .setBarcodeFormats(Barcode.FORMAT_QR_CODE)
-                            .enableAutoZoom()
-                            .build()
-                        val scanner = GmsBarcodeScanning.getClient(context, options)
-                        scanner.startScan()
-                            .addOnSuccessListener { barcode ->
+                        if (isPreparingScanner) return@DenkButton
+                        scope.launch {
+                            isPreparingScanner = true
+                            val options = GmsBarcodeScannerOptions.Builder()
+                                .setBarcodeFormats(Barcode.FORMAT_QR_CODE)
+                                .enableAutoZoom()
+                                .build()
+                            val scanner = GmsBarcodeScanning.getClient(context, options)
+                            val moduleInstallClient = ModuleInstall.getClient(context)
+                            try {
+                                val available = try {
+                                    moduleInstallClient.areModulesAvailable(scanner)
+                                        .await()
+                                        .areModulesAvailable()
+                                } catch (e: CancellationException) {
+                                    throw e
+                                } catch (_: Throwable) {
+                                    true
+                                }
+                                if (!available) {
+                                    val installed = withTimeoutOrNull(30_000L) {
+                                        awaitBarcodeScannerModuleInstall(moduleInstallClient, scanner)
+                                    } ?: false
+                                    if (!installed) {
+                                        ToastManager.showError(scannerUnavailableMsg)
+                                        return@launch
+                                    }
+                                }
+                                val barcode = scanner.startScan().await()
                                 val extracted = QrInvitePayload.extractInviteCode(barcode.rawValue)
                                 if (extracted != null) {
                                     onCodeChanged(extracted, immediate = true)
                                 } else {
                                     errorText = invalidQrMsg
                                 }
-                            }
-                            .addOnFailureListener {
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (_: Throwable) {
                                 ToastManager.showError(scannerUnavailableMsg)
+                            } finally {
+                                isPreparingScanner = false
                             }
+                        }
                     },
                 )
 
@@ -517,4 +555,46 @@ fun JoinGroupSheet(
             }
         }
     }
+}
+
+private suspend fun awaitBarcodeScannerModuleInstall(
+    moduleInstallClient: ModuleInstallClient,
+    scanner: GmsBarcodeScanner,
+): Boolean = suspendCancellableCoroutine { cont ->
+    lateinit var listener: InstallStatusListener
+    fun finish(success: Boolean) {
+        moduleInstallClient.unregisterListener(listener)
+        if (cont.isActive) cont.resume(success)
+    }
+
+    listener = InstallStatusListener { update ->
+        when (update.installState) {
+            ModuleInstallStatusUpdate.InstallState.STATE_COMPLETED -> finish(true)
+            ModuleInstallStatusUpdate.InstallState.STATE_FAILED,
+            ModuleInstallStatusUpdate.InstallState.STATE_CANCELED,
+            -> finish(false)
+        }
+    }
+
+    cont.invokeOnCancellation {
+        moduleInstallClient.unregisterListener(listener)
+    }
+
+    val request = ModuleInstallRequest.newBuilder()
+        .addApi(scanner)
+        .setListener(listener)
+        .build()
+
+    moduleInstallClient.installModules(request)
+        .addOnSuccessListener { response ->
+            if (response.areModulesAlreadyInstalled()) {
+                finish(true)
+            }
+        }
+        .addOnFailureListener {
+            finish(false)
+        }
+        .addOnCanceledListener {
+            finish(false)
+        }
 }
