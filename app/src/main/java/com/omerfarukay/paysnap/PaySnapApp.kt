@@ -1,7 +1,12 @@
 package com.omerfarukay.paysnap
 
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
@@ -230,6 +235,34 @@ private fun AuthenticatedNavGraph(
     NavHost(
         navController = navController,
         startDestination = AppRoutes.MAIN,
+        enterTransition = {
+            fadeIn(animationSpec = tween(220, easing = FastOutSlowInEasing)) +
+                slideInHorizontally(
+                    animationSpec = tween(220, easing = FastOutSlowInEasing),
+                    initialOffsetX = { fullWidth -> (fullWidth * 0.08f).toInt() },
+                )
+        },
+        exitTransition = {
+            fadeOut(animationSpec = tween(180, easing = FastOutSlowInEasing)) +
+                slideOutHorizontally(
+                    animationSpec = tween(220, easing = FastOutSlowInEasing),
+                    targetOffsetX = { fullWidth -> -(fullWidth * 0.05f).toInt() },
+                )
+        },
+        popEnterTransition = {
+            fadeIn(animationSpec = tween(220, easing = FastOutSlowInEasing)) +
+                slideInHorizontally(
+                    animationSpec = tween(220, easing = FastOutSlowInEasing),
+                    initialOffsetX = { fullWidth -> -(fullWidth * 0.05f).toInt() },
+                )
+        },
+        popExitTransition = {
+            fadeOut(animationSpec = tween(180, easing = FastOutSlowInEasing)) +
+                slideOutHorizontally(
+                    animationSpec = tween(220, easing = FastOutSlowInEasing),
+                    targetOffsetX = { fullWidth -> (fullWidth * 0.08f).toInt() },
+                )
+        },
     ) {
         composable(AppRoutes.MAIN) {
             MainNavigationScreen(
